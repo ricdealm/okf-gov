@@ -1,0 +1,20 @@
+# OKF-Gov — Configuração de Modelos Gemini & Google ADK
+#
+# Configurado para usar SEMPRE o modelo `gemini-4-hydrogen` via
+# Google Cloud Agents Platform (Vertex AI) com Application Default Credentials (`gcloud`).
+
+default_mode: live
+live_provider: agents_platform
+model: gemini-4-hydrogen
+
+agents_platform:
+  enabled: true
+  enterprise: true
+  project_id: "nonprod-svc-1k9s"
+  project_number: "952650527262"
+  region: "Global"
+  quota_project_id: "nonprod-svc-1k9s"
+  api_version: null
+
+gemini_api:
+  api_key_env: "GOOGLE_API_KEY"

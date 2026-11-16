@@ -1,4 +1,4 @@
-const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 90_000;
 
 async function fetchJson(url, options = {}) {
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -65,12 +65,18 @@ tablist.addEventListener('keydown', (e) => {
 
 async function refreshHealth() {
   const badge = document.getElementById('crypto-badge');
+  const llmBadge = document.getElementById('llm-badge');
   try {
     const h = await fetchJson('/api/health');
     badge.className = h.cryptographically_verified ? 'badge badge-ok' : 'badge badge-err';
     badge.textContent = h.cryptographically_verified
       ? `Verified OKF-Gov (${h.concepts_count} concepts, ${h.deltas_count} deltas)`
       : `Verification Error (${h.verification_errors.length})`;
+    if (llmBadge && h.llm_config) {
+      const ap = h.llm_config.agents_platform || {};
+      llmBadge.className = 'badge badge-ok';
+      llmBadge.textContent = `Model: ${h.llm_config.model} · Agents Platform (${ap.project_id || 'GCP'} / ${ap.region || 'Global'})`;
+    }
   } catch (err) {
     badge.className = 'badge badge-err';
     badge.textContent = 'API Disconnected';
@@ -87,7 +93,7 @@ async function runAllSearchModes() {
   const container = document.getElementById('search-results');
 
   const modes = ['vanilla_rag', 'standard_graphrag', 'okf_gov', 'disentangled_geo'];
-  const loading = el('p', 'muted', 'Executing Google ADK Search Orchestrator across 4 retrieval modes...');
+  const loading = el('p', 'muted', 'Executing Google ADK Search Orchestrator (gemini-4-hydrogen @ Agents Platform) across 4 retrieval modes...');
   container.replaceChildren(loading);
 
   try {
@@ -96,7 +102,7 @@ async function runAllSearchModes() {
         fetchJson('/api/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, mode, tau, noise_ratio, share_projections }),
+          body: JSON.stringify({ query, mode, tau, noise_ratio, share_projections, prefer_live: true }),
         }),
       ),
     );
@@ -110,8 +116,10 @@ async function runAllSearchModes() {
         el('span', res.abstained ? 'badge badge-warn' : 'badge badge-ok', res.abstained ? 'ABSTAINED' : 'GROUNDED'),
       );
 
+      const backendTag = res.llm_backend || 'gemini-4-hydrogen';
       const metrics = el('div', 'mode-metrics');
       metrics.append(
+        el('span', 'badge badge-neutral', backendTag),
         el('span', 'badge badge-neutral', `Tokens: ${res.prompt_tokens}/${res.baseline_full_tokens}`),
         el('span', 'badge badge-ok', `Saved: ${res.token_reduction_pct}%`),
         el('span', 'badge badge-neutral', `${res.latency_ms} ms`),
@@ -274,6 +282,7 @@ document.getElementById('ingest-form').addEventListener('submit', async (e) => {
         concept_path: document.getElementById('ingest-path').value.trim(),
         rationale: document.getElementById('ingest-rationale').value.trim(),
         raw_collateral: document.getElementById('ingest-body').value,
+        prefer_live: true,
       }),
     });
     outEl.replaceChildren(el('pre', 'code-box', JSON.stringify(res, null, 2)));

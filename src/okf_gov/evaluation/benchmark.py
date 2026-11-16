@@ -229,12 +229,20 @@ def run_full_benchmark(
     res_may = run_search(
         bundle, index_a, query=q_s5, mode=SearchMode.OKF_GOV, tau="2026-05-01T00:00:00Z", router=router
     )
-    pit_ms_1 = (time.perf_counter() - t_pit_start) * 1000.0
+    pit_ms_1 = (
+        res_may.routing_result.point_in_time_latency_ms
+        if res_may.routing_result is not None
+        else (time.perf_counter() - t_pit_start) * 1000.0
+    )
     t_pit_start2 = time.perf_counter()
     res_nov = run_search(
         bundle, index_a, query=q_s5, mode=SearchMode.OKF_GOV, tau="2026-11-16T12:00:00Z", router=router
     )
-    pit_ms_2 = (time.perf_counter() - t_pit_start2) * 1000.0
+    pit_ms_2 = (
+        res_nov.routing_result.point_in_time_latency_ms
+        if res_nov.routing_result is not None
+        else (time.perf_counter() - t_pit_start2) * 1000.0
+    )
     pit_latencies.extend([pit_ms_1, pit_ms_2])
     s5_passed = ("1.25" in res_may.answer) and ("1.35" not in res_may.answer) and ("1.35" in res_nov.answer)
     scenarios.append(

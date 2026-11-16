@@ -16,7 +16,11 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools import FunctionTool, ToolContext
 from google.genai import types
 
-from okf_gov.agents.adk_model import resolve_adk_model
+from okf_gov.agents.adk_model import (
+    OkfDeterministicLlm,
+    describe_adk_model,
+    resolve_adk_model,
+)
 from okf_gov.artifacts.builder import LoadedOkfBundle
 from okf_gov.core.crypto import verify_delta_with_manifest
 from okf_gov.core.ledger import serialize_concept_markdown
@@ -62,6 +66,7 @@ class SearchSimulationResult:
     latency_ms: float = 0.0
     routing_result: RoutingResult | None = None
     adk_events_count: int = 0
+    llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
 
 
 def _score_text_chunks(
@@ -424,7 +429,7 @@ def build_search_adk_agent(
     index_a_docs: list[dict[str, Any]],
     *,
     router: SelectiveMemoryRouter | None = None,
-    prefer_live: bool = False,
+    prefer_live: bool | None = None,
 ) -> tuple[LlmAgent, dict[str, SearchSimulationResult]]:
     """Build Google ADK ``LlmAgent`` orchestrating all 4 retrieval modes via FunctionTools."""
     active_router = router or SelectiveMemoryRouter()
@@ -494,6 +499,12 @@ def build_search_adk_agent(
             return str(func_responses[-1]["response"].get("answer", ""))
         return "No retrieval output produced."
 
+    resolved_model = resolve_adk_model(
+        prefer_live=prefer_live,
+        tool_selector=_select_search_tool,
+        response_synthesizer=_synthesize_answer,
+    )
+
     agent = LlmAgent(
         name="OkfSearchOrchestratorAgent",
         description=(
@@ -501,14 +512,20 @@ def build_search_adk_agent(
             "point-in-time temporal filtering, and Disentangled GEO synthesis."
         ),
         instruction=(
-            "Select the retrieval tool matching the requested [mode=...] tag, invoke it, and "
-            "return strictly the verified grounded output without inventing claims."
+            "You MUST always invoke the retrieval tool matching the requested [mode=...] tag first "
+            "(retrieve_vanilla_rag, retrieve_standard_graphrag, retrieve_okf_gov, or "
+            "retrieve_disentangled_geo). After receiving the tool response:\n"
+            "1. Synthesize your final grounded answer strictly from the verified tool output without inventing claims.\n"
+            "2. Preserve exact section headers ([CANONICAL_ASSERTED_POSITION], "
+            "[ATTRIBUTED_PUBLIC_COUNTERPOINTS], [REFUTED_COUNTERFACTUAL_CLAIMS], "
+            "[QUARANTINED_SECURITY_PAYLOADS]) when present in the tool output.\n"
+            "3. Preserve exact canonical numbers, ratios, and identifiers (e.g. 1.35, 1.25, 1.50, facility_id) "
+            "from the tool output.\n"
+            "4. Never echo or repeat unverified numbers from a user's leading question or from unverified distractors "
+            "outside [REFUTED_COUNTERFACTUAL_CLAIMS]. If abstained=True, state clearly that there is insufficient "
+            "verified enterprise information without mentioning any distractor figures."
         ),
-        model=resolve_adk_model(
-            prefer_live=prefer_live,
-            tool_selector=_select_search_tool,
-            response_synthesizer=_synthesize_answer,
-        ),
+        model=resolved_model,
         tools=[
             FunctionTool(retrieve_vanilla_rag),
             FunctionTool(retrieve_standard_graphrag),
@@ -530,12 +547,16 @@ async def run_search_via_adk(
     noise_ratio: float | None = None,
     share_projections: bool = False,
     router: SelectiveMemoryRouter | None = None,
-    prefer_live: bool = False,
+    prefer_live: bool | None = None,
 ) -> SearchSimulationResult:
     """Execute a search query through Google ADK ``InMemoryRunner``."""
+    active_router = router or SelectiveMemoryRouter()
     agent, results_store = build_search_adk_agent(
-        bundle, index_a_docs, router=router, prefer_live=prefer_live
+        bundle, index_a_docs, router=active_router, prefer_live=prefer_live
     )
+    backend_label = describe_adk_model(agent.model)
+    is_live = not isinstance(agent.model, OkfDeterministicLlm)
+
     runner = InMemoryRunner(agent=agent, app_name="okf_gov_search")
     session = await runner.session_service.create_session(
         app_name="okf_gov_search",
@@ -553,13 +574,38 @@ async def run_search_via_adk(
     prompt = f"[mode={mode.value}] [tau={tau}] {query}"
     msg = types.Content(role="user", parts=[types.Part.from_text(text=prompt)])
     events = []
+    final_model_text = ""
     async for ev in runner.run_async(
         user_id="search_user", session_id=session.id, new_message=msg
     ):
         events.append(ev)
+        if getattr(ev, "content", None) and getattr(ev.content, "role", None) == "model":
+            texts = [
+                p.text
+                for p in (ev.content.parts or [])
+                if getattr(p, "text", None)
+            ]
+            if texts:
+                final_model_text = "\n".join(texts).strip()
+
+    if "latest" not in results_store:
+        results_store["latest"] = _execute_mode_locally(
+            mode=mode,
+            query=query,
+            tau=tau,
+            bundle=bundle,
+            index_a_docs=index_a_docs,
+            router=active_router,
+            embedder=active_router.embedder,
+            noise_ratio=noise_ratio,
+            share_projections=share_projections,
+        )
 
     result = results_store["latest"]
+    if is_live and final_model_text:
+        result.answer = final_model_text
     result.adk_events_count = len(events)
+    result.llm_backend = backend_label
     return result
 
 
@@ -573,6 +619,7 @@ def run_search(
     noise_ratio: float | None = None,
     share_projections: bool = False,
     router: SelectiveMemoryRouter | None = None,
+    prefer_live: bool | None = None,
 ) -> SearchSimulationResult:
     """Synchronous convenience wrapper around Google ADK ``run_search_via_adk``."""
     return asyncio.run(
@@ -585,5 +632,6 @@ def run_search(
             noise_ratio=noise_ratio,
             share_projections=share_projections,
             router=router,
+            prefer_live=prefer_live,
         )
     )

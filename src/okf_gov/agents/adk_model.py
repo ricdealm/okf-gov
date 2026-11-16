@@ -1,17 +1,28 @@
-"""Deterministic Google ADK BaseLlm adapter enabling offline ADK tool orchestration and optional Gemini live mode."""
+"""Google ADK BaseLlm adapter supporting offline deterministic execution, Agents Platform (Vertex AI), and Gemini API."""
 
 from __future__ import annotations
 
 import json
 import os
 from collections.abc import AsyncGenerator, Callable
+from pathlib import Path
 from typing import Any
 
+import google.auth
+from google.adk.models import Gemini
 from google.adk.models.base_llm import BaseLlm, LlmCapabilities
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
+from google.auth.exceptions import DefaultCredentialsError
 from google.genai import types
 from pydantic import ConfigDict, Field
+
+from okf_gov.core.config import (
+    LiveLlmProvider,
+    LlmExecutionMode,
+    LlmRuntimeConfig,
+    load_llm_config,
+)
 
 
 class OkfDeterministicLlm(BaseLlm):
@@ -123,16 +134,89 @@ class OkfDeterministicLlm(BaseLlm):
         )
 
 
+def build_agents_platform_gemini(cfg: LlmRuntimeConfig) -> Gemini:
+    """Instantiate Google ADK ``Gemini`` configured for Agents Platform (Vertex AI) with ADC."""
+    ap = cfg.agents_platform
+    quota_project = ap.quota_project_id or ap.project_id
+    client_kwargs: dict[str, Any] = {
+        "enterprise": ap.enterprise,
+        "project": ap.project_id,
+        "location": ap.normalized_location,
+    }
+    try:
+        creds, _ = google.auth.default(quota_project_id=quota_project)
+        client_kwargs["credentials"] = creds
+    except DefaultCredentialsError:
+        # Allow lazy client initialization / unit test inspection when ADC is not present on disk
+        pass
+
+    return Gemini(
+        model=cfg.model,
+        api_version=ap.api_version,
+        client_kwargs=client_kwargs,
+    )
+
+
 def resolve_adk_model(
     *,
-    prefer_live: bool = False,
+    prefer_live: bool | None = None,
+    provider: str | None = None,
+    config_path: Path | None = None,
     tool_selector: Callable[[LlmRequest], tuple[str, dict[str, Any]] | None] | None = None,
     response_synthesizer: Callable[[LlmRequest, list[dict[str, Any]]], str] | None = None,
-) -> str | OkfDeterministicLlm:
-    """Return live Gemini model string when requested and API key is set, else deterministic ADK BaseLlm."""
-    if prefer_live and os.environ.get("GOOGLE_API_KEY"):
-        return os.environ.get("OKF_GOV_GEMINI_MODEL", "gemini-2.5-flash")
+) -> BaseLlm | str:
+    """Resolve Google ADK model according to ``config/llm_config.yaml`` and runtime overrides.
+
+    - When ``prefer_live`` is ``None``, obeys ``default_mode`` from ``config/llm_config.yaml``
+      (or ``OKF_GOV_LLM_MODE``).
+    - When ``prefer_live`` is ``True`` (or ``default_mode == 'live'``), initializes either
+      Google Cloud **Agents Platform / Vertex AI** (using ``gcloud`` ADC credentials) or
+      **Gemini Developer API** (using ``GOOGLE_API_KEY``).
+    """
+    cfg = load_llm_config(config_path=config_path)
+    use_live = (
+        prefer_live
+        if prefer_live is not None
+        else (cfg.default_mode == LlmExecutionMode.LIVE)
+    )
+
+    if use_live:
+        target_provider = (
+            LlmRuntimeConfig.model_validate(
+                {**cfg.model_dump(), "live_provider": provider}
+            ).live_provider
+            if provider is not None
+            else cfg.live_provider
+        )
+
+        if target_provider == LiveLlmProvider.AGENTS_PLATFORM and cfg.agents_platform.enabled:
+            return build_agents_platform_gemini(cfg)
+
+        if target_provider == LiveLlmProvider.GEMINI_API:
+            api_key = os.environ.get(cfg.gemini_api.api_key_env)
+            if api_key:
+                return Gemini(
+                    model=cfg.model,
+                    client_kwargs={"api_key": api_key},
+                )
+            if cfg.agents_platform.enabled:
+                return build_agents_platform_gemini(cfg)
+
     return OkfDeterministicLlm(
         tool_selector=tool_selector,
         response_synthesizer=response_synthesizer,
     )
+
+
+def describe_adk_model(model_obj: BaseLlm | str) -> str:
+    """Return a concise human-readable identifier for the resolved ADK LLM backend."""
+    if isinstance(model_obj, OkfDeterministicLlm):
+        return f"deterministic ({model_obj.model})"
+    if isinstance(model_obj, Gemini):
+        ckw = getattr(model_obj, "client_kwargs", None) or {}
+        if ckw.get("enterprise") or ckw.get("vertexai"):
+            proj = ckw.get("project", "unknown")
+            loc = ckw.get("location", "global")
+            return f"agents_platform ({model_obj.model} @ {proj}/{loc})"
+        return f"gemini_api ({model_obj.model})"
+    return str(model_obj)

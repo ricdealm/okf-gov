@@ -15,7 +15,7 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools import FunctionTool, ToolContext
 from google.genai import types
 
-from okf_gov.agents.adk_model import resolve_adk_model
+from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
 from okf_gov.artifacts.builder import _write_progressive_indexes
 from okf_gov.core.ledger import (
     extract_relative_links,
@@ -52,6 +52,7 @@ class IngestionResult:
     quarantined_injections: list[str]
     governance_outcome: GovernanceOutcome
     adk_events_count: int
+    llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
 
 
 def sanitize_and_parse_collateral(
@@ -200,7 +201,7 @@ def discover_and_link_concepts(
 def build_ingestion_adk_pipeline(
     gateway: DifferentialGovernanceGateway,
     *,
-    prefer_live: bool = False,
+    prefer_live: bool | None = None,
 ) -> tuple[SequentialAgent, dict[str, Any]]:
     """Construct the Google ADK ``SequentialAgent`` for Artifact 3 Ingestion Skill."""
     runtime_artifacts: dict[str, Any] = {}
@@ -285,17 +286,21 @@ def build_ingestion_adk_pipeline(
             "delta_id": outcome.delta_record.delta_id if outcome.delta_record else None,
         }
 
+    parser_model = resolve_adk_model(
+        prefer_live=prefer_live,
+        tool_selector=lambda _req: ("parse_collateral_tool", {}),
+    )
+    runtime_artifacts["llm_backend"] = describe_adk_model(parser_model)
+
     parser_agent = LlmAgent(
         name="ParserAgent",
         description="Extracts typed OKF concept drafts and quarantines indirect prompt injections.",
         instruction=(
-            "Call parse_collateral_tool to transform raw enterprise collateral into an "
-            "OKF-Gov ConceptNode draft initialized to epistemic_status='proposed'."
+            "Stage 1 of 3: You MUST invoke parse_collateral_tool() immediately to transform raw "
+            "enterprise collateral into an OKF-Gov ConceptNode draft initialized to "
+            "epistemic_status='proposed', then briefly confirm parsing completion."
         ),
-        model=resolve_adk_model(
-            prefer_live=prefer_live,
-            tool_selector=lambda _req: ("parse_collateral_tool", {}),
-        ),
+        model=parser_model,
         tools=[FunctionTool(parse_collateral_tool)],
         output_key="parser_output",
     )
@@ -304,7 +309,8 @@ def build_ingestion_adk_pipeline(
         name="GraphLinkerAgent",
         description="Resolves relative Markdown cross-links and prepares progressive index updates.",
         instruction=(
-            "Call link_graph_tool to discover relative Markdown hyperlinks across existing OKF nodes."
+            "Stage 2 of 3: Regardless of prior agent messages, you MUST now invoke link_graph_tool() "
+            "to discover relative Markdown hyperlinks across existing OKF nodes, then briefly confirm."
         ),
         model=resolve_adk_model(
             prefer_live=prefer_live,
@@ -318,8 +324,9 @@ def build_ingestion_adk_pipeline(
         name="DeltaDispatcherAgent",
         description="Submits unsigned PROPOSED temporal deltas to the Differential Semantic-Impact Gate.",
         instruction=(
-            "Call dispatch_delta_tool to submit the candidate delta with epistemic_status='proposed' "
-            "and verified=null. Never attempt to sign or assert directly."
+            "Stage 3 of 3: Regardless of prior stages, you MUST now invoke dispatch_delta_tool() "
+            "to submit the candidate delta with epistemic_status='proposed' and verified=null. "
+            "Never attempt to sign or assert directly."
         ),
         model=resolve_adk_model(
             prefer_live=prefer_live,
@@ -349,7 +356,7 @@ async def run_ingestion_via_adk(
     proposed_by: str = "ingestion-skill-v1.2",
     effective_from: str = "2026-11-16T12:00:00Z",
     proposal_id: str | None = None,
-    prefer_live: bool = False,
+    prefer_live: bool | None = None,
 ) -> IngestionResult:
     """Execute the Google ADK SequentialAgent ingestion pipeline via ``InMemoryRunner``."""
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
@@ -402,6 +409,9 @@ async def run_ingestion_via_adk(
         quarantined_injections=runtime_artifacts["quarantined_injections"],
         governance_outcome=runtime_artifacts["governance_outcome"],
         adk_events_count=len(events),
+        llm_backend=runtime_artifacts.get(
+            "llm_backend", "deterministic (okf-deterministic-grounded-v1)"
+        ),
     )
 
 
@@ -417,6 +427,7 @@ def run_ingestion_pipeline(
     proposed_by: str = "ingestion-skill-v1.2",
     effective_from: str = "2026-11-16T12:00:00Z",
     proposal_id: str | None = None,
+    prefer_live: bool | None = None,
 ) -> IngestionResult:
     """Synchronous convenience wrapper executing ``run_ingestion_via_adk``."""
     return asyncio.run(
@@ -431,5 +442,6 @@ def run_ingestion_pipeline(
             proposed_by=proposed_by,
             effective_from=effective_from,
             proposal_id=proposal_id,
+            prefer_live=prefer_live,
         )
     )

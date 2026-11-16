@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
 from okf_gov.artifacts.builder import load_noisy_corpus, load_okf_bundle
+from okf_gov.core.config import load_llm_config
 from okf_gov.evaluation.benchmark import run_full_benchmark
 from okf_gov.governance.gateway import (
     DifferentialGovernanceGateway,
@@ -35,6 +36,7 @@ class SearchRequest(BaseModel):
     tau: str = "2026-11-16T12:00:00Z"
     noise_ratio: float | None = None
     share_projections: bool = False
+    prefer_live: bool | None = None
 
 
 class IngestRequest(BaseModel):
@@ -43,6 +45,7 @@ class IngestRequest(BaseModel):
     rationale: str = "Automated skill ingestion proposal"
     effective_from: str = "2026-11-16T14:00:00Z"
     author: str = "Automated Ingestion Pipeline"
+    prefer_live: bool | None = None
 
 
 class StewardApprovalRequest(BaseModel):
@@ -87,6 +90,7 @@ def create_app(
         ok, errs = bundle.ledger.verify_bundle(
             bundle.manifest, bundle.dns_txt_record, bundle.nodes
         )
+        llm_cfg = load_llm_config()
         return {
             "status": "ok",
             "framework": "google-adk",
@@ -95,6 +99,18 @@ def create_app(
             "index_a_count": len(state["index_a"]),
             "cryptographically_verified": ok,
             "verification_errors": errs,
+            "llm_config": {
+                "default_mode": llm_cfg.default_mode.value,
+                "live_provider": llm_cfg.live_provider.value,
+                "model": llm_cfg.model,
+                "agents_platform": {
+                    "enabled": llm_cfg.agents_platform.enabled,
+                    "project_id": llm_cfg.agents_platform.project_id,
+                    "project_number": llm_cfg.agents_platform.project_number,
+                    "region": llm_cfg.agents_platform.region,
+                    "location": llm_cfg.agents_platform.normalized_location,
+                },
+            },
         }
 
     @application.post("/api/reset")
@@ -114,6 +130,7 @@ def create_app(
             noise_ratio=req.noise_ratio,
             share_projections=req.share_projections,
             router=state["router"],
+            prefer_live=req.prefer_live,
         )
         routing_diag = None
         if res.routing_result is not None:
@@ -151,6 +168,7 @@ def create_app(
             "token_reduction_pct": res.token_reduction_pct,
             "latency_ms": res.latency_ms,
             "adk_events_count": res.adk_events_count,
+            "llm_backend": res.llm_backend,
             "routing": routing_diag,
         }
 
@@ -230,6 +248,7 @@ def create_app(
                 rationale=req.rationale,
                 author=req.author,
                 effective_from=req.effective_from,
+                prefer_live=req.prefer_live,
             )
         except NegativeAuthorityViolation as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -249,6 +268,7 @@ def create_app(
             "quarantined_injections": res.quarantined_injections,
             "discovered_links": res.discovered_links,
             "adk_events_count": res.adk_events_count,
+            "llm_backend": res.llm_backend,
             "delta_id": out.delta_record.delta_id if out.delta_record else None,
         }
 

@@ -81,11 +81,14 @@ pip install setuptools wheel
 pip install -e ".[dev]"
 ```
 
-*(Optional)* To run the Google ADK agents against a live Gemini model instead of the deterministic offline adapter:
+Live Gemini configuration is managed via `config/llm_config.yaml`, pre-configured to always use **`gemini-4-hydrogen`** on **Google Cloud Agents Platform / Vertex AI** (`nonprod-svc-1k9s` / `Global`) using `gcloud` Application Default Credentials:
 
 ```bash
-export GOOGLE_API_KEY="your-gemini-api-key"
-export OKF_GOV_GEMINI_MODEL="gemini-2.5-flash"
+# Default: Google Cloud Agents Platform (Vertex AI) with gemini-4-hydrogen (config/llm_config.yaml)
+gcloud auth application-default login
+
+# Optional: Force offline deterministic adapter for isolated CI runs
+export OKF_GOV_LLM_MODE="deterministic"
 ```
 
 ---
