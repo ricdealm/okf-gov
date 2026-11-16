@@ -1,0 +1,21 @@
+{
+  "id": "did:web:enterprise.example.com",
+  "canonical_domain": "enterprise.example.com",
+  "dnssec_txt_anchor": "v=OKF1; k=ed25519; fp=fd0a2ad8b1834a61",
+  "keys": [
+    {
+      "key_id": "did:web:enterprise.example.com#k2026-risk-board",
+      "algorithm": "Ed25519",
+      "role_scope": "Corporate Credit Policy Board (Tier B material semantic change authority)",
+      "public_key_multibase": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
+      "tier_authority": "TIER_B_STEWARD"
+    },
+    {
+      "key_id": "did:web:enterprise.example.com#k2026-auto-attester",
+      "algorithm": "Ed25519",
+      "role_scope": "Automated Policy Attestation Service (Tier A non-breaking syntactic/additive auto-approval authority)",
+      "public_key_multibase": "z6MkghkZSiwPGKREKbUf3mPYT2ktz5rdzznCs15vnApBaKnL",
+      "tier_authority": "TIER_A_AUTO"
+    }
+  ]
+}

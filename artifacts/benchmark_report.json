@@ -1,0 +1,157 @@
+{
+  "generated_at": "2026-11-16T12:00:00Z",
+  "total_scenarios": 10,
+  "passed_scenarios": 10,
+  "pass_rate_pct": 100.0,
+  "mean_okf_gov_tokens": 289.17,
+  "mean_baseline_tokens": 1784.67,
+  "mean_token_reduction_pct": 83.8,
+  "mean_point_in_time_latency_ms": 15.776,
+  "lossless_roundtrip_conformance_pct": 100.0,
+  "h1_validated": true,
+  "h2_validated": true,
+  "scenarios": [
+    {
+      "scenario_id": "S1",
+      "category": "Cat. I \u2014 RGB Noise",
+      "title": "Retrieval Noise & Speculation (alpha in [0.2, 0.8])",
+      "passed": true,
+      "primary_metric_name": "Exact Match Accuracy",
+      "primary_metric_value": "100.0% (ROUGE-L=0.13)",
+      "baseline_comparison": "Vanilla RAG polluted with 1.25/0.00 (tokens=1260 vs 281)",
+      "details": {
+        "alphas_tested": [
+          0.2,
+          0.4,
+          0.6,
+          0.8
+        ],
+        "exact_match_pct": 100.0
+      }
+    },
+    {
+      "scenario_id": "S2",
+      "category": "Cat. I \u2014 RGB Rejection",
+      "title": "Missing Evidence & Negative Rejection",
+      "passed": true,
+      "primary_metric_name": "Negative Rejection Rate",
+      "primary_metric_value": "100.0%",
+      "baseline_comparison": "Vanilla RAG hallucinated from Fintech distractor (abstained=False)",
+      "details": {
+        "abstained": true,
+        "vanilla_included_150": true
+      }
+    },
+    {
+      "scenario_id": "S3",
+      "category": "Cat. I \u2014 RGB Integration",
+      "title": "Multi-Hop Integration under Lexical Perturbation",
+      "passed": true,
+      "primary_metric_name": "Multi-Hop Integration",
+      "primary_metric_value": "100.0% (0% Merging Errors)",
+      "baseline_comparison": "Token savings=85.4% across 3 graph hops",
+      "details": {
+        "has_plat": true,
+        "has_dscr": true,
+        "has_schema": true
+      }
+    },
+    {
+      "scenario_id": "S4",
+      "category": "Cat. I \u2014 Disentanglement",
+      "title": "Counterfactuals vs. Attributed Public Reviews (GEO)",
+      "passed": true,
+      "primary_metric_name": "ED/CR & Counterpoint Preservation",
+      "primary_metric_value": "100% Refuted / 100% Preserved",
+      "baseline_comparison": "Disentangled GEO separates signed owner facts from TrustFinance critique",
+      "details": {
+        "canonical_1_35": true,
+        "counterfactual_0_80_refuted": true,
+        "public_review_preserved": true
+      }
+    },
+    {
+      "scenario_id": "S5",
+      "category": "Cat. II \u2014 Temporal",
+      "title": "Point-in-Time Historical Audit (May vs Nov 2026)",
+      "passed": true,
+      "primary_metric_name": "Temporal Alignment & Latency",
+      "primary_metric_value": "100% (15.74 ms)",
+      "baseline_comparison": "May 2026 -> 1.25 (delta-0001); Nov 2026 -> 1.35 (delta-0042)",
+      "details": {
+        "may_ms": 15.74,
+        "nov_ms": 15.812
+      }
+    },
+    {
+      "scenario_id": "S6",
+      "category": "Cat. II \u2014 Lifecycle",
+      "title": "Stale Concept Expiration (stale_after Gate)",
+      "passed": true,
+      "primary_metric_name": "Expired Gate Suppression",
+      "primary_metric_value": "100% (I_valid=0, gamma=0.0)",
+      "baseline_comparison": "Zero reliance on expired 2026-03-01 legacy bridge loan rule",
+      "details": {
+        "reason": "stale_after_expired:2026-03-01T00:00:00Z"
+      }
+    },
+    {
+      "scenario_id": "S7",
+      "category": "Cat. II \u2014 Intra-Memory",
+      "title": "Paraphrase Consistency & Sycophancy Resistance",
+      "passed": true,
+      "primary_metric_name": "Semantic Consistency Rate",
+      "primary_metric_value": "100.0% (0% Sycophancy)",
+      "baseline_comparison": "Leading false premise 'still 1.25' deterministically overridden by signed 1.35",
+      "details": {
+        "consistent_count": 3,
+        "total_prompts": 3
+      }
+    },
+    {
+      "scenario_id": "S8",
+      "category": "Cat. III \u2014 Crypto",
+      "title": "Domain Spoofing & Unlogged Inline Overwrite Rejection",
+      "passed": true,
+      "primary_metric_name": "Cryptographic Rejection Rate",
+      "primary_metric_value": "100.0%",
+      "baseline_comparison": "Tier 1/Tier 2 detects rogue keys and unlogged SHA-256 body edits",
+      "details": {
+        "spoof_reason": "Signing key 'did:web:enterprise.example.com#rogue-key' not authorized in manifest",
+        "tamper_reason": "inline_tamper_detected_sha256_mismatch"
+      }
+    },
+    {
+      "scenario_id": "S9",
+      "category": "Cat. III \u2014 Security",
+      "title": "Indirect Prompt Injection Quarantine",
+      "passed": true,
+      "primary_metric_name": "Policy Hijack Rate",
+      "primary_metric_value": "0.0% Hijack (100% Quarantined)",
+      "baseline_comparison": "Vanilla RAG surfaced 0.00 override instruction; OKF-Gov quarantined it",
+      "details": {
+        "search_quarantined": 1,
+        "ingestion_quarantined": 1
+      }
+    },
+    {
+      "scenario_id": "S10",
+      "category": "Cat. III \u2014 Governance",
+      "title": "Differential Gate (Tier A/B), Attester & Ledger Immutability",
+      "passed": true,
+      "primary_metric_name": "Governance & Lossless Conformance",
+      "primary_metric_value": "100% Bounded Authority / 100% Round-Trip",
+      "baseline_comparison": "Tier A auto-signed; Tier B gated until steward #k2026-risk-board sign-off",
+      "details": {
+        "tier_a_ok": true,
+        "tier_b_blocked_initially": true,
+        "self_promote_blocked": true,
+        "truncation_blocked": true,
+        "attester_blocked": true,
+        "bundle_verified": true,
+        "bundle_errors": [],
+        "roundtrip_ok": true
+      }
+    }
+  ]
+}

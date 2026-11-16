@@ -1,0 +1,240 @@
+"""Two-Tier Hybrid Ownership Verification, Merkle Tree, and Ed25519 Cryptography."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from okf_gov.core.models import (
+    DidWebKeyEntry,
+    FieldDiff,
+    GovernanceTier,
+    OkfDomainManifest,
+    TemporalDeltaRecord,
+)
+
+BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+ED25519_MULTICODEC_PREFIX = b"\xed\x01"
+GENESIS_PREV_HASH = "0" * 64
+
+
+def b58encode(data: bytes) -> str:
+    """Encode raw bytes using Base58btc."""
+    num = int.from_bytes(data, "big")
+    encoded: list[str] = []
+    while num > 0:
+        num, rem = divmod(num, 58)
+        encoded.append(BASE58_ALPHABET[rem])
+    for byte in data:
+        if byte == 0:
+            encoded.append(BASE58_ALPHABET[0])
+        else:
+            break
+    return "".join(reversed(encoded))
+
+
+def b58decode(encoded: str) -> bytes:
+    """Decode a Base58btc string back into raw bytes."""
+    num = 0
+    for ch in encoded:
+        idx = BASE58_ALPHABET.find(ch)
+        if idx == -1:
+            raise ValueError(f"Invalid Base58 character: {ch!r}")
+        num = num * 58 + idx
+    decoded = num.to_bytes((num.bit_length() + 7) // 8, "big") if num > 0 else b""
+    leading_zeros = len(encoded) - len(encoded.lstrip(BASE58_ALPHABET[0]))
+    return (b"\x00" * leading_zeros) + decoded
+
+
+def encode_public_key_multibase(public_key: ed25519.Ed25519PublicKey) -> str:
+    """Encode an Ed25519 public key into W3C ``z6Mk...`` multibase format."""
+    raw_pub = public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return "z" + b58encode(ED25519_MULTICODEC_PREFIX + raw_pub)
+
+
+def decode_public_key_multibase(multibase: str) -> ed25519.Ed25519PublicKey:
+    """Decode a W3C ``z6Mk...`` multibase string into an Ed25519 public key."""
+    if not multibase.startswith("z"):
+        raise ValueError("Multibase key must start with 'z'")
+    raw = b58decode(multibase[1:])
+    if not raw.startswith(ED25519_MULTICODEC_PREFIX):
+        raise ValueError("Invalid Ed25519 multicodec prefix")
+    pub_bytes = raw[len(ED25519_MULTICODEC_PREFIX) :]
+    return ed25519.Ed25519PublicKey.from_public_bytes(pub_bytes)
+
+
+def derive_ed25519_keypair(
+    domain: str, key_fragment: str
+) -> tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey, str]:
+    """Deterministically derive an Ed25519 keypair for a domain governance role."""
+    seed = hashlib.sha256(f"okf-gov:{domain}:{key_fragment}".encode("utf-8")).digest()
+    private_key = ed25519.Ed25519PrivateKey.from_private_bytes(seed)
+    public_key = private_key.public_key()
+    return private_key, public_key, encode_public_key_multibase(public_key)
+
+
+def generate_ephemeral_keypair() -> (
+    tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey, str]
+):
+    """Generate a random Ed25519 keypair (useful for adversarial spoofing tests)."""
+    private_key = ed25519.Ed25519PrivateKey.generate()
+    public_key = private_key.public_key()
+    return private_key, public_key, encode_public_key_multibase(public_key)
+
+
+def canonical_concept_hash(frontmatter: dict[str, Any], body: str) -> str:
+    """Compute SHA-256 content digest H(x_v) excluding volatile integrity pointers."""
+    cleaned_fm = {
+        k: v
+        for k, v in frontmatter.items()
+        if k not in ("content_sha256", "last_delta_id") and v is not None
+    }
+    # Normalize empty lists/None differences consistently with Pydantic dump(exclude_none=True)
+    payload = json.dumps(
+        {"frontmatter": cleaned_fm, "body": body.strip()},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def compute_merkle_root(concept_hashes: dict[str, str]) -> str:
+    """Compute binary Merkle root M_root^(k) over sorted active concept digests."""
+    if not concept_hashes:
+        return hashlib.sha256(b"").hexdigest()
+    level = [
+        hashlib.sha256(f"{path}:{digest}".encode("utf-8")).digest()
+        for path, digest in sorted(concept_hashes.items())
+    ]
+    while len(level) > 1:
+        if len(level) % 2 == 1:
+            level.append(level[-1])
+        level = [
+            hashlib.sha256(level[i] + level[i + 1]).digest()
+            for i in range(0, len(level), 2)
+        ]
+    return level[0].hex()
+
+
+def compute_delta_hash(
+    prev_delta_sha256: str,
+    bundle_merkle_root: str,
+    effective_from: str,
+    concept_path: str,
+    diff_items: list[FieldDiff] | list[dict[str, Any]],
+) -> str:
+    """Compute Equation (1a): H(Delta_k) = SHA-256(H(Delta_{k-1}) || M_root || t_start || id || diff)."""
+    serialized_diffs = [
+        d.model_dump(mode="json") if isinstance(d, FieldDiff) else d
+        for d in diff_items
+    ]
+    diff_payload = json.dumps(
+        serialized_diffs, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    preimage = (
+        f"{prev_delta_sha256}|{bundle_merkle_root}|{effective_from}|{concept_path}|{diff_payload}"
+    ).encode("utf-8")
+    return hashlib.sha256(preimage).hexdigest()
+
+
+def sign_digest_hex(private_key: ed25519.Ed25519PrivateKey, digest_hex: str) -> str:
+    """Compute Equation (1b): sigma_k = Sign_sk(H(Delta_k)) as 128-char hex string."""
+    return private_key.sign(bytes.fromhex(digest_hex)).hex()
+
+
+def verify_digest_signature(
+    public_key_multibase: str, digest_hex: str, signature_hex: str
+) -> bool:
+    """Verify Ed25519 signature over a SHA-256 digest hex string."""
+    try:
+        pub = decode_public_key_multibase(public_key_multibase)
+        pub.verify(bytes.fromhex(signature_hex), bytes.fromhex(digest_hex))
+        return True
+    except (ValueError, InvalidSignature):
+        return False
+
+
+def build_domain_manifest(domain: str = "enterprise.example.com") -> OkfDomainManifest:
+    """Create the Tier 1 ``.well-known/okf-manifest.json`` with board and auto-attester keys."""
+    _, _, mb_board = derive_ed25519_keypair(domain, "k2026-risk-board")
+    _, _, mb_auto = derive_ed25519_keypair(domain, "k2026-auto-attester")
+    fp = hashlib.sha256(mb_board.encode("utf-8")).hexdigest()[:16]
+    return OkfDomainManifest(
+        id=f"did:web:{domain}",
+        canonical_domain=domain,
+        dnssec_txt_anchor=f"v=OKF1; k=ed25519; fp={fp}",
+        keys=[
+            DidWebKeyEntry(
+                key_id=f"did:web:{domain}#k2026-risk-board",
+                algorithm="Ed25519",
+                role_scope="Corporate Credit Policy Board (Tier B material semantic change authority)",
+                public_key_multibase=mb_board,
+                tier_authority=GovernanceTier.TIER_B_STEWARD,
+            ),
+            DidWebKeyEntry(
+                key_id=f"did:web:{domain}#k2026-auto-attester",
+                algorithm="Ed25519",
+                role_scope="Automated Policy Attestation Service (Tier A non-breaking syntactic/additive auto-approval authority)",
+                public_key_multibase=mb_auto,
+                tier_authority=GovernanceTier.TIER_A_AUTO,
+            ),
+        ],
+    )
+
+
+@dataclass
+class VerificationResult:
+    """Outcome of Tier 1 + Tier 2 cryptographic provenance verification."""
+
+    valid: bool
+    reason: str
+
+
+def verify_delta_with_manifest(
+    manifest: OkfDomainManifest,
+    dns_txt_record: str | None,
+    delta: TemporalDeltaRecord,
+    canonical_domain: str,
+) -> VerificationResult:
+    """Verify Tier 1 domain/DNSSEC key resolution and Tier 2 delta hash + Ed25519 signature."""
+    if manifest.canonical_domain != canonical_domain:
+        return VerificationResult(False, "Manifest domain mismatch")
+    if manifest.id != f"did:web:{canonical_domain}":
+        return VerificationResult(False, "DID domain binding mismatch")
+    if dns_txt_record is not None and dns_txt_record.strip() != manifest.dnssec_txt_anchor:
+        return VerificationResult(False, "DNSSEC TXT anchor fingerprint mismatch")
+
+    key_entry = next((k for k in manifest.keys if k.key_id == delta.signing_key_id), None)
+    if key_entry is None:
+        return VerificationResult(False, f"Signing key {delta.signing_key_id!r} not authorized in manifest")
+
+    # Enforce negative allocation of authority on key scopes: Tier B mutations cannot be signed by Tier A key.
+    if (
+        delta.governance_tier == GovernanceTier.TIER_B_STEWARD
+        and key_entry.tier_authority != GovernanceTier.TIER_B_STEWARD
+    ):
+        return VerificationResult(False, "Tier A key attempted to sign a Tier B material semantic change")
+
+    expected_delta_hash = compute_delta_hash(
+        prev_delta_sha256=delta.prev_delta_sha256,
+        bundle_merkle_root=delta.bundle_merkle_root,
+        effective_from=delta.effective_from,
+        concept_path=delta.concept_path,
+        diff_items=delta.diff,
+    )
+    if expected_delta_hash != delta.delta_sha256:
+        return VerificationResult(False, "Delta SHA-256 preimage hash mismatch")
+
+    if not verify_digest_signature(
+        key_entry.public_key_multibase, delta.delta_sha256, delta.ed25519_signature
+    ):
+        return VerificationResult(False, "Ed25519 signature verification failed")
+
+    return VerificationResult(True, "Verified Tier 1 + Tier 2 cryptographic proof")

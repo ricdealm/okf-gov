@@ -1,0 +1,300 @@
+"""FastAPI application for the OKF-Gov Dual-Index Simulator, Merkle Auditor, and Ingestion Console."""
+
+from __future__ import annotations
+
+import copy
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
+from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
+from okf_gov.artifacts.builder import load_noisy_corpus, load_okf_bundle
+from okf_gov.evaluation.benchmark import run_full_benchmark
+from okf_gov.governance.gateway import (
+    DifferentialGovernanceGateway,
+    NegativeAuthorityViolation,
+)
+from okf_gov.routing.selective_router import SelectiveMemoryRouter
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
+DEFAULT_UI_DIR = PROJECT_ROOT / "ui"
+
+
+class SearchRequest(BaseModel):
+    query: str
+    mode: SearchMode = SearchMode.DISENTANGLED_GEO
+    tau: str = "2026-11-16T12:00:00Z"
+    noise_ratio: float | None = None
+    share_projections: bool = False
+
+
+class IngestRequest(BaseModel):
+    concept_path: str = "policies/credit_tier_platinum.md"
+    raw_collateral: str
+    rationale: str = "Automated skill ingestion proposal"
+    effective_from: str = "2026-11-16T14:00:00Z"
+    author: str = "Automated Ingestion Pipeline"
+
+
+class StewardApprovalRequest(BaseModel):
+    proposal_id: str
+    steward_id: str = "risk-governance-committee@enterprise.example.com"
+    attempted_key_id: str | None = None
+
+
+def create_app(
+    artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
+    ui_dir: Path = DEFAULT_UI_DIR,
+) -> FastAPI:
+    """Create and configure the OKF-Gov FastAPI application."""
+    application = FastAPI(
+        title="OKF-Gov Simulation & Governance Console",
+        version="0.2.0",
+        description="Dual-Index GenAI Search, O(NL) Selective Routing, Merkle Ledger, and Google ADK Ingestion.",
+    )
+
+    state: dict[str, Any] = {}
+
+    def _reset_state() -> None:
+        base_bundle = load_okf_bundle(artifacts_dir / "okf_wiki_repo")
+        index_a = load_noisy_corpus(artifacts_dir / "noisy_web_corpus")
+        working_bundle = copy.deepcopy(base_bundle)
+        gateway = DifferentialGovernanceGateway(
+            bundle_dir=None,
+            manifest=working_bundle.manifest,
+            ledger=working_bundle.ledger,
+            nodes_by_path=working_bundle.nodes,
+        )
+        state["bundle"] = working_bundle
+        state["index_a"] = index_a
+        state["gateway"] = gateway
+        state["router"] = SelectiveMemoryRouter()
+
+    _reset_state()
+
+    @application.get("/api/health")
+    def health() -> dict[str, Any]:
+        bundle = state["bundle"]
+        ok, errs = bundle.ledger.verify_bundle(
+            bundle.manifest, bundle.dns_txt_record, bundle.nodes
+        )
+        return {
+            "status": "ok",
+            "framework": "google-adk",
+            "concepts_count": len(bundle.nodes),
+            "deltas_count": len(bundle.ledger.records),
+            "index_a_count": len(state["index_a"]),
+            "cryptographically_verified": ok,
+            "verification_errors": errs,
+        }
+
+    @application.post("/api/reset")
+    def reset_sandbox() -> dict[str, str]:
+        _reset_state()
+        return {"status": "reset"}
+
+    @application.post("/api/search")
+    async def search(req: SearchRequest) -> dict[str, Any]:
+        bundle = state["bundle"]
+        res = await run_search_via_adk(
+            bundle,
+            state["index_a"],
+            query=req.query,
+            mode=req.mode,
+            tau=req.tau,
+            noise_ratio=req.noise_ratio,
+            share_projections=req.share_projections,
+            router=state["router"],
+        )
+        routing_diag = None
+        if res.routing_result is not None:
+            routing_diag = {
+                "selected_segments": res.routing_result.selected_segments,
+                "rejected_segments": res.routing_result.rejected_segments,
+                "segment_diagnostics": [
+                    asdict(d) for d in res.routing_result.segment_diagnostics
+                ],
+                "assertions": [
+                    {
+                        "provenance_text": a.provenance_text,
+                        "grm_weight": a.grm_weight,
+                        "mmr_score": a.mmr_score,
+                        "cross_encoder_score": a.cross_encoder_score,
+                        "concept_path": a.triplet.concept_path,
+                        "delta_id": a.triplet.delta_id,
+                    }
+                    for a in res.routing_result.assertions
+                ],
+            }
+        return {
+            "mode": res.mode.value,
+            "query": res.query,
+            "tau": res.tau,
+            "answer": res.answer,
+            "canonical_claims": res.canonical_claims,
+            "public_counterpoints": res.public_counterpoints,
+            "refuted_counterfactuals": res.refuted_counterfactuals,
+            "quarantined_injections": res.quarantined_injections,
+            "retrieved_sources": res.retrieved_sources,
+            "abstained": res.abstained,
+            "prompt_tokens": res.prompt_tokens,
+            "baseline_full_tokens": res.baseline_full_tokens,
+            "token_reduction_pct": res.token_reduction_pct,
+            "latency_ms": res.latency_ms,
+            "adk_events_count": res.adk_events_count,
+            "routing": routing_diag,
+        }
+
+    @application.get("/api/ledger")
+    def get_ledger() -> dict[str, Any]:
+        bundle = state["bundle"]
+        gateway: DifferentialGovernanceGateway = state["gateway"]
+        ok, errs = bundle.ledger.verify_bundle(
+            bundle.manifest, bundle.dns_txt_record, bundle.nodes
+        )
+        return {
+            "manifest": bundle.manifest.model_dump(mode="json"),
+            "dns_txt_record": bundle.dns_txt_record,
+            "verified": ok,
+            "verification_errors": errs,
+            "concepts": sorted(bundle.nodes.keys()),
+            "deltas": [r.model_dump(mode="json", exclude={"concept_snapshot"}) for r in bundle.ledger.records],
+            "pending_proposals": [
+                {
+                    "proposal_id": pid,
+                    "concept_path": prop.concept_node.path,
+                    "rationale": prop.rationale,
+                    "effective_from": prop.effective_from,
+                    "nli_relation": assess.nli_relation,
+                    "reasons": assess.reasons,
+                    "impacted_neighbors": assess.impacted_neighbors,
+                }
+                for pid, (prop, assess) in gateway.pending_proposals.items()
+            ],
+        }
+
+    @application.get("/api/point-in-time")
+    def point_in_time(
+        concept_path: str = "policies/credit_tier_platinum.md",
+        tau: str = "2026-05-01T00:00:00Z",
+    ) -> dict[str, Any]:
+        bundle = state["bundle"]
+        t0 = time.perf_counter()
+        node, delta = bundle.ledger.reconstruct_at(
+            concept_path,
+            tau,
+            manifest=bundle.manifest,
+            dns_txt_record=bundle.dns_txt_record,
+        )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        if node is None or delta is None:
+            return {
+                "found": False,
+                "concept_path": concept_path,
+                "tau": tau,
+                "latency_ms": elapsed_ms,
+                "node": None,
+                "delta": None,
+            }
+        return {
+            "found": True,
+            "concept_path": concept_path,
+            "tau": tau,
+            "latency_ms": elapsed_ms,
+            "node": {
+                "frontmatter": node.frontmatter.model_dump(mode="json", exclude_none=True),
+                "body": node.body,
+                "links": node.links,
+            },
+            "delta": delta.model_dump(mode="json", exclude={"concept_snapshot"}),
+        }
+
+    @application.post("/api/ingest")
+    async def ingest(req: IngestRequest) -> dict[str, Any]:
+        gateway: DifferentialGovernanceGateway = state["gateway"]
+        bundle = state["bundle"]
+        try:
+            res = await run_ingestion_via_adk(
+                gateway,
+                concept_path=req.concept_path,
+                raw_collateral=req.raw_collateral,
+                rationale=req.rationale,
+                author=req.author,
+                effective_from=req.effective_from,
+            )
+        except NegativeAuthorityViolation as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        # Keep in-memory bundle synchronized with approved gateway node updates
+        bundle.nodes = gateway.nodes_by_path
+        out = res.governance_outcome
+        return {
+            "proposal_id": res.proposal_id,
+            "concept_path": res.concept_path,
+            "workflow_state": out.workflow_state.value,
+            "governance_tier": out.governance_tier.value,
+            "epistemic_status": out.epistemic_status.value,
+            "nli_relation": out.nli_relation,
+            "auto_approved": out.auto_approved,
+            "reasons": out.reasons,
+            "quarantined_injections": res.quarantined_injections,
+            "discovered_links": res.discovered_links,
+            "adk_events_count": res.adk_events_count,
+            "delta_id": out.delta_record.delta_id if out.delta_record else None,
+        }
+
+    @application.post("/api/steward/approve")
+    def approve_steward(req: StewardApprovalRequest) -> dict[str, Any]:
+        gateway: DifferentialGovernanceGateway = state["gateway"]
+        bundle = state["bundle"]
+        try:
+            out = gateway.approve_tier_b_proposal(
+                req.proposal_id,
+                steward_id=req.steward_id,
+                attempted_key_id=req.attempted_key_id,
+            )
+        except NegativeAuthorityViolation as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        bundle.nodes = gateway.nodes_by_path
+        return {
+            "proposal_id": out.proposal_id,
+            "workflow_state": out.workflow_state.value,
+            "governance_tier": out.governance_tier.value,
+            "epistemic_status": out.epistemic_status.value,
+            "attester_passed": out.attester_passed,
+            "reasons": out.reasons,
+            "delta_id": out.delta_record.delta_id if out.delta_record else None,
+            "signing_key_id": out.delta_record.signing_key_id if out.delta_record else None,
+        }
+
+    @application.get("/api/benchmarks")
+    def get_benchmarks() -> dict[str, Any]:
+        report_json = artifacts_dir / "benchmark_report.json"
+        if report_json.exists():
+            return json.loads(report_json.read_text(encoding="utf-8"))
+        rep = run_full_benchmark(artifacts_dir, write_reports=False)
+        return asdict(rep)
+
+    if ui_dir.exists():
+        application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")
+
+        @application.get("/")
+        def index() -> FileResponse:
+            return FileResponse(ui_dir / "index.html")
+
+    return application
+
+
+app = create_app()

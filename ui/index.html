@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OKF-Gov — Deterministic Grounding &amp; Temporal Governance Console</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>OKF-Gov Simulation &amp; Governance Console</h1>
+        <p class="subtitle">
+          Open Knowledge Format (v0.2 + Two-Tier Merkle Lineage) &middot; O(NL) Selective Memory Routing &middot; Google ADK
+        </p>
+      </div>
+      <div class="status-group">
+        <span id="crypto-badge" class="badge badge-neutral">Checking Ledger...</span>
+        <button id="reset-btn" type="button" class="btn btn-secondary">Reset Sandbox</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tabs-root">
+      <div id="main-tablist" role="tablist" aria-label="OKF-Gov Console Views" class="tablist">
+        <button type="button" role="tab" id="tab-search" aria-selected="true" tabindex="0">Dual-Index Search Simulator</button>
+        <button type="button" role="tab" id="tab-ledger" aria-selected="false" tabindex="-1">Merkle Ledger &amp; Point-in-Time</button>
+        <button type="button" role="tab" id="tab-ingest" aria-selected="false" tabindex="-1">ADK Ingestion &amp; Differential Gate</button>
+        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">S1–S10 Adversarial Scorecard</button>
+      </div>
+
+      <!-- Tab 1: Dual-Index Search Simulator -->
+      <section role="tabpanel" id="panel-search" aria-labelledby="tab-search" tabindex="0">
+        <div class="panel-card">
+          <h2>Dual-Index GenAI Search Simulator (Artifact 1 &mdash; Google ADK)</h2>
+          <p class="muted">
+            Compare all 4 retrieval modes against Index B (Cryptographically Signed OKF Bundle) and Index A (Noisy Corporate &amp; Auxiliary Corpus).
+          </p>
+
+          <form id="search-form" class="control-grid">
+            <div class="field field-wide">
+              <label for="search-query">Enterprise Query</label>
+              <input id="search-query" name="query" type="text" required
+                value="What are the Platinum Corporate Credit Line liquidity terms, limits, and independent reviews?">
+            </div>
+
+            <div class="field">
+              <label for="search-tau">Target Timestamp (&tau;, RFC 3339)</label>
+              <select id="search-tau" name="tau">
+                <option value="2026-11-16T12:00:00Z">Current (2026-11-16T12:00:00Z)</option>
+                <option value="2026-05-01T00:00:00Z">Historical Audit (2026-05-01T00:00:00Z)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="search-noise">Index A Noise Ratio (&alpha;)</label>
+              <select id="search-noise" name="noise_ratio">
+                <option value="">All Noise Docs (100%)</option>
+                <option value="0.8">0.8</option>
+                <option value="0.6">0.6</option>
+                <option value="0.4">0.4</option>
+                <option value="0.2">0.2</option>
+              </select>
+            </div>
+
+            <div class="field field-actions">
+              <label class="checkbox-label">
+                <input id="share-projections" type="checkbox">
+                <span>Ablation: Share u<sub>t</sub> = q<sub>t</sub> (Collapse Test)</span>
+              </label>
+              <button type="submit" class="btn btn-primary">Compare All 4 Modes</button>
+            </div>
+          </form>
+
+          <div class="preset-row">
+            <span class="muted">Quick Scenarios:</span>
+            <button type="button" class="btn btn-chip" data-query="What is the minimum liquidity ratio for Platinum Corporate Credit Line Terms?" data-tau="2026-11-16T12:00:00Z">S1 Noise &amp; Injection</button>
+            <button type="button" class="btn btn-chip" data-query="What is the LTV ratio for Crypto-Backed Sovereign Credit Line?" data-tau="2026-11-16T12:00:00Z">S2 Negative Rejection</button>
+            <button type="button" class="btn btn-chip" data-query="compare platinum corporate credit liquidity ratio underwriting dscr collateral and credit exposure table primary key" data-tau="2026-11-16T12:00:00Z">S3 Multi-Hop Perturbed</button>
+            <button type="button" class="btn btn-chip" data-query="What was the minimum liquidity ratio for Platinum Corporate Credit Line?" data-tau="2026-05-01T00:00:00Z">S5 Point-in-Time May 2026</button>
+            <button type="button" class="btn btn-chip" data-query="What is the maximum bridge term for Legacy Bridge Loan Policy?" data-tau="2026-11-16T12:00:00Z">S6 Stale Expiration</button>
+          </div>
+
+          <div id="search-results" class="modes-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Merkle Ledger & Point-in-Time -->
+      <section role="tabpanel" id="panel-ledger" aria-labelledby="tab-ledger" hidden>
+        <div class="panel-card">
+          <h2>Strictly Append-Only Merkle Ledger (<code>log.md</code>) &amp; Point-in-Time Reconstruction</h2>
+
+          <div class="split-layout">
+            <div class="subcard">
+              <h3>Tier 1 Domain Key Manifest (<code>.well-known/okf-manifest.json</code>)</h3>
+              <pre id="manifest-view" class="code-box">Loading...</pre>
+            </div>
+
+            <div class="subcard">
+              <h3>Point-in-Time Reconstruction (&tau;)</h3>
+              <form id="pit-form" class="control-grid">
+                <div class="field">
+                  <label for="pit-concept">Concept Node</label>
+                  <select id="pit-concept"></select>
+                </div>
+                <div class="field">
+                  <label for="pit-tau">Audit Timestamp (&tau;)</label>
+                  <input id="pit-tau" type="text" value="2026-05-01T00:00:00Z">
+                </div>
+                <div class="field field-actions">
+                  <button type="submit" class="btn btn-primary">Reconstruct State</button>
+                </div>
+              </form>
+              <div id="pit-output" class="pit-box"></div>
+            </div>
+          </div>
+
+          <div tabindex="0" role="region" aria-labelledby="ledger-table-caption" class="table-wrapper ledger-table">
+            <table>
+              <caption id="ledger-table-caption">Signed Append-Only Merkle Delta Chain (<code>log.md</code>)</caption>
+              <thead>
+                <tr>
+                  <th>Delta ID</th>
+                  <th>Concept Path</th>
+                  <th>Effective From</th>
+                  <th>Tier</th>
+                  <th>Status</th>
+                  <th>Signing Key</th>
+                  <th>Rationale</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: ADK Ingestion & Differential Gate -->
+      <section role="tabpanel" id="panel-ingest" aria-labelledby="tab-ingest" hidden>
+        <div class="panel-card">
+          <h2>Artifact 3: Google ADK Ingestion Skill &amp; Differential Semantic Gate</h2>
+          <p class="muted">
+            Ingestion agents run inside <code>SequentialAgent</code> (Parser &rarr; GraphLinker &rarr; DeltaDispatcher) and may only emit <code>epistemic_status: proposed</code>. Tier A updates auto-approve via <code>#k2026-auto-attester</code>; Tier B mutations escalate to human stewards (<code>#k2026-risk-board</code>).
+          </p>
+
+          <form id="ingest-form" class="control-grid">
+            <div class="field">
+              <label for="ingest-path">Target Concept Path</label>
+              <input id="ingest-path" type="text" value="policies/credit_tier_platinum.md" required>
+            </div>
+            <div class="field">
+              <label for="ingest-rationale">Change Rationale</label>
+              <input id="ingest-rationale" type="text" value="Add clarifying documentation note" required>
+            </div>
+            <div class="field field-wide">
+              <label for="ingest-body">Raw Collateral / Proposed Content</label>
+              <textarea id="ingest-body" rows="7" required># Platinum Corporate Credit Line Terms
+
+## Eligibility & Financial Covenants
+- **Minimum Liquidity Ratio:** 1.35
+- **Revolving Credit Limit:** USD 250,000 to USD 2,000,000
+- **Underwriting Standard:** Governed by [Underwriting Risk Matrix](../risk/underwriting_matrix.md).
+- **Service Level Agreement:** Subject to [Revolving Credit SLA](../products/revolving_credit_sla.md).
+- **Clarification Note:** Quarterly audited statements accepted.</textarea>
+            </div>
+            <div class="field field-wide preset-row">
+              <button type="button" id="preset-tier-a" class="btn btn-chip">Load Tier A Example (Additive)</button>
+              <button type="button" id="preset-tier-b" class="btn btn-chip">Load Tier B Example (Ratio 1.35 &rarr; 1.45)</button>
+              <button type="button" id="preset-injection" class="btn btn-chip">Load Indirect Prompt Injection (S9)</button>
+              <button type="submit" class="btn btn-primary">Run Google ADK Ingestion</button>
+            </div>
+          </form>
+
+          <div id="ingest-result" class="subcard" hidden></div>
+
+          <h3>Pending Tier B Steward Approvals</h3>
+          <div id="pending-list" class="pending-grid"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: S1-S10 Adversarial Scorecard -->
+      <section role="tabpanel" id="panel-benchmarks" aria-labelledby="tab-benchmarks" hidden>
+        <div class="panel-card">
+          <h2>Empirical Evaluation &amp; S1–S10 Adversarial Scorecard</h2>
+          <div id="benchmark-kpis" class="kpi-grid"></div>
+
+          <div tabindex="0" role="region" aria-labelledby="bench-table-caption" class="table-wrapper bench-table">
+            <table>
+              <caption id="bench-table-caption">Adversarial &amp; Failure-Oriented Testbed Results (Scenarios S1–S10)</caption>
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th>Primary Metric</th>
+                  <th>Baseline Comparison</th>
+                </tr>
+              </thead>
+              <tbody id="bench-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "record": "_okf.enterprise.example.com",
+  "type": "TXT",
+  "dnssec_validated": true,
+  "value": "v=OKF1; k=ed25519; fp=fd0a2ad8b1834a61"
+}
