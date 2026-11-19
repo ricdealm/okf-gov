@@ -81,14 +81,12 @@ pip install setuptools wheel
 pip install -e ".[dev]"
 ```
 
-Live Gemini configuration is managed via `config/llm_config.yaml`, pre-configured to always use **`gemini-4-hydrogen`** on **Google Cloud Agents Platform / Vertex AI** (`nonprod-svc-1k9s` / `Global`) using `gcloud` Application Default Credentials:
+Live Gemini configuration is managed via `config/llm_config.yaml`. By default (`default_mode: deterministic`), offline runs use `OkfDeterministicLlm`; whenever live model execution is selected (`prefer_live=True`, UI checkbox, or `OKF_GOV_LLM_MODE="live"`), it always uses **`gemini-4-hydrogen`** on **Google Cloud Agents Platform / Vertex AI** (`nonprod-svc-1k9s` / `Global`) via `gcloud` Application Default Credentials:
 
 ```bash
-# Default: Google Cloud Agents Platform (Vertex AI) with gemini-4-hydrogen (config/llm_config.yaml)
 gcloud auth application-default login
-
-# Optional: Force offline deterministic adapter for isolated CI runs
-export OKF_GOV_LLM_MODE="deterministic"
+# Optional: enable live gemini-4-hydrogen globally without per-call prefer_live=True
+export OKF_GOV_LLM_MODE="live"
 ```
 
 ---

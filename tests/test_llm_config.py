@@ -41,7 +41,7 @@ def _has_adc_credentials() -> bool:
 def test_default_yaml_config_loads_agents_platform_settings() -> None:
     assert DEFAULT_LLM_CONFIG_PATH.exists()
     cfg = load_llm_config()
-    assert cfg.default_mode == LlmExecutionMode.LIVE
+    assert cfg.default_mode == LlmExecutionMode.DETERMINISTIC
     assert cfg.live_provider == LiveLlmProvider.AGENTS_PLATFORM
     assert cfg.model == "gemini-4-hydrogen"
     assert cfg.agents_platform.enabled is True
@@ -54,26 +54,28 @@ def test_default_yaml_config_loads_agents_platform_settings() -> None:
 
 
 def test_resolve_adk_model_deterministic_vs_agents_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    # By default (prefer_live=None), resolves directly to gemini-4-hydrogen on Agents Platform
-    default_live_model = resolve_adk_model()
-    assert isinstance(default_live_model, Gemini)
-    assert default_live_model.model == "gemini-4-hydrogen"
-    assert default_live_model.client_kwargs is not None
-    assert default_live_model.client_kwargs["enterprise"] is True
-    assert default_live_model.client_kwargs["project"] == "nonprod-svc-1k9s"
-    assert default_live_model.client_kwargs["location"] == "global"
-    assert "agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)" == describe_adk_model(
-        default_live_model
-    )
-
-    det_model = resolve_adk_model(prefer_live=False)
+    # When not selected (prefer_live=None / False), uses OkfDeterministicLlm
+    det_model = resolve_adk_model()
     assert isinstance(det_model, OkfDeterministicLlm)
     assert "deterministic" in describe_adk_model(det_model)
 
-    # Verify OKF_GOV_LLM_MODE=deterministic override works when explicitly requested
-    monkeypatch.setenv("OKF_GOV_LLM_MODE", "deterministic")
-    override_det = resolve_adk_model()
-    assert isinstance(override_det, OkfDeterministicLlm)
+    # Whenever live model is selected (prefer_live=True), always resolves to gemini-4-hydrogen on Agents Platform
+    selected_live = resolve_adk_model(prefer_live=True)
+    assert isinstance(selected_live, Gemini)
+    assert selected_live.model == "gemini-4-hydrogen"
+    assert selected_live.client_kwargs is not None
+    assert selected_live.client_kwargs["enterprise"] is True
+    assert selected_live.client_kwargs["project"] == "nonprod-svc-1k9s"
+    assert selected_live.client_kwargs["location"] == "global"
+    assert "agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)" == describe_adk_model(
+        selected_live
+    )
+
+    # Verify OKF_GOV_LLM_MODE=live also switches implicit default to gemini-4-hydrogen
+    monkeypatch.setenv("OKF_GOV_LLM_MODE", "live")
+    implicit_live = resolve_adk_model()
+    assert isinstance(implicit_live, Gemini)
+    assert implicit_live.model == "gemini-4-hydrogen"
 
 
 @pytest.mark.skipif(not _has_adc_credentials(), reason="Requires gcloud ADC credentials")
@@ -81,19 +83,20 @@ def test_live_agents_platform_end_to_end_search_and_ingestion() -> None:
     bundle = copy.deepcopy(load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo"))
     index_a = load_noisy_corpus(ARTIFACTS_DIR / "noisy_web_corpus")
 
-    # 1. Live Search Orchestrator via Agents Platform (gemini-4-hydrogen by default)
+    # 1. Live Search Orchestrator when selecting model (prefer_live=True -> gemini-4-hydrogen)
     search_res = run_search(
         bundle,
         index_a,
         query="What is the current minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
         mode=SearchMode.OKF_GOV,
+        prefer_live=True,
     )
     assert "gemini-4-hydrogen" in search_res.llm_backend
     assert "nonprod-svc-1k9s/global" in search_res.llm_backend
     assert not search_res.abstained
     assert "1.35" in search_res.answer
 
-    # 2. Live 3-stage SequentialAgent Ingestion via Agents Platform (gemini-4-hydrogen by default)
+    # 2. Live 3-stage SequentialAgent Ingestion when selecting model (prefer_live=True -> gemini-4-hydrogen)
     gw = DifferentialGovernanceGateway(
         bundle_dir=None,
         manifest=bundle.manifest,
@@ -109,6 +112,7 @@ def test_live_agents_platform_end_to_end_search_and_ingestion() -> None:
         ),
         rationale="Add clarifying documentation note via live Gemini 4 Hydrogen on Agents Platform",
         proposal_id="prop-live-ap-1",
+        prefer_live=True,
     )
     assert "gemini-4-hydrogen" in ingest_res.llm_backend
     assert ingest_res.governance_outcome.governance_tier == GovernanceTier.TIER_A_AUTO

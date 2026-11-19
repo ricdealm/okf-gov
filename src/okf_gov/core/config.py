@@ -53,9 +53,9 @@ class GeminiApiConfig(BaseModel):
 
 
 class LlmRuntimeConfig(BaseModel):
-    """Top-level configuration controlling live Gemini 4 Hydrogen execution."""
+    """Top-level configuration: deterministic by default, gemini-4-hydrogen whenever live is selected."""
 
-    default_mode: LlmExecutionMode = LlmExecutionMode.LIVE
+    default_mode: LlmExecutionMode = LlmExecutionMode.DETERMINISTIC
     live_provider: LiveLlmProvider = LiveLlmProvider.AGENTS_PLATFORM
     model: str = "gemini-4-hydrogen"
     agents_platform: AgentsPlatformConfig = Field(default_factory=AgentsPlatformConfig)

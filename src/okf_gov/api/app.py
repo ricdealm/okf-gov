@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -54,6 +56,10 @@ class StewardApprovalRequest(BaseModel):
     attempted_key_id: str | None = None
 
 
+class BenchmarkRunRequest(BaseModel):
+    prefer_live: bool = False
+
+
 def create_app(
     artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR,
     ui_dir: Path = DEFAULT_UI_DIR,
@@ -64,6 +70,13 @@ def create_app(
         version="0.2.0",
         description="Dual-Index GenAI Search, O(NL) Selective Routing, Merkle Ledger, and Google ADK Ingestion.",
     )
+
+    @application.middleware("http")
+    async def disable_ui_cache(request: Request, call_next: Any) -> Response:
+        response: Response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/ui/"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return response
 
     state: dict[str, Any] = {}
 
@@ -306,6 +319,44 @@ def create_app(
             return json.loads(report_json.read_text(encoding="utf-8"))
         rep = run_full_benchmark(artifacts_dir, write_reports=False)
         return asdict(rep)
+
+    @application.post("/api/benchmarks/run")
+    def run_benchmarks_endpoint(req: BenchmarkRunRequest) -> dict[str, Any]:
+        rep = run_full_benchmark(
+            artifacts_dir,
+            write_reports=False,
+            prefer_live=req.prefer_live,
+        )
+        return asdict(rep)
+
+    @application.post("/api/pytest/run")
+    def run_pytest_endpoint(req: BenchmarkRunRequest) -> dict[str, Any]:
+        cmd = [sys.executable, "-m", "pytest", "-vv", "--durations=0"]
+        if not req.prefer_live:
+            cmd.extend(["-k", "not live"])
+        t0 = time.perf_counter()
+        proc = subprocess.run(
+            cmd,
+            cwd=str(PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        elapsed_s = round(time.perf_counter() - t0, 2)
+        passed_lines = [
+            line.strip()
+            for line in proc.stdout.splitlines()
+            if "::test_" in line and (" PASSED" in line or " FAILED" in line)
+        ]
+        return {
+            "passed": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "elapsed_seconds": elapsed_s,
+            "include_live_gemini": req.prefer_live,
+            "test_lines": passed_lines,
+            "raw_output": proc.stdout[-6000:],
+        }
 
     if ui_dir.exists():
         application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")
