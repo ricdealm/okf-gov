@@ -1,4 +1,4 @@
-"""Two-Tier Hybrid Ownership Verification, Merkle Tree, and Ed25519 Cryptography."""
+"""Two-Tier Hybrid Ownership Verification, RFC 6962 Merkle Tree, and Ed25519 Cryptography."""
 
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ from okf_gov.core.models import (
 BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 ED25519_MULTICODEC_PREFIX = b"\xed\x01"
 GENESIS_PREV_HASH = "0" * 64
+RFC6962_LEAF_PREFIX = b"\x00"
+RFC6962_NODE_PREFIX = b"\x01"
 
 
 def b58encode(data: bytes) -> str:
@@ -72,7 +74,12 @@ def decode_public_key_multibase(multibase: str) -> ed25519.Ed25519PublicKey:
 def derive_ed25519_keypair(
     domain: str, key_fragment: str
 ) -> tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey, str]:
-    """Deterministically derive an Ed25519 keypair for a domain governance role."""
+    """Deterministically derive a reproducible test/sandbox Ed25519 keypair.
+
+    WARNING: Strictly for reproducible Appendix A / CI testbed artifact generation.
+    Production deployments MUST inject externally custodied KMS/HSM keys or verify
+    out-of-band client-produced signatures.
+    """
     seed = hashlib.sha256(f"okf-gov:{domain}:{key_fragment}".encode("utf-8")).digest()
     private_key = ed25519.Ed25519PrivateKey.from_private_bytes(seed)
     public_key = private_key.public_key()
@@ -82,20 +89,19 @@ def derive_ed25519_keypair(
 def generate_ephemeral_keypair() -> (
     tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey, str]
 ):
-    """Generate a random Ed25519 keypair (useful for adversarial spoofing tests)."""
+    """Generate a cryptographically random Ed25519 keypair."""
     private_key = ed25519.Ed25519PrivateKey.generate()
     public_key = private_key.public_key()
     return private_key, public_key, encode_public_key_multibase(public_key)
 
 
 def canonical_concept_hash(frontmatter: dict[str, Any], body: str) -> str:
-    """Compute SHA-256 content digest H(x_v) excluding volatile integrity pointers."""
+    """Compute RFC 8785-style canonical SHA-256 content digest H(x_v) excluding volatile pointers."""
     cleaned_fm = {
         k: v
         for k, v in frontmatter.items()
         if k not in ("content_sha256", "last_delta_id") and v is not None
     }
-    # Normalize empty lists/None differences consistently with Pydantic dump(exclude_none=True)
     payload = json.dumps(
         {"frontmatter": cleaned_fm, "body": body.strip()},
         sort_keys=True,
@@ -106,31 +112,39 @@ def canonical_concept_hash(frontmatter: dict[str, Any], body: str) -> str:
 
 
 def compute_merkle_root(concept_hashes: dict[str, str]) -> str:
-    """Compute binary Merkle root M_root^(k) over sorted active concept digests."""
+    """Compute RFC 6962 domain-separated binary Merkle root M_root^(k) over sorted concept digests.
+
+    Uses ``0x00`` leaf prefix and ``0x01`` internal-node prefix without odd-leaf duplication,
+    preventing second-preimage tree-depth collision attacks.
+    """
     if not concept_hashes:
         return hashlib.sha256(b"").hexdigest()
     level = [
-        hashlib.sha256(f"{path}:{digest}".encode("utf-8")).digest()
+        hashlib.sha256(RFC6962_LEAF_PREFIX + f"{path}:{digest}".encode("utf-8")).digest()
         for path, digest in sorted(concept_hashes.items())
     ]
     while len(level) > 1:
-        if len(level) % 2 == 1:
-            level.append(level[-1])
-        level = [
-            hashlib.sha256(level[i] + level[i + 1]).digest()
-            for i in range(0, len(level), 2)
-        ]
+        next_level: list[bytes] = []
+        for i in range(0, len(level), 2):
+            if i + 1 < len(level):
+                next_level.append(
+                    hashlib.sha256(RFC6962_NODE_PREFIX + level[i] + level[i + 1]).digest()
+                )
+            else:
+                next_level.append(level[i])
+        level = next_level
     return level[0].hex()
 
 
 def compute_delta_hash(
     prev_delta_sha256: str,
     bundle_merkle_root: str,
+    concept_content_sha256: str,
     effective_from: str,
     concept_path: str,
     diff_items: list[FieldDiff] | list[dict[str, Any]],
 ) -> str:
-    """Compute Equation (1a): H(Delta_k) = SHA-256(H(Delta_{k-1}) || M_root || t_start || id || diff)."""
+    """Compute Equation (1a): H(Delta_k) = SHA-256(H(Delta_{k-1}) || M_root || H(x_v^(k)) || t_start || id || diff)."""
     serialized_diffs = [
         d.model_dump(mode="json") if isinstance(d, FieldDiff) else d
         for d in diff_items
@@ -139,7 +153,8 @@ def compute_delta_hash(
         serialized_diffs, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
     preimage = (
-        f"{prev_delta_sha256}|{bundle_merkle_root}|{effective_from}|{concept_path}|{diff_payload}"
+        f"{prev_delta_sha256}|{bundle_merkle_root}|{concept_content_sha256}|"
+        f"{effective_from}|{concept_path}|{diff_payload}"
     ).encode("utf-8")
     return hashlib.sha256(preimage).hexdigest()
 
@@ -181,7 +196,7 @@ def build_domain_manifest(domain: str = "enterprise.example.com") -> OkfDomainMa
             DidWebKeyEntry(
                 key_id=f"did:web:{domain}#k2026-auto-attester",
                 algorithm="Ed25519",
-                role_scope="Automated Policy Attestation Service (Tier A non-breaking syntactic/additive auto-approval authority)",
+                role_scope="Automated Policy Attestation Service (Tier A fail-closed bi-entailed syntactic & non-deontic metadata authority)",
                 public_key_multibase=mb_auto,
                 tier_authority=GovernanceTier.TIER_A_AUTO,
             ),
@@ -203,7 +218,7 @@ def verify_delta_with_manifest(
     delta: TemporalDeltaRecord,
     canonical_domain: str,
 ) -> VerificationResult:
-    """Verify Tier 1 domain/DNSSEC key resolution and Tier 2 delta hash + Ed25519 signature."""
+    """Verify Tier 1 domain/DNSSEC key resolution and Tier 2 delta hash (w/ H(x_v^(k))) + Ed25519 signature."""
     if manifest.canonical_domain != canonical_domain:
         return VerificationResult(False, "Manifest domain mismatch")
     if manifest.id != f"did:web:{canonical_domain}":
@@ -213,24 +228,40 @@ def verify_delta_with_manifest(
 
     key_entry = next((k for k in manifest.keys if k.key_id == delta.signing_key_id), None)
     if key_entry is None:
-        return VerificationResult(False, f"Signing key {delta.signing_key_id!r} not authorized in manifest")
+        return VerificationResult(
+            False, f"Signing key {delta.signing_key_id!r} not authorized in manifest"
+        )
 
     # Enforce negative allocation of authority on key scopes: Tier B mutations cannot be signed by Tier A key.
     if (
         delta.governance_tier == GovernanceTier.TIER_B_STEWARD
         and key_entry.tier_authority != GovernanceTier.TIER_B_STEWARD
     ):
-        return VerificationResult(False, "Tier A key attempted to sign a Tier B material semantic change")
+        return VerificationResult(
+            False, "Tier A key attempted to sign a Tier B material semantic change"
+        )
 
     expected_delta_hash = compute_delta_hash(
         prev_delta_sha256=delta.prev_delta_sha256,
         bundle_merkle_root=delta.bundle_merkle_root,
+        concept_content_sha256=delta.concept_content_sha256,
         effective_from=delta.effective_from,
         concept_path=delta.concept_path,
         diff_items=delta.diff,
     )
     if expected_delta_hash != delta.delta_sha256:
         return VerificationResult(False, "Delta SHA-256 preimage hash mismatch")
+
+    # Verify embedded snapshot integrity if snapshot is present in the record
+    if delta.concept_snapshot is not None:
+        snap_fm = delta.concept_snapshot.get("frontmatter") or {}
+        snap_body = delta.concept_snapshot.get("body") or ""
+        snap_digest = canonical_concept_hash(snap_fm, snap_body)
+        if snap_digest != delta.concept_content_sha256:
+            return VerificationResult(
+                False,
+                "Historical snapshot SHA-256 mismatch against signed concept_content_sha256",
+            )
 
     if not verify_digest_signature(
         key_entry.public_key_multibase, delta.delta_sha256, delta.ed25519_signature

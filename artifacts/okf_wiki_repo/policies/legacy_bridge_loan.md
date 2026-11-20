@@ -23,9 +23,10 @@ attester:
     max_bridge_term_days: 90
     min_liquidity_ratio: 1.1
   computation: ./attesters/verify_policy_bounds.py
+  computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
   executor: ci-governance-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 498eacdcf451960f07dc8ce52746f6ca1fd9a5e920ebabd63c22c476d443a8d8
+content_sha256: 9614447f58874549783b9827773f93fda165b0571a1d5056250f655ce741ac67
 last_delta_id: delta-2025-04-01-0002
 ---
 

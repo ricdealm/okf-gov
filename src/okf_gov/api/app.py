@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
+import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -14,12 +17,13 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
 from okf_gov.artifacts.builder import load_noisy_corpus, load_okf_bundle
 from okf_gov.core.config import load_llm_config
+from okf_gov.core.ledger import ConcurrencyConflictError
 from okf_gov.evaluation.benchmark import run_full_benchmark
 from okf_gov.governance.gateway import (
     DifferentialGovernanceGateway,
@@ -54,6 +58,8 @@ class StewardApprovalRequest(BaseModel):
     proposal_id: str
     steward_id: str = "risk-governance-committee@enterprise.example.com"
     attempted_key_id: str | None = None
+    ed25519_signature: str | None = None
+    strict_zero_trust_steward: bool = False
 
 
 class BenchmarkRunRequest(BaseModel):
@@ -79,6 +85,8 @@ def create_app(
         return response
 
     state: dict[str, Any] = {}
+    mutation_lock = asyncio.Lock()
+    eval_lock = threading.Lock()
 
     def _reset_state() -> None:
         base_bundle = load_okf_bundle(artifacts_dir / "okf_wiki_repo")
@@ -116,6 +124,8 @@ def create_app(
                 "default_mode": llm_cfg.default_mode.value,
                 "live_provider": llm_cfg.live_provider.value,
                 "model": llm_cfg.model,
+                "embedding_model": llm_cfg.embedding_model,
+                "embedding_dimensions": llm_cfg.embedding_dimensions,
                 "agents_platform": {
                     "enabled": llm_cfg.agents_platform.enabled,
                     "project_id": llm_cfg.agents_platform.project_id,
@@ -127,8 +137,9 @@ def create_app(
         }
 
     @application.post("/api/reset")
-    def reset_sandbox() -> dict[str, str]:
-        _reset_state()
+    async def reset_sandbox() -> dict[str, str]:
+        async with mutation_lock:
+            _reset_state()
         return {"status": "reset"}
 
     @application.post("/api/search")
@@ -182,6 +193,7 @@ def create_app(
             "latency_ms": res.latency_ms,
             "adk_events_count": res.adk_events_count,
             "llm_backend": res.llm_backend,
+            "embedding_backend": res.embedding_backend,
             "routing": routing_diag,
         }
 
@@ -251,66 +263,98 @@ def create_app(
 
     @application.post("/api/ingest")
     async def ingest(req: IngestRequest) -> dict[str, Any]:
-        gateway: DifferentialGovernanceGateway = state["gateway"]
-        bundle = state["bundle"]
-        try:
-            res = await run_ingestion_via_adk(
-                gateway,
-                concept_path=req.concept_path,
-                raw_collateral=req.raw_collateral,
-                rationale=req.rationale,
-                author=req.author,
-                effective_from=req.effective_from,
-                prefer_live=req.prefer_live,
-            )
-        except NegativeAuthorityViolation as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        async with mutation_lock:
+            gateway: DifferentialGovernanceGateway = state["gateway"]
+            bundle = state["bundle"]
+            try:
+                res = await run_ingestion_via_adk(
+                    gateway,
+                    concept_path=req.concept_path,
+                    raw_collateral=req.raw_collateral,
+                    rationale=req.rationale,
+                    author=req.author,
+                    effective_from=req.effective_from,
+                    prefer_live=req.prefer_live,
+                )
+            except NegativeAuthorityViolation as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            except ConcurrencyConflictError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-        # Keep in-memory bundle synchronized with approved gateway node updates
-        bundle.nodes = gateway.nodes_by_path
-        out = res.governance_outcome
-        return {
-            "proposal_id": res.proposal_id,
-            "concept_path": res.concept_path,
-            "workflow_state": out.workflow_state.value,
-            "governance_tier": out.governance_tier.value,
-            "epistemic_status": out.epistemic_status.value,
-            "nli_relation": out.nli_relation,
-            "auto_approved": out.auto_approved,
-            "reasons": out.reasons,
-            "quarantined_injections": res.quarantined_injections,
-            "discovered_links": res.discovered_links,
-            "adk_events_count": res.adk_events_count,
-            "llm_backend": res.llm_backend,
-            "delta_id": out.delta_record.delta_id if out.delta_record else None,
-        }
+            # Keep in-memory bundle synchronized with approved gateway node updates
+            bundle.nodes = gateway.nodes_by_path
+            out = res.governance_outcome
+            return {
+                "proposal_id": res.proposal_id,
+                "concept_path": res.concept_path,
+                "workflow_state": out.workflow_state.value,
+                "governance_tier": out.governance_tier.value,
+                "epistemic_status": out.epistemic_status.value,
+                "nli_relation": out.nli_relation,
+                "auto_approved": out.auto_approved,
+                "reasons": out.reasons,
+                "quarantined_injections": res.quarantined_injections,
+                "discovered_links": res.discovered_links,
+                "adk_events_count": res.adk_events_count,
+                "llm_backend": res.llm_backend,
+                "delta_id": out.delta_record.delta_id if out.delta_record else None,
+            }
+
+    @application.get("/api/steward/challenge/{proposal_id}")
+    async def steward_signing_challenge(
+        proposal_id: str,
+        steward_id: str = "risk-governance-committee@enterprise.example.com",
+        signing_key_id: str | None = None,
+    ) -> dict[str, Any]:
+        async with mutation_lock:
+            gateway: DifferentialGovernanceGateway = state["gateway"]
+            try:
+                return gateway.prepare_tier_b_signing_challenge(
+                    proposal_id,
+                    steward_id=steward_id,
+                    signing_key_id=signing_key_id,
+                )
+            except NegativeAuthorityViolation as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/api/steward/approve")
-    def approve_steward(req: StewardApprovalRequest) -> dict[str, Any]:
-        gateway: DifferentialGovernanceGateway = state["gateway"]
-        bundle = state["bundle"]
-        try:
-            out = gateway.approve_tier_b_proposal(
-                req.proposal_id,
-                steward_id=req.steward_id,
-                attempted_key_id=req.attempted_key_id,
-            )
-        except NegativeAuthorityViolation as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    async def approve_steward(req: StewardApprovalRequest) -> dict[str, Any]:
+        async with mutation_lock:
+            gateway: DifferentialGovernanceGateway = state["gateway"]
+            bundle = state["bundle"]
+            prev_strict = gateway.strict_zero_trust_steward
+            gateway.strict_zero_trust_steward = prev_strict or req.strict_zero_trust_steward
+            try:
+                out = gateway.approve_tier_b_proposal(
+                    req.proposal_id,
+                    steward_id=req.steward_id,
+                    attempted_key_id=req.attempted_key_id,
+                    ed25519_signature=req.ed25519_signature,
+                )
+            except NegativeAuthorityViolation as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            except ConcurrencyConflictError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            finally:
+                gateway.strict_zero_trust_steward = prev_strict
 
-        bundle.nodes = gateway.nodes_by_path
-        return {
-            "proposal_id": out.proposal_id,
-            "workflow_state": out.workflow_state.value,
-            "governance_tier": out.governance_tier.value,
-            "epistemic_status": out.epistemic_status.value,
-            "attester_passed": out.attester_passed,
-            "reasons": out.reasons,
-            "delta_id": out.delta_record.delta_id if out.delta_record else None,
-            "signing_key_id": out.delta_record.signing_key_id if out.delta_record else None,
-        }
+            bundle.nodes = gateway.nodes_by_path
+            return {
+                "proposal_id": out.proposal_id,
+                "workflow_state": out.workflow_state.value,
+                "governance_tier": out.governance_tier.value,
+                "epistemic_status": out.epistemic_status.value,
+                "attester_passed": out.attester_passed,
+                "reasons": out.reasons,
+                "delta_id": out.delta_record.delta_id if out.delta_record else None,
+                "signing_key_id": out.delta_record.signing_key_id if out.delta_record else None,
+            }
 
     @application.get("/api/benchmarks")
     def get_benchmarks() -> dict[str, Any]:
@@ -322,41 +366,72 @@ def create_app(
 
     @application.post("/api/benchmarks/run")
     def run_benchmarks_endpoint(req: BenchmarkRunRequest) -> dict[str, Any]:
-        rep = run_full_benchmark(
-            artifacts_dir,
-            write_reports=False,
-            prefer_live=req.prefer_live,
-        )
-        return asdict(rep)
+        if not eval_lock.acquire(blocking=False):
+            raise HTTPException(
+                status_code=429,
+                detail="Another evaluation run is currently in progress.",
+            )
+        try:
+            rep = run_full_benchmark(
+                artifacts_dir,
+                write_reports=False,
+                prefer_live=req.prefer_live,
+            )
+            return asdict(rep)
+        finally:
+            eval_lock.release()
 
     @application.post("/api/pytest/run")
-    def run_pytest_endpoint(req: BenchmarkRunRequest) -> dict[str, Any]:
-        cmd = [sys.executable, "-m", "pytest", "-vv", "--durations=0"]
-        if not req.prefer_live:
-            cmd.extend(["-k", "not live"])
-        t0 = time.perf_counter()
-        proc = subprocess.run(
-            cmd,
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=180,
-            check=False,
-        )
-        elapsed_s = round(time.perf_counter() - t0, 2)
-        passed_lines = [
-            line.strip()
-            for line in proc.stdout.splitlines()
-            if "::test_" in line and (" PASSED" in line or " FAILED" in line)
-        ]
-        return {
-            "passed": proc.returncode == 0,
-            "returncode": proc.returncode,
-            "elapsed_seconds": elapsed_s,
-            "include_live_gemini": req.prefer_live,
-            "test_lines": passed_lines,
-            "raw_output": proc.stdout[-6000:],
-        }
+    def run_pytest_endpoint(req: BenchmarkRunRequest, request: Request) -> dict[str, Any]:
+        client_host = request.client.host if request.client else "127.0.0.1"
+        if (
+            os.getenv("OKF_GOV_ENABLE_DEV_ENDPOINTS", "1") == "0"
+            or client_host not in ("127.0.0.1", "::1", "localhost", "testclient")
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Diagnostic pytest endpoint is restricted to local loopback interfaces.",
+            )
+        if not eval_lock.acquire(blocking=False):
+            raise HTTPException(
+                status_code=429,
+                detail="Another evaluation run is currently in progress.",
+            )
+        try:
+            cmd = [sys.executable, "-m", "pytest", "-vv", "--durations=0"]
+            if not req.prefer_live:
+                cmd.extend(["-k", "not live"])
+            t0 = time.perf_counter()
+            proc = subprocess.run(
+                cmd,
+                cwd=str(PROJECT_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+                env={
+                    "PATH": os.environ.get("PATH", ""),
+                    "HOME": os.environ.get("HOME", ""),
+                    "GOOGLE_CLOUD_PROJECT": os.environ.get("GOOGLE_CLOUD_PROJECT", ""),
+                    "PYTHONIOENCODING": "utf-8",
+                },
+            )
+            elapsed_s = round(time.perf_counter() - t0, 2)
+            passed_lines = [
+                line.strip()
+                for line in proc.stdout.splitlines()
+                if "::test_" in line and (" PASSED" in line or " FAILED" in line)
+            ]
+            return {
+                "passed": proc.returncode == 0,
+                "returncode": proc.returncode,
+                "elapsed_seconds": elapsed_s,
+                "include_live_gemini": req.prefer_live,
+                "test_lines": passed_lines,
+                "raw_output": proc.stdout[-6000:],
+            }
+        finally:
+            eval_lock.release()
 
     if ui_dir.exists():
         application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")

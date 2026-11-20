@@ -1,9 +1,9 @@
-"""OKF-Gov Markdown/YAML parser, Triplet extractor, and Strictly Append-Only Merkle Ledger."""
+"""OKF-Gov Markdown AST-block parser, Ephemeral O(log D) SQLite Index, and Append-Only Merkle Ledger."""
 
 from __future__ import annotations
 
-import json
 import re
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,10 @@ from okf_gov.core.models import (
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
-BULLET_KV_RE = re.compile(r"^\s*[-*]\s+\*\*([^*:]+):?\*\*:?\s*(.+)$")
+BULLET_KV_RE = re.compile(r"^\s*[-*+]\s+\*\*([^*:]+):?\*\*:?\s*(.+)$")
+PROSE_KV_RE = re.compile(r"^\s*\*\*([^*:]+):\*\*\s*(.+)$")
+HEADING_RE = re.compile(r"^\s*(#{1,6})\s+(.+?)\s*$")
+TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$")
 DELTA_BLOCK_RE = re.compile(
     r"###\s+Delta:\s+([^\n]+)\n+```yaml\n(.*?)\n```", re.DOTALL
 )
@@ -40,6 +43,10 @@ DELTA_BLOCK_RE = re.compile(
 
 class LedgerImmutabilityError(ValueError):
     """Raised when an operation attempts to truncate or mutate historical log.md entries."""
+
+
+class ConcurrencyConflictError(LedgerImmutabilityError):
+    """Raised on compare-and-swap (CAS) head_hash mismatch during concurrent delta commits."""
 
 
 class ConceptIntegrityError(ValueError):
@@ -74,7 +81,6 @@ def resolve_link_path(source_concept_path: str, relative_target: str) -> str:
         return relative_target.lstrip("/")
     base_dir = Path(source_concept_path).parent
     resolved = (base_dir / relative_target).as_posix()
-    # Normalize ../ segments cleanly using PurePosixPath resolution
     parts: list[str] = []
     for part in resolved.split("/"):
         if part in ("", "."):
@@ -87,13 +93,93 @@ def resolve_link_path(source_concept_path: str, relative_target: str) -> str:
     return "/".join(parts)
 
 
+def _clean_md_inline(raw_text: str) -> str:
+    return MD_LINK_RE.sub(r"\1", raw_text).replace("`", "").strip()
+
+
+def _split_md_table_row(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return [_clean_md_inline(cell) for cell in stripped.split("|")]
+
+
+def parse_markdown_ast_blocks(body: str) -> dict[str, Any]:
+    """Parse Markdown body into structured AST blocks (headings, key-value bullets, tables, prose)."""
+    headings: list[str] = []
+    kv_items: list[tuple[str, str]] = []
+    tables: list[dict[str, Any]] = []
+    prose_lines: list[str] = []
+    prose_sections: list[tuple[str, str]] = []
+    current_heading = ""
+
+    lines = body.splitlines()
+    idx = 0
+    in_code_fence = False
+
+    while idx < len(lines):
+        line = lines[idx]
+        if line.strip().startswith("```"):
+            in_code_fence = not in_code_fence
+            idx += 1
+            continue
+        if in_code_fence:
+            idx += 1
+            continue
+
+        h_match = HEADING_RE.match(line)
+        if h_match:
+            current_heading = h_match.group(2).strip()
+            headings.append(current_heading)
+            idx += 1
+            continue
+
+        # Detect Markdown GFM table block (header row + separator row + data rows)
+        if "|" in line and (idx + 1 < len(lines)) and TABLE_SEP_RE.match(lines[idx + 1]):
+            headers = _split_md_table_row(line)
+            idx += 2
+            rows: list[list[str]] = []
+            while idx < len(lines) and "|" in lines[idx] and lines[idx].strip():
+                row_cells = _split_md_table_row(lines[idx])
+                if len(row_cells) >= 2:
+                    rows.append(row_cells)
+                idx += 1
+            if len(headers) >= 2 and rows:
+                tables.append({"headers": headers, "rows": rows})
+            continue
+
+        b_match = BULLET_KV_RE.match(line) or PROSE_KV_RE.match(line)
+        if b_match:
+            kv_items.append(
+                (b_match.group(1).strip().rstrip(":"), _clean_md_inline(b_match.group(2)))
+            )
+            idx += 1
+            continue
+
+        if line.strip() and not line.lstrip().startswith(("-", "*")):
+            cleaned_prose = _clean_md_inline(line)
+            prose_lines.append(cleaned_prose)
+            prose_sections.append((current_heading or "overview", cleaned_prose))
+        idx += 1
+
+    return {
+        "headings": headings,
+        "kv_items": kv_items,
+        "tables": tables,
+        "prose_lines": prose_lines,
+        "prose_sections": prose_sections,
+    }
+
+
 def extract_triplets_from_node(
     concept_path: str,
     frontmatter: ConceptFrontmatter,
     body: str,
     effective_from: str | None = None,
 ) -> list[Triplet]:
-    """Extract structured (Subject, Predicate, Object) triplets from concept metadata & Markdown."""
+    """Extract structured (Subject, Predicate, Object) triplets across Markdown AST blocks & tables."""
     subject = frontmatter.title or Path(concept_path).stem.replace("_", " ").title()
     delta_id = frontmatter.last_delta_id or "uncommitted"
     eff = effective_from or (
@@ -101,27 +187,60 @@ def extract_triplets_from_node(
         if frontmatter.sources
         else "1970-01-01T00:00:00Z"
     )
+    ast_blocks = parse_markdown_ast_blocks(body)
     triplets: list[Triplet] = []
 
-    for line in body.splitlines():
-        match = BULLET_KV_RE.match(line)
-        if match:
-            predicate = match.group(1).strip().rstrip(":")
-            raw_obj = match.group(2).strip()
-            # Clean markdown links [Title](path) -> Title for readable triplet text
-            clean_obj = MD_LINK_RE.sub(r"\1", raw_obj).replace("`", "")
-            triplets.append(
-                Triplet(
-                    subject=subject,
-                    predicate=predicate,
-                    obj=clean_obj,
-                    concept_path=concept_path,
-                    canonical_domain=frontmatter.canonical_domain,
-                    epistemic_status=frontmatter.epistemic_status,
-                    delta_id=delta_id,
-                    effective_from=eff,
-                )
+    for predicate, clean_obj in ast_blocks["kv_items"]:
+        triplets.append(
+            Triplet(
+                subject=subject,
+                predicate=predicate,
+                obj=clean_obj,
+                concept_path=concept_path,
+                canonical_domain=frontmatter.canonical_domain,
+                epistemic_status=frontmatter.epistemic_status,
+                delta_id=delta_id,
+                effective_from=eff,
             )
+        )
+
+    for tbl in ast_blocks["tables"]:
+        headers = tbl["headers"]
+        for row in tbl["rows"]:
+            row_key = row[0]
+            if not row_key:
+                continue
+            for col_idx in range(1, min(len(headers), len(row))):
+                col_val = row[col_idx]
+                if not col_val:
+                    continue
+                col_header = headers[col_idx] or f"column_{col_idx}"
+                triplets.append(
+                    Triplet(
+                        subject=subject,
+                        predicate=f"{col_header} ({row_key})",
+                        obj=col_val,
+                        concept_path=concept_path,
+                        canonical_domain=frontmatter.canonical_domain,
+                        epistemic_status=frontmatter.epistemic_status,
+                        delta_id=delta_id,
+                        effective_from=eff,
+                    )
+                )
+
+    for sec_heading, prose_stmt in ast_blocks["prose_sections"]:
+        triplets.append(
+            Triplet(
+                subject=subject,
+                predicate=sec_heading,
+                obj=prose_stmt,
+                concept_path=concept_path,
+                canonical_domain=frontmatter.canonical_domain,
+                epistemic_status=frontmatter.epistemic_status,
+                delta_id=delta_id,
+                effective_from=eff,
+            )
+        )
 
     if frontmatter.attester and frontmatter.attester.parameters:
         existing_objs_lower = {t.obj.lower() for t in triplets}
@@ -179,8 +298,97 @@ def compute_node_digest(node: ConceptNode) -> str:
     return canonical_concept_hash(fm_dict, node.body)
 
 
+class EphemeralTemporalIndex:
+    """Zero-Authority disposable SQLite B-tree read index accelerating Point-in-Time queries to O(log D)."""
+
+    def __init__(self) -> None:
+        self._conn: sqlite3.Connection | None = None
+        self.indexed_head_hash: str = ""
+        self.indexed_count: int = 0
+
+    def _ensure_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+            conn.execute(
+                """
+                CREATE TABLE deltas (
+                    record_idx INTEGER PRIMARY KEY,
+                    concept_path TEXT NOT NULL,
+                    epistemic_status TEXT NOT NULL,
+                    t_start_us INTEGER NOT NULL,
+                    t_end_us INTEGER
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX idx_pit_lookup ON deltas(concept_path, epistemic_status, t_start_us DESC)"
+            )
+            self._conn = conn
+        return self._conn
+
+    @staticmethod
+    def _to_epoch_us(iso_ts: str) -> int:
+        return int(parse_iso8601(iso_ts).timestamp() * 1_000_000)
+
+    def sync(self, records: list[TemporalDeltaRecord], head_hash: str) -> None:
+        """Rebuild or incrementally synchronize B-tree intervals against ``head_hash``."""
+        if self.indexed_head_hash == head_hash and self.indexed_count == len(records):
+            return
+
+        conn = self._ensure_conn()
+        conn.execute("DELETE FROM deltas")
+
+        # Compute half-open intervals [t_start, t_end) in a single reverse pass O(D) once per mutation
+        next_asserted_start_by_path: dict[str, int] = {}
+        rows_to_insert: list[tuple[int, str, str, int, int | None]] = []
+
+        for idx in range(len(records) - 1, -1, -1):
+            rec = records[idx]
+            t_start_us = self._to_epoch_us(rec.effective_from)
+            explicit_end_us = (
+                self._to_epoch_us(rec.effective_until) if rec.effective_until else None
+            )
+            superseded_us = next_asserted_start_by_path.get(rec.concept_path)
+            if explicit_end_us is not None and superseded_us is not None:
+                t_end_us: int | None = min(explicit_end_us, superseded_us)
+            else:
+                t_end_us = explicit_end_us if explicit_end_us is not None else superseded_us
+
+            rows_to_insert.append(
+                (idx, rec.concept_path, rec.epistemic_status.value, t_start_us, t_end_us)
+            )
+            if rec.epistemic_status == EpistemicStatus.ASSERTED:
+                next_asserted_start_by_path[rec.concept_path] = t_start_us
+
+        conn.executemany(
+            "INSERT INTO deltas(record_idx, concept_path, epistemic_status, t_start_us, t_end_us) VALUES (?, ?, ?, ?, ?)",
+            rows_to_insert,
+        )
+        conn.commit()
+        self.indexed_head_hash = head_hash
+        self.indexed_count = len(records)
+
+    def query_candidate_indices(self, concept_path: str, target_dt: datetime) -> list[int]:
+        """Return candidate asserted delta indices covering ``target_dt`` in O(log D) B-tree lookup."""
+        conn = self._ensure_conn()
+        target_us = int(target_dt.timestamp() * 1_000_000)
+        cur = conn.execute(
+            """
+            SELECT record_idx
+            FROM deltas
+            WHERE concept_path = ?
+              AND epistemic_status = ?
+              AND t_start_us <= ?
+              AND (t_end_us IS NULL OR ? < t_end_us)
+            ORDER BY t_start_us DESC, record_idx DESC
+            """,
+            (concept_path, EpistemicStatus.ASSERTED.value, target_us, target_us),
+        )
+        return [row[0] for row in cur.fetchall()]
+
+
 class MerkleLedger:
-    """Strictly append-only Merkle Temporal Delta Ledger backed by ``log.md``."""
+    """Strictly append-only RFC 6962 Merkle Temporal Delta Ledger backed by ``log.md``."""
 
     HEADER = (
         "# OKF-Gov Merkle Temporal Delta Ledger (`log.md`)\n\n"
@@ -190,6 +398,12 @@ class MerkleLedger:
 
     def __init__(self, records: list[TemporalDeltaRecord] | None = None) -> None:
         self.records: list[TemporalDeltaRecord] = list(records or [])
+        self._ephemeral_index = EphemeralTemporalIndex()
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> MerkleLedger:
+        import copy
+
+        return MerkleLedger(copy.deepcopy(self.records, memo))
 
     @classmethod
     def load(cls, log_path: Path) -> MerkleLedger:
@@ -203,23 +417,35 @@ class MerkleLedger:
             records.append(TemporalDeltaRecord.model_validate(data))
         return cls(records)
 
+    @staticmethod
+    def _format_delta_block(rec: TemporalDeltaRecord) -> str:
+        rec_dict = rec.model_dump(mode="json", exclude_none=False)
+        yaml_text = yaml.safe_dump(
+            rec_dict, sort_keys=False, allow_unicode=True, default_flow_style=False
+        ).strip()
+        return f"### Delta: {rec.delta_id}\n\n```yaml\n{yaml_text}\n```\n\n"
+
     def serialize(self) -> str:
         """Render the complete ``log.md`` document from the ordered delta sequence."""
         chunks = [self.HEADER]
         for rec in self.records:
-            rec_dict = rec.model_dump(mode="json", exclude_none=False)
-            yaml_text = yaml.safe_dump(
-                rec_dict, sort_keys=False, allow_unicode=True, default_flow_style=False
-            ).strip()
-            chunks.append(f"### Delta: {rec.delta_id}\n\n```yaml\n{yaml_text}\n```\n\n")
+            chunks.append(self._format_delta_block(rec))
         return "".join(chunks)
 
     def save(self, log_path: Path) -> None:
-        """Persist ``log.md`` while enforcing strict append-only immutability against existing disk state."""
+        """Persist ``log.md`` using O(1) incremental file append when extending valid disk history."""
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         if log_path.exists():
             existing = self.load(log_path)
             self.assert_append_only_extension(existing.records, self.records)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
+            new_records = self.records[len(existing.records) :]
+            if not new_records:
+                return
+            with log_path.open("a", encoding="utf-8") as fh:
+                for rec in new_records:
+                    fh.write(self._format_delta_block(rec))
+            return
+
         log_path.write_text(self.serialize(), encoding="utf-8")
 
     @staticmethod
@@ -244,7 +470,7 @@ class MerkleLedger:
             return GENESIS_PREV_HASH
         return self.records[-1].delta_sha256
 
-    def append_signed_delta(
+    def prepare_unsigned_delta(
         self,
         *,
         delta_id: str,
@@ -259,29 +485,33 @@ class MerkleLedger:
         rationale: str,
         diff: list[FieldDiff],
         signing_key_id: str,
-        private_key: Any,
         effective_until: str | None = None,
+        expected_prev_hash: str | None = None,
     ) -> TemporalDeltaRecord:
-        """Compute Merkle root, delta SHA-256 (Eq. 1a), Ed25519 signature (Eq. 1b), and append."""
+        """Build preimage-complete delta record (Eq. 1a) ready for KMS or out-of-band signing."""
+        prev_hash = self.head_hash
+        if expected_prev_hash is not None and expected_prev_hash != prev_hash:
+            raise ConcurrencyConflictError(
+                f"CAS conflict on log.md head_hash: expected {expected_prev_hash}, got {prev_hash}"
+            )
+
         concept_digest = compute_node_digest(concept_node)
         updated_bundle_hashes = dict(bundle_hashes)
         updated_bundle_hashes[concept_node.path] = concept_digest
         merkle_root = compute_merkle_root(updated_bundle_hashes)
-        prev_hash = self.head_hash
         delta_hash = compute_delta_hash(
             prev_delta_sha256=prev_hash,
             bundle_merkle_root=merkle_root,
+            concept_content_sha256=concept_digest,
             effective_from=effective_from,
             concept_path=concept_node.path,
             diff_items=diff,
         )
-        signature = sign_digest_hex(private_key, delta_hash)
 
-        # Update lightweight pointers on the returned/stored node snapshot
         concept_node.frontmatter.content_sha256 = concept_digest
         concept_node.frontmatter.last_delta_id = delta_id
 
-        record = TemporalDeltaRecord(
+        return TemporalDeltaRecord(
             delta_id=delta_id,
             concept_path=concept_node.path,
             effective_from=effective_from,
@@ -299,13 +529,60 @@ class MerkleLedger:
             diff=diff,
             delta_sha256=delta_hash,
             signing_key_id=signing_key_id,
-            ed25519_signature=signature,
+            ed25519_signature="",
             concept_snapshot={
                 "frontmatter": concept_node.frontmatter.model_dump(mode="json", exclude_none=True),
                 "body": concept_node.body.strip(),
             },
         )
+
+    def append_signed_delta(
+        self,
+        *,
+        delta_id: str,
+        concept_node: ConceptNode,
+        bundle_hashes: dict[str, str],
+        effective_from: str,
+        governance_tier: GovernanceTier,
+        workflow_state: GovernanceState,
+        author: str,
+        proposed_by: str,
+        approved_by: str,
+        rationale: str,
+        diff: list[FieldDiff],
+        signing_key_id: str,
+        private_key: Any | None = None,
+        ed25519_signature: str | None = None,
+        effective_until: str | None = None,
+        expected_prev_hash: str | None = None,
+    ) -> TemporalDeltaRecord:
+        """Compute RFC 6962 Merkle root, Eq. (1a) w/ H(x_v^(k)), sign or attach out-of-band sig, and append."""
+        if private_key is None and not ed25519_signature:
+            raise ValueError("Either private_key or out-of-band ed25519_signature must be supplied")
+
+        record = self.prepare_unsigned_delta(
+            delta_id=delta_id,
+            concept_node=concept_node,
+            bundle_hashes=bundle_hashes,
+            effective_from=effective_from,
+            governance_tier=governance_tier,
+            workflow_state=workflow_state,
+            author=author,
+            proposed_by=proposed_by,
+            approved_by=approved_by,
+            rationale=rationale,
+            diff=diff,
+            signing_key_id=signing_key_id,
+            effective_until=effective_until,
+            expected_prev_hash=expected_prev_hash,
+        )
+        record.ed25519_signature = (
+            ed25519_signature
+            if ed25519_signature
+            else sign_digest_hex(private_key, record.delta_sha256)
+        )
         self.records.append(record)
+        self._ephemeral_index.sync(self.records, self.head_hash)
         return record
 
     def verify_bundle(
@@ -314,7 +591,7 @@ class MerkleLedger:
         dns_txt_record: str | None,
         nodes_by_path: dict[str, ConceptNode],
     ) -> tuple[bool, list[str]]:
-        """Verify full hash chain, Ed25519 signatures, Merkle roots, and inline file tampering."""
+        """Verify full hash chain, Ed25519 signatures, historical snapshots, RFC 6962 Merkle roots, and disk tampering."""
         errors: list[str] = []
         expected_prev = GENESIS_PREV_HASH
 
@@ -331,7 +608,6 @@ class MerkleLedger:
                 errors.append(f"Delta {rec.delta_id} failed crypto check: {res.reason}")
             expected_prev = rec.delta_sha256
 
-        # Verify current on-disk concepts match their latest signed delta & final Merkle root
         latest_by_path: dict[str, TemporalDeltaRecord] = {}
         for rec in self.records:
             if rec.epistemic_status == EpistemicStatus.ASSERTED:
@@ -364,26 +640,6 @@ class MerkleLedger:
 
         return len(errors) == 0, errors
 
-    def _effective_interval(
-        self, index: int, record: TemporalDeltaRecord
-    ) -> tuple[datetime, datetime | None]:
-        """Compute [t_start, t_end) for delta ``index`` without mutating historical records."""
-        t_start = parse_iso8601(record.effective_from)
-        t_end: datetime | None = (
-            parse_iso8601(record.effective_until) if record.effective_until else None
-        )
-        # Check subsequent asserted deltas on the same concept_path for supersession timestamp
-        for later in self.records[index + 1 :]:
-            if (
-                later.concept_path == record.concept_path
-                and later.epistemic_status == EpistemicStatus.ASSERTED
-            ):
-                later_start = parse_iso8601(later.effective_from)
-                if t_end is None or later_start < t_end:
-                    t_end = later_start
-                break
-        return t_start, t_end
-
     def reconstruct_at(
         self,
         concept_path: str,
@@ -391,24 +647,24 @@ class MerkleLedger:
         manifest: OkfDomainManifest | None = None,
         dns_txt_record: str | None = None,
     ) -> tuple[ConceptNode | None, TemporalDeltaRecord | None]:
-        """Deterministically reconstruct verified concept state at timestamp ``tau``."""
-        target_dt = parse_iso8601(tau) if isinstance(tau, str) else tau.astimezone(timezone.utc)
-        matched_record: TemporalDeltaRecord | None = None
+        """Deterministically reconstruct verified concept state at ``tau`` in O(log D) via Ephemeral Index."""
+        target_dt = (
+            parse_iso8601(tau) if isinstance(tau, str) else tau.astimezone(timezone.utc)
+        )
+        self._ephemeral_index.sync(self.records, self.head_hash)
+        candidate_indices = self._ephemeral_index.query_candidate_indices(concept_path, target_dt)
 
-        for idx, rec in enumerate(self.records):
-            if rec.concept_path != concept_path:
-                continue
-            if rec.epistemic_status != EpistemicStatus.ASSERTED:
-                continue
+        matched_record: TemporalDeltaRecord | None = None
+        for idx in candidate_indices:
+            rec = self.records[idx]
             if manifest is not None:
                 res = verify_delta_with_manifest(
                     manifest, dns_txt_record, rec, manifest.canonical_domain
                 )
                 if not res.valid:
                     continue
-            t_start, t_end = self._effective_interval(idx, rec)
-            if t_start <= target_dt and (t_end is None or target_dt < t_end):
-                matched_record = rec
+            matched_record = rec
+            break
 
         if matched_record is None or matched_record.concept_snapshot is None:
             return None, None
@@ -416,17 +672,17 @@ class MerkleLedger:
         snap = matched_record.concept_snapshot
         fm = ConceptFrontmatter.model_validate(snap["frontmatter"])
         body = snap["body"]
-        links = [resolve_link_path(concept_path, lnk) for lnk in extract_relative_links(body)]
-        triplets = extract_triplets_from_node(
-            concept_path, fm, body, effective_from=matched_record.effective_from
-        )
-        return (
-            ConceptNode(
-                path=concept_path,
-                frontmatter=fm,
-                body=body,
-                links=links,
-                triplets=triplets,
+        reconstructed_node = ConceptNode(
+            path=concept_path,
+            frontmatter=fm,
+            body=body,
+            links=[resolve_link_path(concept_path, lnk) for lnk in extract_relative_links(body)],
+            triplets=extract_triplets_from_node(
+                concept_path, fm, body, effective_from=matched_record.effective_from
             ),
-            matched_record,
         )
+        # Mandatory H(x_hat_v(tau)) == H(x_v^(k)) snapshot integrity verification
+        if compute_node_digest(reconstructed_node) != matched_record.concept_content_sha256:
+            return None, None
+
+        return reconstructed_node, matched_record

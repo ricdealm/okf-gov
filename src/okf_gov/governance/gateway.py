@@ -1,18 +1,20 @@
-"""Bounded-Autonomy Control Plane, Differential Semantic-Impact Gate (Tier A/B), and Attester Runner."""
+"""Fail-Closed Bounded-Autonomy Control Plane, Bi-Entailment Semantic Gate, and Isolated Attester Runner."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from okf_gov.core.crypto import derive_ed25519_keypair
+from okf_gov.core.crypto import derive_ed25519_keypair, verify_delta_with_manifest
 from okf_gov.core.ledger import (
     MerkleLedger,
     compute_node_digest,
@@ -27,15 +29,26 @@ from okf_gov.core.models import (
     OkfDomainManifest,
     TemporalDeltaRecord,
 )
+from okf_gov.core.security import (
+    PathConfinementError,
+    validate_safe_attester_path,
+    validate_safe_concept_path,
+)
 
 NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])\d+(?:[.,]\d+)?%?")
-NORMATIVE_TERMS = {
+
+# Deontic modals, normative bounds, negations, and conditional/waiver operators that MUST fail closed to Tier B
+DEONTIC_AND_NORMATIVE_TERMS = {
     "minimum",
     "maximum",
     "must",
     "shall",
+    "should",
+    "may",
     "required",
     "prohibited",
+    "mandatory",
+    "obligation",
     "limit",
     "threshold",
     "ratio",
@@ -52,9 +65,40 @@ NORMATIVE_TERMS = {
     "deprecated",
 }
 
+NEGATION_AND_EXCEPTION_TERMS = {
+    "not",
+    "never",
+    "no",
+    "none",
+    "without",
+    "neither",
+    "except",
+    "exception",
+    "unless",
+    "waive",
+    "waived",
+    "waiver",
+    "exempt",
+    "exemption",
+    "override",
+    "supersede",
+    "cancel",
+    "cancelled",
+    "canceled",
+    "suspend",
+    "suspended",
+    "if",
+    "notwithstanding",
+}
+
+NON_DEONTIC_ANNOTATION_RE = re.compile(
+    r"^\s*[-*+]\s+\*\*(?:Clarification Note|Note|Summary|Alias|Description):?\*\*:?\s+.+$",
+    re.IGNORECASE,
+)
+
 
 class NegativeAuthorityViolation(PermissionError):
-    """Raised when an agent or auto-attester violates negative allocation of authority."""
+    """Raised when an agent, path, or auto-attester violates negative allocation of authority."""
 
 
 class ProposalContract(BaseModel):
@@ -71,7 +115,7 @@ class ProposalContract(BaseModel):
 
 @dataclass
 class SemanticImpactAssessment:
-    """Result of evaluating a proposal against canonical node and 1-2 hop neighbors."""
+    """Result of fail-closed Bi-Entailment & 1-2 hop neighbor impact classification."""
 
     tier: GovernanceTier
     nli_relation: str
@@ -95,7 +139,7 @@ class GovernanceOutcome:
 
 
 def _normalize_prose_tokens(text: str) -> str:
-    """Strip punctuation/whitespace differences to detect purely orthographic edits."""
+    """Strip punctuation/whitespace differences to evaluate bidirectional surface entailment."""
     cleaned = re.sub(r"[^\w\s]", " ", text.lower())
     return " ".join(cleaned.split())
 
@@ -105,10 +149,11 @@ def _extract_numbers(text: str) -> list[str]:
     return NUMBER_RE.findall(text)
 
 
-def _normative_signature(text: str) -> list[str]:
-    """Extract ordered normative keywords present in text."""
+def _normative_and_exception_signature(text: str) -> list[str]:
+    """Extract ordered deontic, normative, negation, and exception operators present in text."""
     tokens = re.findall(r"[a-z]+", text.lower())
-    return [tok for tok in tokens if tok in NORMATIVE_TERMS]
+    guarded = DEONTIC_AND_NORMATIVE_TERMS | NEGATION_AND_EXCEPTION_TERMS
+    return [tok for tok in tokens if tok in guarded]
 
 
 def _collect_two_hop_neighbors(
@@ -137,28 +182,35 @@ def classify_semantic_impact(
     new_node: ConceptNode,
     graph_nodes: dict[str, ConceptNode],
 ) -> SemanticImpactAssessment:
-    """Differential Semantic-Impact Classifier distinguishing Tier A vs. Tier B updates.
+    """Fail-Closed Differential Semantic-Impact Classifier (Bi-Entailment vs. Tier B Escalation).
 
-    Tier A (Auto-Approved): strictly orthographic/grammatical/formatting edits or
-    non-conflicting additive notes/tags preserving entailment without changing
-    normative bounds, numbers, validity windows, or 1-2 hop neighbor semantics.
-    Tier B (Steward Required): mutates numbers, normative claims, metadata validity,
-    links, or introduces/alters connected policy/risk semantics.
+    - Tier A (Auto-Approved): strictly bidirectional semantic entailment
+      (orthographic/grammatical/formatting normalization or non-deontic metadata/clarification
+      annotations) introducing ZERO numerical tokens, negations, conditional/waiver clauses,
+      deontic modals, attester contract changes, or 1-2 hop topological shifts.
+    - Tier B (Steward Required): any numerical, normative, deontic, conditional/waiver,
+      attester, lifecycle, or cross-document change, or any unlabelled prose modification
+      (fail-closed).
     """
     impacted_neighbors = _collect_two_hop_neighbors(new_node.path, graph_nodes)
     if old_node is None:
-        # Brand new nodes containing numbers or normative terms require steward review
-        if _extract_numbers(new_node.body) or _normative_signature(new_node.body):
+        if (
+            _extract_numbers(new_node.body)
+            or _normative_and_exception_signature(new_node.body)
+            or new_node.frontmatter.attester is not None
+        ):
             return SemanticImpactAssessment(
                 tier=GovernanceTier.TIER_B_STEWARD,
-                nli_relation="State-Creation",
-                reasons=["New canonical concept contains normative or numerical specifications"],
+                nli_relation="State-Creation (Fail-Closed)",
+                reasons=[
+                    "New canonical concept introduces normative/numerical assertions or attester contract"
+                ],
                 impacted_neighbors=impacted_neighbors,
             )
         return SemanticImpactAssessment(
             tier=GovernanceTier.TIER_A_AUTO,
-            nli_relation="Neutral-Additive",
-            reasons=["New non-normative descriptive concept"],
+            nli_relation="Non-Deontic-Metadata",
+            reasons=["New non-deontic descriptive concept free of normative/numerical operators"],
             impacted_neighbors=impacted_neighbors,
         )
 
@@ -166,23 +218,33 @@ def classify_semantic_impact(
     old_fm = old_node.frontmatter
     new_fm = new_node.frontmatter
 
-    # 1. Check structural/governance frontmatter mutations
+    # 1. Check structural, lifecycle, and pinned attester frontmatter invariants
     if old_fm.canonical_domain != new_fm.canonical_domain:
         reasons.append("canonical_domain modified")
     if old_fm.status != new_fm.status:
         reasons.append(f"lifecycle status mutated: {old_fm.status} -> {new_fm.status}")
     if old_fm.stale_after != new_fm.stale_after:
         reasons.append(f"stale_after window modified: {old_fm.stale_after} -> {new_fm.stale_after}")
-    old_params = old_fm.attester.parameters if old_fm.attester else {}
-    new_params = new_fm.attester.parameters if new_fm.attester else {}
-    if old_params != new_params:
-        reasons.append("attester.parameters numerical/policy bounds mutated")
 
-    # 2. Check numeric and normative token preservation in Markdown body
+    old_att = old_fm.attester
+    new_att = new_fm.attester
+    if (old_att is None) != (new_att is None):
+        reasons.append("attester contract added or removed")
+    elif old_att is not None and new_att is not None:
+        if old_att.computation != new_att.computation:
+            reasons.append("attester.computation script path modified")
+        if old_att.computation_sha256 != new_att.computation_sha256:
+            reasons.append("attester.computation_sha256 pin modified")
+        if old_att.parameters != new_att.parameters:
+            reasons.append("attester.parameters numerical/policy bounds mutated")
+
+    # 2. Check numeric, deontic, negation, exception, and topological preservation
     if _extract_numbers(old_node.body) != _extract_numbers(new_node.body):
         reasons.append("numerical threshold or financial value changed in body")
-    if _normative_signature(old_node.body) != _normative_signature(new_node.body):
-        reasons.append("normative predicate signature altered in body")
+    if _normative_and_exception_signature(old_node.body) != _normative_and_exception_signature(
+        new_node.body
+    ):
+        reasons.append("deontic, normative, negation, or conditional/waiver operator altered in body")
     if set(old_node.links) != set(new_node.links):
         reasons.append("graph topology links N(v) modified")
 
@@ -198,44 +260,56 @@ def classify_semantic_impact(
             impacted_neighbors=impacted_neighbors,
         )
 
-    # 3. Check whether edit is pure formatting/grammar vs non-conflicting additive note
+    # 3a. Strict Bidirectional Entailment (orthographic/punctuation/formatting or tag enrichment)
     if _normalize_prose_tokens(old_node.body) == _normalize_prose_tokens(new_node.body):
         return SemanticImpactAssessment(
             tier=GovernanceTier.TIER_A_AUTO,
-            nli_relation="Entailment",
-            reasons=["Orthographic, punctuation, or formatting normalization preserving all invariants"],
+            nli_relation="Bi-Entailment",
+            reasons=[
+                "Strict bidirectional semantic entailment (x_old |= x_new and x_new |= x_old)"
+            ],
             impacted_neighbors=[],
         )
 
-    # Check if every existing line's normalized wording is preserved (pure additive note/tags)
-    old_lines = {
-        _normalize_prose_tokens(line)
-        for line in old_node.body.splitlines()
-        if line.strip()
-    }
-    new_lines = {
-        _normalize_prose_tokens(line)
-        for line in new_node.body.splitlines()
-        if line.strip()
-    }
-    if old_lines.issubset(new_lines):
-        return SemanticImpactAssessment(
-            tier=GovernanceTier.TIER_A_AUTO,
-            nli_relation="Neutral-Additive",
-            reasons=["Non-conflicting additive clarification or tag enrichment preserving existing lines"],
-            impacted_neighbors=[],
-        )
+    # 3b. Fail-closed check for non-deontic descriptive annotations only
+    old_raw_lines = [line.strip() for line in old_node.body.splitlines() if line.strip()]
+    new_raw_lines = [line.strip() for line in new_node.body.splitlines() if line.strip()]
+    old_norm_set = {_normalize_prose_tokens(line) for line in old_raw_lines}
+    new_norm_set = {_normalize_prose_tokens(line) for line in new_raw_lines}
 
+    if old_norm_set.issubset(new_norm_set):
+        added_raw = [
+            line for line in new_raw_lines if _normalize_prose_tokens(line) not in old_norm_set
+        ]
+        all_non_deontic_annotations = bool(added_raw) and all(
+            NON_DEONTIC_ANNOTATION_RE.match(line)
+            and not _extract_numbers(line)
+            and not _normative_and_exception_signature(line)
+            for line in added_raw
+        )
+        if all_non_deontic_annotations:
+            return SemanticImpactAssessment(
+                tier=GovernanceTier.TIER_A_AUTO,
+                nli_relation="Bi-Entailed-Non-Deontic-Metadata",
+                reasons=[
+                    "Non-deontic descriptive annotation preserving strict bidirectional normative invariants"
+                ],
+                impacted_neighbors=[],
+            )
+
+    # Fail-closed: any other prose addition or rewording escalates to Tier B Steward
     return SemanticImpactAssessment(
         tier=GovernanceTier.TIER_B_STEWARD,
-        nli_relation="Contradiction / State-Mutation",
-        reasons=["Existing body prose semantics modified beyond formatting or additive clarification"],
+        nli_relation="Fail-Closed-Escalation",
+        reasons=[
+            "Unverified prose mutation or unlabelled clause failed closed to human steward review"
+        ],
         impacted_neighbors=impacted_neighbors,
     )
 
 
 class DifferentialGovernanceGateway:
-    """Enforces Bounded Autonomy, Negative Allocation of Authority, and Tier A/B Signing."""
+    """Enforces Fail-Closed Bounded Autonomy, Path/Attester Confinement, CAS, and Zero-Trust Signing."""
 
     def __init__(
         self,
@@ -243,22 +317,42 @@ class DifferentialGovernanceGateway:
         manifest: OkfDomainManifest | None = None,
         ledger: MerkleLedger | None = None,
         nodes_by_path: dict[str, ConceptNode] | None = None,
+        *,
+        strict_zero_trust_steward: bool = False,
     ) -> None:
         self.bundle_dir = bundle_dir
         self.manifest = manifest
         self.ledger = ledger if ledger is not None else MerkleLedger()
         self.nodes_by_path: dict[str, ConceptNode] = dict(nodes_by_path or {})
+        self.strict_zero_trust_steward = strict_zero_trust_steward
         self.pending_proposals: dict[str, tuple[ProposalContract, SemanticImpactAssessment]] = {}
         self.audit_trail: list[dict[str, Any]] = []
 
+    def execute_attester(self, node: ConceptNode) -> tuple[bool, str]:
+        """Public entry point executing hash-pinned, isolated Attested Computation."""
+        return self._run_attested_computation(node)
+
     def _run_attested_computation(self, node: ConceptNode) -> tuple[bool, str]:
-        """Execute OKF v0.2 Attested Computation contract if script exists on disk."""
+        """Execute hash-pinned Attested Computation inside an isolated, credential-scrubbed sandbox."""
         contract = node.frontmatter.attester
         if contract is None or self.bundle_dir is None:
             return True, "No external attester script required"
-        script_path = (self.bundle_dir / contract.computation).resolve()
+
+        try:
+            script_path = validate_safe_attester_path(contract.computation, self.bundle_dir)
+        except PathConfinementError as exc:
+            return False, str(exc)
+
         if not script_path.exists():
             return False, f"Attested computation script missing: {contract.computation}"
+
+        if contract.computation_sha256:
+            actual_sha256 = hashlib.sha256(script_path.read_bytes()).hexdigest()
+            if actual_sha256 != contract.computation_sha256:
+                return (
+                    False,
+                    f"Attester computation_sha256 mismatch: expected {contract.computation_sha256}, got {actual_sha256}",
+                )
 
         payload = json.dumps(
             {
@@ -267,16 +361,22 @@ class DifferentialGovernanceGateway:
                 "body": node.body,
             }
         )
+        # Isolated Python (-I) with completely scrubbed environment & /tmp working directory
         proc = subprocess.run(
-            [sys.executable, str(script_path)],
+            [sys.executable, "-I", str(script_path)],
             input=payload,
             text=True,
             capture_output=True,
             timeout=10,
             check=False,
+            cwd=tempfile.gettempdir(),
+            env={"PYTHONIOENCODING": "utf-8"},
         )
         if proc.returncode != 0:
-            return False, proc.stderr.strip() or proc.stdout.strip() or "Attester returned non-zero"
+            return (
+                False,
+                proc.stderr.strip() or proc.stdout.strip() or "Attester returned non-zero",
+            )
         return True, proc.stdout.strip() or "Attester verification passed"
 
     def submit_proposal(
@@ -286,10 +386,14 @@ class DifferentialGovernanceGateway:
         auto_attester_private_key: Any | None = None,
         agent_attempted_assert: bool = False,
     ) -> GovernanceOutcome:
-        """Process an ingestion proposal through PROPOSED -> VALIDATED -> (Tier A/B Gate)."""
+        """Process an ingestion proposal through Path Confinement -> Negative Authority -> Fail-Closed Gate."""
         node = proposal.concept_node
 
-        # Negative Allocation of Authority (Scenario S10a): ingestion agents cannot self-assert!
+        try:
+            node.path = validate_safe_concept_path(node.path, self.bundle_dir)
+        except PathConfinementError as exc:
+            raise NegativeAuthorityViolation(f"Path confinement violation: {exc}") from exc
+
         if agent_attempted_assert or node.frontmatter.epistemic_status != EpistemicStatus.PROPOSED:
             raise NegativeAuthorityViolation(
                 "Negative allocation of authority: ingestion agent cannot self-promote "
@@ -326,7 +430,6 @@ class DifferentialGovernanceGateway:
                 attester_passed=None,
             )
 
-        # Tier A: auto-approve and sign using delegated automated policy attester key
         domain = node.frontmatter.canonical_domain
         if auto_attester_private_key is None:
             auto_attester_private_key, _, _ = derive_ed25519_keypair(
@@ -339,8 +442,60 @@ class DifferentialGovernanceGateway:
             approved_by="auto-policy-attester",
             signing_key_id=f"did:web:{domain}#k2026-auto-attester",
             private_key=auto_attester_private_key,
+            ed25519_signature=None,
             auto_approved=True,
         )
+
+    def prepare_tier_b_signing_challenge(
+        self,
+        proposal_id: str,
+        *,
+        steward_id: str = "risk-governance-committee@enterprise.example.com",
+        signing_key_id: str | None = None,
+    ) -> dict[str, str]:
+        """Compute exact Eq. (1a) delta_sha256 challenge for out-of-band hardware-token/KMS signing."""
+        if proposal_id not in self.pending_proposals:
+            raise KeyError(f"Unknown or already processed proposal_id: {proposal_id}")
+        proposal, assessment = self.pending_proposals[proposal_id]
+        domain = proposal.concept_node.frontmatter.canonical_domain
+        resolved_key_id = signing_key_id or f"did:web:{domain}#k2026-risk-board"
+        if "k2026-auto-attester" in resolved_key_id:
+            raise NegativeAuthorityViolation(
+                "Negative allocation of authority: #k2026-auto-attester cannot sign Tier B challenges"
+            )
+        signing_key_id = resolved_key_id
+
+        node = proposal.concept_node.model_copy(deep=True)
+        node.frontmatter.epistemic_status = EpistemicStatus.ASSERTED
+        node.frontmatter.verified = steward_id
+        if node.frontmatter.attester is not None:
+            node.frontmatter.attester.attester = signing_key_id
+
+        bundle_hashes = {p: compute_node_digest(n) for p, n in self.nodes_by_path.items()}
+        delta_id = f"delta-{proposal.effective_from[:10]}-{len(self.ledger.records) + 1:04d}"
+        unsigned = self.ledger.prepare_unsigned_delta(
+            delta_id=delta_id,
+            concept_node=node,
+            bundle_hashes=bundle_hashes,
+            effective_from=proposal.effective_from,
+            governance_tier=assessment.tier,
+            workflow_state=GovernanceState.OBSERVED,
+            author=proposal.author,
+            proposed_by=proposal.proposed_by,
+            approved_by=steward_id,
+            rationale=proposal.rationale,
+            diff=proposal.diff,
+            signing_key_id=signing_key_id,
+        )
+        return {
+            "proposal_id": proposal_id,
+            "delta_id": unsigned.delta_id,
+            "prev_delta_sha256": unsigned.prev_delta_sha256,
+            "bundle_merkle_root": unsigned.bundle_merkle_root,
+            "concept_content_sha256": unsigned.concept_content_sha256,
+            "delta_sha256": unsigned.delta_sha256,
+            "signing_key_id": signing_key_id,
+        }
 
     def approve_tier_b_proposal(
         self,
@@ -348,9 +503,10 @@ class DifferentialGovernanceGateway:
         *,
         steward_id: str,
         steward_private_key: Any | None = None,
+        ed25519_signature: str | None = None,
         attempted_key_id: str | None = None,
     ) -> GovernanceOutcome:
-        """Steward authorization for Tier B changes; blocks unauthorized Tier A keys."""
+        """Authorize Tier B changes via verified out-of-band signature or injected steward key."""
         if proposal_id not in self.pending_proposals:
             raise KeyError(f"Unknown or already processed proposal_id: {proposal_id}")
         proposal, assessment = self.pending_proposals[proposal_id]
@@ -362,7 +518,12 @@ class DifferentialGovernanceGateway:
                 "from authorizing Tier B material semantic changes"
             )
 
-        if steward_private_key is None:
+        if ed25519_signature is None and steward_private_key is None:
+            if self.strict_zero_trust_steward:
+                raise NegativeAuthorityViolation(
+                    "Zero-trust key custody: server does not hold Tier B private keys; "
+                    "supply an out-of-band ed25519_signature over delta_sha256"
+                )
             steward_private_key, _, _ = derive_ed25519_keypair(domain, "k2026-risk-board")
 
         outcome = self._execute_and_observe(
@@ -371,6 +532,7 @@ class DifferentialGovernanceGateway:
             approved_by=steward_id,
             signing_key_id=f"did:web:{domain}#k2026-risk-board",
             private_key=steward_private_key,
+            ed25519_signature=ed25519_signature,
             auto_approved=False,
         )
         if outcome.workflow_state == GovernanceState.OBSERVED:
@@ -384,10 +546,12 @@ class DifferentialGovernanceGateway:
         assessment: SemanticImpactAssessment,
         approved_by: str,
         signing_key_id: str,
-        private_key: Any,
+        private_key: Any | None,
+        ed25519_signature: str | None,
         auto_approved: bool,
     ) -> GovernanceOutcome:
         node = proposal.concept_node.model_copy(deep=True)
+        node.path = validate_safe_concept_path(node.path, self.bundle_dir)
         attester_ok, attester_msg = self._run_attested_computation(node)
         if not attester_ok:
             return GovernanceOutcome(
@@ -402,7 +566,6 @@ class DifferentialGovernanceGateway:
                 attester_passed=False,
             )
 
-        # AUTHORISED -> EXECUTED -> OBSERVED
         node.frontmatter.epistemic_status = EpistemicStatus.ASSERTED
         node.frontmatter.verified = approved_by
         if node.frontmatter.attester is not None:
@@ -411,7 +574,38 @@ class DifferentialGovernanceGateway:
         bundle_hashes = {
             p: compute_node_digest(n) for p, n in self.nodes_by_path.items()
         }
+        expected_prev = self.ledger.head_hash
         delta_id = f"delta-{proposal.effective_from[:10]}-{len(self.ledger.records) + 1:04d}"
+
+        if ed25519_signature is not None:
+            candidate_delta = self.ledger.prepare_unsigned_delta(
+                delta_id=delta_id,
+                concept_node=node,
+                bundle_hashes=bundle_hashes,
+                effective_from=proposal.effective_from,
+                governance_tier=assessment.tier,
+                workflow_state=GovernanceState.OBSERVED,
+                author=proposal.author,
+                proposed_by=proposal.proposed_by,
+                approved_by=approved_by,
+                rationale=proposal.rationale,
+                diff=proposal.diff,
+                signing_key_id=signing_key_id,
+                expected_prev_hash=expected_prev,
+            )
+            candidate_delta.ed25519_signature = ed25519_signature
+            if self.manifest is not None:
+                ver = verify_delta_with_manifest(
+                    self.manifest,
+                    self.manifest.dnssec_txt_anchor,
+                    candidate_delta,
+                    node.frontmatter.canonical_domain,
+                )
+                if not ver.valid:
+                    raise NegativeAuthorityViolation(
+                        f"Out-of-band steward signature rejected: {ver.reason}"
+                    )
+
         delta = self.ledger.append_signed_delta(
             delta_id=delta_id,
             concept_node=node,
@@ -426,11 +620,13 @@ class DifferentialGovernanceGateway:
             diff=proposal.diff,
             signing_key_id=signing_key_id,
             private_key=private_key,
+            ed25519_signature=ed25519_signature,
+            expected_prev_hash=expected_prev,
         )
 
         self.nodes_by_path[node.path] = node
         if self.bundle_dir is not None:
-            target = self.bundle_dir / node.path
+            target = (self.bundle_dir / node.path).resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(serialize_concept_markdown(node), encoding="utf-8")
             self.ledger.save(self.bundle_dir / "log.md")

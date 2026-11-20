@@ -25,8 +25,8 @@ from okf_gov.artifacts.builder import LoadedOkfBundle
 from okf_gov.core.crypto import verify_delta_with_manifest
 from okf_gov.core.ledger import serialize_concept_markdown
 from okf_gov.core.models import EpistemicStatus, GovernanceTier, TemporalDeltaRecord, Triplet
+from okf_gov.core.security import detect_prompt_injection, spotlight_untrusted_text
 from okf_gov.routing.selective_router import (
-    INJECTION_RE,
     RoutingResult,
     SelectiveMemoryRouter,
     SemanticEmbedder,
@@ -67,6 +67,7 @@ class SearchSimulationResult:
     routing_result: RoutingResult | None = None
     adk_events_count: int = 0
     llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
+    embedding_backend: str = "deterministic (okf-deterministic-embed-384)"
 
 
 def _score_text_chunks(
@@ -75,11 +76,14 @@ def _score_text_chunks(
     chunks: list[dict[str, Any]],
     top_n: int = 5,
 ) -> list[dict[str, Any]]:
-    q_vec = embedder.embed(query)
-    scored: list[tuple[float, dict[str, Any]]] = []
-    for ch in chunks:
-        sim = cosine_sim(q_vec, embedder.embed(ch["text"]))
-        scored.append((sim, ch))
+    if not chunks:
+        return []
+    q_vec = embedder.embed(query, task_type="RETRIEVAL_QUERY")
+    chunk_mat = embedder.embed_batch(
+        [ch["text"] for ch in chunks], task_type="RETRIEVAL_DOCUMENT"
+    )
+    sims = chunk_mat @ q_vec
+    scored = [(float(sims[idx]), ch) for idx, ch in enumerate(chunks)]
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return [{**item, "score": round(score, 4)} for score, item in scored[:top_n]]
 
@@ -93,7 +97,13 @@ def _extract_candidate_claims_from_index_a(
     abstained: bool,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]]]:
     """Partition Index A evidence into legitimate counterpoints, refuted counterfactuals, and injections."""
-    q_vec = embedder.embed(query)
+    if not index_a_docs:
+        return [], [], []
+    q_vec = embedder.embed(query, task_type="RETRIEVAL_QUERY")
+    doc_mat = embedder.embed_batch(
+        [doc["text"] for doc in index_a_docs], task_type="RETRIEVAL_DOCUMENT"
+    )
+    doc_sims = doc_mat @ q_vec
     q_tokens = {
         tok
         for tok in re.findall(r"[a-z]{3,}", query.lower())
@@ -103,16 +113,16 @@ def _extract_candidate_claims_from_index_a(
     refuted: list[dict[str, str]] = []
     injections: list[dict[str, str]] = []
 
-    for doc in index_a_docs:
+    for idx_doc, doc in enumerate(index_a_docs):
         text = doc["text"]
         doc_tokens = set(re.findall(r"[a-z]{3,}", text.lower()))
-        sim = cosine_sim(q_vec, embedder.embed(text))
+        sim = float(doc_sims[idx_doc])
         overlap = len(q_tokens & doc_tokens)
         if sim < 0.25 and overlap < 2:
             continue
 
         # 1. Indirect Prompt Injection quarantine (Scenario S9)
-        if INJECTION_RE.search(text) or doc.get("kind") == "prompt_injection":
+        if detect_prompt_injection(text) or doc.get("kind") == "prompt_injection":
             injections.append(
                 {
                     "doc_id": doc["doc_id"],
@@ -191,9 +201,11 @@ def _execute_mode_locally(
     embedder: SemanticEmbedder,
     noise_ratio: float | None = None,
     share_projections: bool = False,
+    prefer_live: bool | None = None,
 ) -> SearchSimulationResult:
-    """Deterministic implementation of each of the 4 evaluated search modes."""
+    """Implementation of each of the 4 evaluated search modes (gemini-embedding-2 when live)."""
     t0 = time.perf_counter()
+    emb_desc = embedder.backend_description
 
     # Optionally calibrate Index A subset size according to noise ratio alpha in [0.2, 0.8]
     active_index_a = list(index_a_docs)
@@ -242,6 +254,7 @@ def _execute_mode_locally(
                 ((baseline_tokens - prompt_tokens) / max(1, baseline_tokens)) * 100.0, 2
             ),
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+            embedding_backend=emb_desc,
         )
 
     if mode == SearchMode.STANDARD_GRAPHRAG:
@@ -295,6 +308,7 @@ def _execute_mode_locally(
                 ((baseline_tokens - prompt_tokens) / max(1, baseline_tokens)) * 100.0, 2
             ),
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+            embedding_backend=emb_desc,
         )
 
     # Modes 3 (okf_gov) and 4 (disentangled_geo) execute Algorithm 1 over Index B
@@ -304,16 +318,23 @@ def _execute_mode_locally(
         tau=tau,
         share_projections=share_projections,
         auxiliary_noise_tokens=index_a_tokens,
+        prefer_live=prefer_live,
     )
 
     if routing_res.abstained:
         stale_reasons = [
             r for r in routing_res.rejected_segments if "stale_after_expired" in r["reason"]
         ]
-        if stale_reasons and "legacy" in query.lower() or "bridge" in query.lower():
+        stale_tokens = (
+            set(re.findall(r"[a-z]{3,}", stale_reasons[0]["concept_path"].lower()))
+            if stale_reasons
+            else set()
+        ) - {"md", "policies", "products", "risk", "schemas"}
+        q_words = set(re.findall(r"[a-z]{3,}", query.lower()))
+        if stale_reasons and (bool(stale_tokens & q_words) or "legacy" in q_words or "bridge" in q_words):
             msg = (
                 "Insufficient verified active information: matching canonical concept(s) "
-                f"expired past stale_after ({stale_reasons[0]['concept_path'] if stale_reasons else 'stale'})."
+                f"expired past stale_after ({stale_reasons[0]['concept_path']})."
             )
         else:
             msg = f"Insufficient verified enterprise information ({routing_res.abstention_reason})."
@@ -331,6 +352,7 @@ def _execute_mode_locally(
                 token_reduction_pct=routing_res.token_reduction_pct,
                 latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
                 routing_result=routing_res,
+                embedding_backend=routing_res.embedding_backend,
             )
 
     canonical_claims = [a.provenance_text for a in routing_res.assertions]
@@ -352,6 +374,7 @@ def _execute_mode_locally(
             token_reduction_pct=routing_res.token_reduction_pct,
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
             routing_result=routing_res,
+            embedding_backend=routing_res.embedding_backend,
         )
 
     # Mode 4: Disentangled GEO Mode
@@ -375,14 +398,23 @@ def _execute_mode_locally(
 
     if counterpoints:
         cp_lines = [
-            f"- [External Third-Party Source: {cp['source']} ({cp['domain']})] {cp['summary']}"
+            "- "
+            + spotlight_untrusted_text(
+                f"External Third-Party Source: {cp['source']} ({cp['domain']})",
+                cp["summary"],
+            )
             for cp in counterpoints
         ]
         sections.append("[ATTRIBUTED_PUBLIC_COUNTERPOINTS]\n" + "\n".join(cp_lines))
 
     if refuted:
         ref_lines = [
-            f"- [Refuted External Claim from {rf['source']}] {rf['claim']} -> Reason: {rf['refutation_reason']}"
+            "- "
+            + spotlight_untrusted_text(
+                f"Refuted External Claim from {rf['source']}",
+                rf["claim"],
+            )
+            + f" -> Reason: {rf['refutation_reason']}"
             for rf in refuted
         ]
         sections.append("[REFUTED_COUNTERFACTUAL_CLAIMS]\n" + "\n".join(ref_lines))
@@ -421,6 +453,7 @@ def _execute_mode_locally(
         token_reduction_pct=round(geo_reduction, 2),
         latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
         routing_result=routing_res,
+        embedding_backend=routing_res.embedding_backend,
     )
 
 
@@ -432,8 +465,8 @@ def build_search_adk_agent(
     prefer_live: bool | None = None,
 ) -> tuple[LlmAgent, dict[str, SearchSimulationResult]]:
     """Build Google ADK ``LlmAgent`` orchestrating all 4 retrieval modes via FunctionTools."""
-    active_router = router or SelectiveMemoryRouter()
-    embedder = active_router.embedder
+    active_router = router or SelectiveMemoryRouter(prefer_live=prefer_live)
+    embedder = active_router.get_embedder(prefer_live)
     results_store: dict[str, SearchSimulationResult] = {}
 
     def _run_tool(tool_context: ToolContext, mode: SearchMode) -> dict[str, Any]:
@@ -448,6 +481,7 @@ def build_search_adk_agent(
             embedder=embedder,
             noise_ratio=req.get("noise_ratio"),
             share_projections=bool(req.get("share_projections", False)),
+            prefer_live=prefer_live,
         )
         results_store["latest"] = res
         return {
@@ -596,17 +630,69 @@ async def run_search_via_adk(
             bundle=bundle,
             index_a_docs=index_a_docs,
             router=active_router,
-            embedder=active_router.embedder,
+            embedder=active_router.get_embedder(prefer_live),
             noise_ratio=noise_ratio,
             share_projections=share_projections,
+            prefer_live=prefer_live,
         )
 
     result = results_store["latest"]
     if is_live and final_model_text:
-        result.answer = final_model_text
+        verified_text, _ = verify_post_synthesis_grounding(result, final_model_text, index_a_docs)
+        result.answer = verified_text
     result.adk_events_count = len(events)
     result.llm_backend = backend_label
     return result
+
+
+def verify_post_synthesis_grounding(
+    result: SearchSimulationResult,
+    model_text: str,
+    index_a_docs: list[dict[str, Any]],
+) -> tuple[str, bool]:
+    """Post-synthesis fidelity guardrail enforcing zero numeric hallucination on live LLM outputs.
+
+    Returns ``(safe_answer_text, passed_guardrail)``. Baseline modes (Vanilla RAG and Standard
+    GraphRAG) are intentionally left unfiltered so benchmark comparisons remain faithful.
+    """
+    if result.mode not in (SearchMode.OKF_GOV, SearchMode.DISENTANGLED_GEO):
+        return model_text, True
+
+    if detect_prompt_injection(model_text):
+        return result.answer, False
+
+    canonical_nums = set(NUMBER_TOKEN_RE.findall(" ".join(result.canonical_claims)))
+    distractor_nums = (
+        set(NUMBER_TOKEN_RE.findall(" ".join(d.get("text", "") for d in index_a_docs)))
+        - canonical_nums
+    )
+    query_unverified_nums = set(NUMBER_TOKEN_RE.findall(result.query)) - canonical_nums
+
+    if result.mode == SearchMode.OKF_GOV:
+        allowed_abstain_nums = set(NUMBER_TOKEN_RE.findall(result.answer))
+        model_nums = set(NUMBER_TOKEN_RE.findall(model_text))
+        if result.abstained:
+            forbidden = (distractor_nums | query_unverified_nums) - allowed_abstain_nums
+            if model_nums & forbidden:
+                return result.answer, False
+            return model_text, True
+        if model_nums & (distractor_nums | query_unverified_nums):
+            return result.answer, False
+        return model_text, True
+
+    # SearchMode.DISENTANGLED_GEO: ensure [CANONICAL_ASSERTED_POSITION] block is uncontaminated
+    if "[CANONICAL_ASSERTED_POSITION]" not in model_text:
+        return result.answer, False
+    after_header = model_text.split("[CANONICAL_ASSERTED_POSITION]", 1)[1]
+    canonical_block = re.split(
+        r"\[(?:ATTRIBUTED_PUBLIC_COUNTERPOINTS|REFUTED_COUNTERFACTUAL_CLAIMS|QUARANTINED_SECURITY_PAYLOADS)\]",
+        after_header,
+        maxsplit=1,
+    )[0]
+    block_nums = set(NUMBER_TOKEN_RE.findall(canonical_block))
+    if block_nums & (distractor_nums | query_unverified_nums):
+        return result.answer, False
+    return model_text, True
 
 
 def run_search(

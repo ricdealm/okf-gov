@@ -36,11 +36,12 @@ class GovernanceTier(str, Enum):
 
 
 class AttesterContract(BaseModel):
-    """OKF v0.2 Attested Computation binding metrics/rules to verifiable scripts."""
+    """OKF v0.2 Attested Computation binding metrics/rules to hash-pinned verifiable scripts."""
 
     runtime: str = "python3.11"
     parameters: dict[str, Any] = Field(default_factory=dict)
     computation: str
+    computation_sha256: str | None = None
     executor: str = "ci-governance-runner"
     attester: str
 

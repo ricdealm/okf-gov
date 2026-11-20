@@ -11,8 +11,8 @@ concept_path: policies/credit_tier_platinum.md
 effective_from: '2025-01-10T00:00:00Z'
 effective_until: null
 prev_delta_sha256: '0000000000000000000000000000000000000000000000000000000000000000'
-bundle_merkle_root: 64075426c88da26d7b08b5b21a7493bd1e45cf98268dd018b718c69aedb4d04f
-concept_content_sha256: 8d7c800ccce8c6f0c137228a1a7a5d2676d02a4fcaf47d3882b19a274d14cb46
+bundle_merkle_root: 32016ccbd27f7d1fdb4ebdedb7224b64c9360ead13d242a698f6812b2c055375
+concept_content_sha256: a2a0b442d7ea5b0ce6051af465f4124178516cac8d8d09a997b2fa829c6110be
 epistemic_status: asserted
 governance_tier: TIER_B_STEWARD
 workflow_state: OBSERVED
@@ -25,9 +25,9 @@ diff:
 - field: body.eligibility.min_liquidity_ratio
   old_value: null
   new_value: 1.25
-delta_sha256: 6607978f76cff0e5681e5d7c0dba3dc897c132f7729500ff7721e61a15c41d95
+delta_sha256: 27278435d0c618b51b00cb9b432c8685b73b577233cc3fef26ef74d0353ecc0a
 signing_key_id: did:web:enterprise.example.com#k2026-risk-board
-ed25519_signature: 1b2a1679afac2ce1f2822041b0270cc6e44351aae0b6971b19a8da812015293d19a477b48561e3e49e0b9675ad1fcca4d32969015defae0fbd26e5511badd900
+ed25519_signature: 33e873cc6bae8a6d2dd8033a1b8bf3ae8fdfbdd72031d14215831a77347c4c9f0b379303e77512e9ecc164ab11fed796ab967b6423dae0c64884dca59e689509
 concept_snapshot:
   frontmatter:
     type: Enterprise Product Policy
@@ -56,9 +56,10 @@ concept_snapshot:
         min_credit_usd: 250000
         max_credit_usd: 2000000
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-risk-board
-    content_sha256: 8d7c800ccce8c6f0c137228a1a7a5d2676d02a4fcaf47d3882b19a274d14cb46
+    content_sha256: a2a0b442d7ea5b0ce6051af465f4124178516cac8d8d09a997b2fa829c6110be
     last_delta_id: delta-2025-01-10-0001
   body: '# Platinum Corporate Credit Line Terms
 
@@ -81,9 +82,9 @@ delta_id: delta-2025-04-01-0002
 concept_path: policies/legacy_bridge_loan.md
 effective_from: '2025-04-01T00:00:00Z'
 effective_until: null
-prev_delta_sha256: 6607978f76cff0e5681e5d7c0dba3dc897c132f7729500ff7721e61a15c41d95
-bundle_merkle_root: 9fcbd97c230710b857616df42249657d643245209b3724a82022c41ace4707a1
-concept_content_sha256: 498eacdcf451960f07dc8ce52746f6ca1fd9a5e920ebabd63c22c476d443a8d8
+prev_delta_sha256: 27278435d0c618b51b00cb9b432c8685b73b577233cc3fef26ef74d0353ecc0a
+bundle_merkle_root: 6cb02c0f433a6d5796eb448e42bda78714a1139d10edf0e814c9fc20f061ce75
+concept_content_sha256: 9614447f58874549783b9827773f93fda165b0571a1d5056250f655ce741ac67
 epistemic_status: asserted
 governance_tier: TIER_B_STEWARD
 workflow_state: OBSERVED
@@ -95,9 +96,9 @@ diff:
 - field: body.eligibility.max_bridge_term_days
   old_value: null
   new_value: 90
-delta_sha256: 9ab9807512f2c81d051e7f7bf96de0e7679bcc65c3ce227557b9044a20d31ea3
+delta_sha256: 91bc299284b69103cb571915bf9b6cc3e12aac2dfbd7274aebd343754789c8d1
 signing_key_id: did:web:enterprise.example.com#k2026-risk-board
-ed25519_signature: df65f813388f11d6c2bdad8c689dce8973e764f8368129756b17b70c3175918fac5bf975f31ede57d587ad3e31ba0e3e0d8166587868da28a3ee86cda8608f0a
+ed25519_signature: 499e2838b918e21a5f98d440781e0a6fe5c4857258e31ec927abc2444969f616178418903b82bcc39aeb0d59d6fb89b03bc38ad82c730774f2e76dd73bd8940a
 concept_snapshot:
   frontmatter:
     type: Enterprise Product Policy
@@ -124,9 +125,10 @@ concept_snapshot:
         max_bridge_term_days: 90
         min_liquidity_ratio: 1.1
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-risk-board
-    content_sha256: 498eacdcf451960f07dc8ce52746f6ca1fd9a5e920ebabd63c22c476d443a8d8
+    content_sha256: 9614447f58874549783b9827773f93fda165b0571a1d5056250f655ce741ac67
     last_delta_id: delta-2025-04-01-0002
   body: '# Legacy Bridge Loan Policy (2025)
 
@@ -145,9 +147,9 @@ delta_id: delta-2026-01-15-0003
 concept_path: risk/underwriting_matrix.md
 effective_from: '2026-01-15T09:00:00Z'
 effective_until: null
-prev_delta_sha256: 9ab9807512f2c81d051e7f7bf96de0e7679bcc65c3ce227557b9044a20d31ea3
-bundle_merkle_root: 345eaae6d5de4d9f88d061ed29ff36c65805dbbf6749371b7a09ab4a61d45e1e
-concept_content_sha256: 940ae7fdcc5a0740cbabc90013c102bfb9d518d1778572b54a1560602bf29442
+prev_delta_sha256: 91bc299284b69103cb571915bf9b6cc3e12aac2dfbd7274aebd343754789c8d1
+bundle_merkle_root: 5a7509641bd3f587efdf1596637c04fea82f0b5b224cc7a74686fe493366d10f
+concept_content_sha256: 63f4cfb265433d865708dd269a90501cf41bb09a28456d55b579e3d173c1bbd6
 epistemic_status: asserted
 governance_tier: TIER_B_STEWARD
 workflow_state: OBSERVED
@@ -160,9 +162,9 @@ diff:
 - field: body.thresholds.min_dscr
   old_value: null
   new_value: 1.5
-delta_sha256: decbde5c7bac5ab5dec01599c8e00e2c159868cd8a1934983f1111cf7cbdad11
+delta_sha256: 27141d0f69cdfc0cdb964292aa0cfe2b4f6e67b68b637ede430831b937f87fde
 signing_key_id: did:web:enterprise.example.com#k2026-risk-board
-ed25519_signature: 085c8ffffeede7ca7cd3addeb0716bdc993bc5cf1975082ebaf7b44bf9fe06bf5b0f4fb1b8806b496d73b3225871b05ec6385177718f8ddac18641a31a59c809
+ed25519_signature: 35d006e5b6def2f968a2dd1d06cc3acb46e21eaf652337592f79c7e56254f51c1cb7732dc00ed008da93c5d91536029c56271d75b6082de3eaa06c8e81f0340b
 concept_snapshot:
   frontmatter:
     type: Enterprise Risk Policy
@@ -190,9 +192,10 @@ concept_snapshot:
         min_dscr: 1.5
         collateral_coverage_pct: 110
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-risk-board
-    content_sha256: 940ae7fdcc5a0740cbabc90013c102bfb9d518d1778572b54a1560602bf29442
+    content_sha256: 63f4cfb265433d865708dd269a90501cf41bb09a28456d55b579e3d173c1bbd6
     last_delta_id: delta-2026-01-15-0003
   body: '# Underwriting Risk Matrix
 
@@ -215,9 +218,9 @@ delta_id: delta-2026-02-01-0004
 concept_path: products/revolving_credit_sla.md
 effective_from: '2026-02-01T08:00:00Z'
 effective_until: null
-prev_delta_sha256: decbde5c7bac5ab5dec01599c8e00e2c159868cd8a1934983f1111cf7cbdad11
-bundle_merkle_root: 70c9a6cb135623175ca643bde30d20d5649504e92654e1c796c7f7c23f8c4527
-concept_content_sha256: bbd8983b30e54c06c17ebcb1177cc89debde8a9fb5345667762a5d232db9f22f
+prev_delta_sha256: 27141d0f69cdfc0cdb964292aa0cfe2b4f6e67b68b637ede430831b937f87fde
+bundle_merkle_root: dfd9961949343ac84e05ae3da692714decf73795ae41bdafc69ddc04f5e7a178
+concept_content_sha256: 00b3a40174409a7ef90af4ed9d3b504559d17fa13473cd98fc5df36796f86024
 epistemic_status: asserted
 governance_tier: TIER_A_AUTO
 workflow_state: OBSERVED
@@ -229,9 +232,9 @@ diff:
 - field: body.sla.turnaround_hours
   old_value: null
   new_value: 4
-delta_sha256: f9a0e88f39c3559c9c9090db413a0e13be89f66130b9c7e0397faf1a3e98bf0c
+delta_sha256: f18cf7888593021a26999a909ffb4f57c86b49cb0b31e6f38ebc435b9c326ff3
 signing_key_id: did:web:enterprise.example.com#k2026-auto-attester
-ed25519_signature: 95ebd8617758d4c9796972dcd22e972c287945423b3ea765befc6e76c6b23e9e951602f46535fcb807809a19de63288e6d522f51c002853cb1b4e8f519ae6e0e
+ed25519_signature: 0a0c58c615a82982509b7b477bd14f93f20de512b11084b77a3025053040471e5782d1ba4016fba57c1cdd0ae76e7462fe3d9d4d80634d4e1540a49ccbc64207
 concept_snapshot:
   frontmatter:
     type: Enterprise Service Level Agreement
@@ -259,9 +262,10 @@ concept_snapshot:
         turnaround_hours: 4
         disbursement_fee_pct: 0.5
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-auto-attester
-    content_sha256: bbd8983b30e54c06c17ebcb1177cc89debde8a9fb5345667762a5d232db9f22f
+    content_sha256: 00b3a40174409a7ef90af4ed9d3b504559d17fa13473cd98fc5df36796f86024
     last_delta_id: delta-2026-02-01-0004
   body: '# Revolving Credit SLA
 
@@ -282,9 +286,9 @@ delta_id: delta-2026-03-10-0041
 concept_path: schemas/credit_exposure_table.md
 effective_from: '2026-03-10T12:00:00Z'
 effective_until: null
-prev_delta_sha256: f9a0e88f39c3559c9c9090db413a0e13be89f66130b9c7e0397faf1a3e98bf0c
-bundle_merkle_root: 340d3f8ecc2d3395287a3323c712e78f12aaf9edc3907e79a330625aa62c82ce
-concept_content_sha256: 6146a61f449e52fc79600c3b4146f7a67918b2f466a21fd043778eee6e40ea76
+prev_delta_sha256: f18cf7888593021a26999a909ffb4f57c86b49cb0b31e6f38ebc435b9c326ff3
+bundle_merkle_root: 73d43f0d558a9854b9b1f47f9223435d49f9b2f0880898e4be2c9d8a80500c10
+concept_content_sha256: 30ee39364cbb5c1abf29b0117233ebb04949689658d9ef8ae40739ceb103c855
 epistemic_status: asserted
 governance_tier: TIER_B_STEWARD
 workflow_state: OBSERVED
@@ -296,9 +300,9 @@ diff:
 - field: body.schema.table_fqn
   old_value: null
   new_value: enterprise_dw.risk.credit_exposure_v2
-delta_sha256: 0be55e3b65cb2f6a504dfa2f7b711939b47a16511f6167759d98b96355a4c45a
+delta_sha256: 471d303afa9c8df6aa4e87136fd8d218b6ca6e785a2f7157f2e861a2e4d7aed1
 signing_key_id: did:web:enterprise.example.com#k2026-risk-board
-ed25519_signature: b996b76ce29622764a101e54691132b3af92a38f937d0a964b2105d0b64143bbf88e067a18b1ba23cb9d85389551a0ca647b1c0a87b6720f1c2dd9b88690b301
+ed25519_signature: ebaebab9dc2537df92c1a2d75a62ad33719f664a2b1825329a8c95167754ef85494564e2e61cb2fb88e57f2fdef42932c22f799e617d430a27cd974740b62908
 concept_snapshot:
   frontmatter:
     type: Data Table Schema
@@ -326,9 +330,10 @@ concept_snapshot:
         primary_key: facility_id
         partition_field: as_of_date
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-risk-board
-    content_sha256: 6146a61f449e52fc79600c3b4146f7a67918b2f466a21fd043778eee6e40ea76
+    content_sha256: 30ee39364cbb5c1abf29b0117233ebb04949689658d9ef8ae40739ceb103c855
     last_delta_id: delta-2026-03-10-0041
     x_dataplex_custom:
       catalog_project: okf-prod-catalog
@@ -354,9 +359,9 @@ delta_id: delta-2026-06-15-0042
 concept_path: policies/credit_tier_platinum.md
 effective_from: '2026-06-15T10:00:00Z'
 effective_until: null
-prev_delta_sha256: 0be55e3b65cb2f6a504dfa2f7b711939b47a16511f6167759d98b96355a4c45a
-bundle_merkle_root: a4a338dd6f80cd34f42df5974cad4ebb13703fa9eb1afee0dd754fc131f4c815
-concept_content_sha256: 3b61f64b74f33a4190e76e59b385997bb76aa2d4cdbfa2cdc23a6138002c4833
+prev_delta_sha256: 471d303afa9c8df6aa4e87136fd8d218b6ca6e785a2f7157f2e861a2e4d7aed1
+bundle_merkle_root: ef6f835cf0c99f3f2cfc3de668f2a4fabfea272a6b16d4c2375b516e3ea29a21
+concept_content_sha256: 6e36a38cbc46f95ee9732d56b202a9f7ad57608a6fba8f0d92f1c99757d22e5a
 epistemic_status: asserted
 governance_tier: TIER_B_STEWARD
 workflow_state: OBSERVED
@@ -368,9 +373,9 @@ diff:
 - field: body.eligibility.min_liquidity_ratio
   old_value: 1.25
   new_value: 1.35
-delta_sha256: 72c3ea328c101486716c5d0ae27bf4a3bf80f03c5ea8a87ff69157a99e9a1ead
+delta_sha256: 5a9ce560a2b0175b2bbc5339696e7b945b36f18bfa19d150e81045be12b4c160
 signing_key_id: did:web:enterprise.example.com#k2026-risk-board
-ed25519_signature: 331ffb6c642aadfd6bc66e4748e7d90779ec0b17dd57580f3ac795ef954e3a4cd63b22e349ef0ac9022950f5f568c619aba2349f6aa8107f2259245920c6680b
+ed25519_signature: 48e6e08445f6e064aed995622c40f3b4ba148dddc7027b05e5194e6d3dc5d075da047744e5cc74e9b7ba666a6897c6701bfa8850e09b6307ad7b36500b77050a
 concept_snapshot:
   frontmatter:
     type: Enterprise Product Policy
@@ -399,9 +404,10 @@ concept_snapshot:
         min_credit_usd: 250000
         max_credit_usd: 2000000
       computation: ./attesters/verify_policy_bounds.py
+      computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
       executor: ci-governance-runner
       attester: did:web:enterprise.example.com#k2026-risk-board
-    content_sha256: 3b61f64b74f33a4190e76e59b385997bb76aa2d4cdbfa2cdc23a6138002c4833
+    content_sha256: 6e36a38cbc46f95ee9732d56b202a9f7ad57608a6fba8f0d92f1c99757d22e5a
     last_delta_id: delta-2026-06-15-0042
   body: '# Platinum Corporate Credit Line Terms
 

@@ -3,11 +3,14 @@
 # - Quando o modelo ao vivo NÃO é selecionado (`default_mode: deterministic` / `prefer_live=False`),
 #   usa o adaptador determinístico offline (`OkfDeterministicLlm`).
 # - Em TODOS os cenários onde o uso do modelo é selecionado (`prefer_live=True` ou `OKF_GOV_LLM_MODE=live`),
-#   usa SEMPRE o `gemini-4-hydrogen` no Google Cloud Agents Platform (Vertex AI).
+#   usa SEMPRE o `gemini-4-hydrogen` (geração/orquestração) e o `gemini-embedding-2` (embeddings densos)
+#   no Google Cloud Agents Platform (Vertex AI).
 
 default_mode: deterministic
 live_provider: agents_platform
 model: gemini-4-hydrogen
+embedding_model: gemini-embedding-2
+embedding_dimensions: 384
 
 agents_platform:
   enabled: true

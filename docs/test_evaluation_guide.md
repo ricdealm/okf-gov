@@ -3,7 +3,7 @@
 This document explains **what is being tested**, **the technical mechanisms involved**, and **how every metric and pass/fail outcome is measured** across the entire **OKF-Gov (`v0.2.0`)** verification suite:
 
 1. **The 10 Adversarial & Empirical Evaluation Scenarios (`S1–S10`)** (`src/okf_gov/evaluation/benchmark.py`)
-2. **All 17 Automated `pytest` Verification Tests (`T1–T17`)** (`tests/`)
+2. **All 39 Automated `pytest` Verification Tests (`T1–T27`, including parametrized vectors)** (`tests/`)
 
 ---
 
@@ -98,11 +98,11 @@ Every agentic workflow can execute either via:
 
 ---
 
-## 4. Automated `pytest` Verification Suite (`T1–T17`)
+## 4. Automated `pytest` Verification Suite (`T1–T27`)
 
 | ID | Test File & Function | What Is Tested | How Pass/Fail Is Measured |
 | :-: | :--- | :--- | :--- |
-| **T1** | `tests/test_crypto_and_ledger.py::test_appendix_a_exact_cryptographic_vectors` | Exact reproducibility of SHA-256, Merkle root, W3C `z6Mk` multibase key decoding, and `Ed25519` signatures. | Matches `delta-2026-06-15-0042` against fixed 64-hex SHA-256 vectors and verifies 128-hex `Ed25519` signature. |
+| **T1** | `tests/test_crypto_and_ledger.py::test_appendix_a_exact_cryptographic_vectors` | Exact reproducibility of RFC 6962 Merkle root, `computation_sha256`, `H(x_v^(k))` snapshot binding, W3C `z6Mk` multibase decoding, and `Ed25519` signatures. | Matches `delta-2026-06-15-0042` against fixed 64-hex SHA-256 vectors (`5a9ce560...`, `ef6f835c...`) and verifies 128-hex `Ed25519` signature. |
 | **T2** | `tests/test_crypto_and_ledger.py::test_point_in_time_reconstruction_and_latency` | Sub-second historical state reconstruction across superseded policy deltas. | Asserts May 2026 reconstructs `delta-0001` (`1.25`), Nov 2026 reconstructs `delta-0042` (`1.35`), and latency `< 250 ms`. |
 | **T3** | `tests/test_crypto_and_ledger.py::test_ledger_rejects_truncation_and_inline_tamper` | Append-only immutability of `log.md` and detection of silent Markdown edits on disk. | Asserts `LedgerImmutabilityError` on truncation/mutation and `Inline overwrite detected` on unlogged body edit. |
 | **T4** | `tests/test_crypto_and_ledger.py::test_tier1_rejects_spoofed_domain_or_rogue_key` | Tier 1 manifest protection against unauthorized keys and domain spoofing. | Signs delta with ephemeral rogue key and tests `"evil.example"`, asserting `VerificationResult.valid is False`. |
@@ -119,3 +119,13 @@ Every agentic workflow can execute either via:
 | **T15** | `tests/test_llm_config.py::test_default_yaml_config_loads_agents_platform_settings` | YAML config schema loading and GCP region normalization. | Verifies `model == "gemini-4-hydrogen"`, `project_id == "nonprod-svc-1k9s"`, `project_number == "952650527262"`, and `"Global"` → `"global"`. |
 | **T16** | `tests/test_llm_config.py::test_resolve_adk_model_deterministic_vs_agents_platform` | Dynamic model switching between `OkfDeterministicLlm` and `gemini-4-hydrogen`. | Verifies default deterministic mode, `prefer_live=True` (`Gemini` with `enterprise=True`), and `OKF_GOV_LLM_MODE=live`. |
 | **T17** | `tests/test_llm_config.py::test_live_agents_platform_end_to_end_search_and_ingestion` | Live cloud integration against `gemini-4-hydrogen` on Google Cloud Agents Platform (Vertex AI). | Authenticates via `gcloud` ADC (`quota_project_id="nonprod-svc-1k9s"`) and executes live ADK search & 3-stage ingestion on Vertex AI. |
+| **T18** | `tests/test_hardening_and_scale.py::test_rfc6962_merkle_tree_second_preimage_and_odd_leaf_invariance` | RFC 6962 Certificate Transparency domain separation (`0x00` leaf / `0x01` internal) and odd-leaf promotion. | Asserts 3-leaf Merkle root never collides with a 4-leaf bundle duplicating the final digest. |
+| **T19** | `tests/test_hardening_and_scale.py::test_historical_snapshot_tamper_rejected_in_point_in_time_and_bundle_audit` | Cryptographic snapshot hash binding `H(x_v^(k))` inside Equation (1a) against historical `log.md` edits. | Mutates historical `delta-0001` snapshot (`1.25` → `0.10`) and asserts both `reconstruct_at()` and `verify_bundle()` reject it. |
+| **T20** | `tests/test_hardening_and_scale.py::test_path_confinement_blocks_traversal_and_reserved_governance_files` | Canonical bundle path confinement against traversal and reserved directory overwrites (`10` parametrized cases). | Submits `../../etc/passwd.md`, `.well-known/*`, `attesters/*`, `log.md`, and `index.md` to `/api/ingest`, asserting HTTP `403`. |
+| **T21** | `tests/test_hardening_and_scale.py::test_untrusted_yaml_attester_injection_neutralized_and_hash_pin_enforced` | RCE prevention via immutable `frontmatter.attester` protection and `computation_sha256` script pinning. | Verifies untrusted YAML cannot override `attester.computation`, and 1-byte tampering of `verify_policy_bounds.py` fails closed. |
+| **T22** | `tests/test_hardening_and_scale.py::test_fail_closed_bientailment_escalates_normative_waivers_and_modals` | Fail-closed semantic gate resistance against numberless waivers, exemptions, modals, and unlabelled prose (`4` cases). | Submits disguised waivers/exemptions without digits and asserts `100%` escalation to `TIER_B_STEWARD` (`auto_approved=False`). |
+| **T23** | `tests/test_hardening_and_scale.py::test_zero_trust_out_of_band_steward_challenge_and_signature` | Zero-trust key custody via `/api/steward/challenge/{id}` and out-of-band client `Ed25519` signing. | Verifies `403` on missing/bad signature under `strict_zero_trust_steward=True`, then signs `delta_sha256` out-of-band (`200`). |
+| **T24** | `tests/test_hardening_and_scale.py::test_cas_optimistic_concurrency_conflict_detection` | Atomic Compare-And-Swap (`CAS`) concurrency control on `prev_delta_sha256`. | Calls `append_signed_delta()` with stale `expected_prev_hash` and asserts `ConcurrencyConflictError`. |
+| **T25** | `tests/test_hardening_and_scale.py::test_obfuscated_multilingual_prompt_injection_and_post_synthesis_guardrail` | Zero-width Unicode & multilingual injection detection plus post-synthesis numeric grounding guardrail. | Tests zero-width & Portuguese overrides, and asserts `verify_post_synthesis_grounding()` blocks distractor leakage (`150%`, `1.25`). |
+| **T26** | `tests/test_hardening_and_scale.py::test_gfm_markdown_table_triplet_extraction_and_genuine_orthogonal_subspaces` | Genuine rank-192 subspace orthogonality (`W_u^T W_q = 0`) and GFM table + prose AST triplet extraction. | Asserts `np.allclose(W_u.T @ W_q, 0)` and parses clinical GFM tables + H3 prose directives into structured triplets. |
+| **T27** | `tests/test_hardening_and_scale.py::test_ephemeral_sqlite_o_log_d_temporal_scaling_1000_deltas` | `O(1)` incremental log append and `O(log D)` ephemeral SQLite B-tree Point-in-Time scaling over `1,000+` deltas. | Appends `1,000` signed deltas (`1,006` total), saves incrementally, and asserts `reconstruct_at()` resolves May 2026 in `< 25 ms`. |

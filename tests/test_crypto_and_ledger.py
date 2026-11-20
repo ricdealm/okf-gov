@@ -38,21 +38,31 @@ def test_appendix_a_exact_cryptographic_vectors() -> None:
 
     latest = bundle.ledger.records[-1]
     assert latest.delta_id == "delta-2026-06-15-0042"
+    plat = bundle.nodes["policies/credit_tier_platinum.md"]
+    assert plat.frontmatter.attester is not None
+    assert (
+        plat.frontmatter.attester.computation_sha256
+        == "98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f"
+    )
     assert (
         latest.concept_content_sha256
-        == "3b61f64b74f33a4190e76e59b385997bb76aa2d4cdbfa2cdc23a6138002c4833"
+        == "6e36a38cbc46f95ee9732d56b202a9f7ad57608a6fba8f0d92f1c99757d22e5a"
     )
     assert (
         latest.prev_delta_sha256
-        == "0be55e3b65cb2f6a504dfa2f7b711939b47a16511f6167759d98b96355a4c45a"
+        == "471d303afa9c8df6aa4e87136fd8d218b6ca6e785a2f7157f2e861a2e4d7aed1"
     )
     assert (
         latest.bundle_merkle_root
-        == "a4a338dd6f80cd34f42df5974cad4ebb13703fa9eb1afee0dd754fc131f4c815"
+        == "ef6f835cf0c99f3f2cfc3de668f2a4fabfea272a6b16d4c2375b516e3ea29a21"
     )
     assert (
         latest.delta_sha256
-        == "72c3ea328c101486716c5d0ae27bf4a3bf80f03c5ea8a87ff69157a99e9a1ead"
+        == "5a9ce560a2b0175b2bbc5339696e7b945b36f18bfa19d150e81045be12b4c160"
+    )
+    assert (
+        latest.ed25519_signature
+        == "48e6e08445f6e064aed995622c40f3b4ba148dddc7027b05e5194e6d3dc5d075da047744e5cc74e9b7ba666a6897c6701bfa8850e09b6307ad7b36500b77050a"
     )
     assert len(latest.ed25519_signature) == 128
 

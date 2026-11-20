@@ -6,6 +6,7 @@ from okf_gov.agents.search_orchestrator.search_agent import (
     build_search_adk_agent,
     run_search,
     run_search_via_adk,
+    verify_post_synthesis_grounding,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "build_search_adk_agent",
     "run_search",
     "run_search_via_adk",
+    "verify_post_synthesis_grounding",
 ]

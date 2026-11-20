@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,7 @@ from okf_gov.core.crypto import (
     generate_ephemeral_keypair,
     sign_digest_hex,
 )
+from okf_gov.core.index_builder import write_progressive_indexes
 from okf_gov.core.ledger import (
     MerkleLedger,
     compute_node_digest,
@@ -115,6 +117,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
     (attesters_dir / "verify_policy_bounds.py").write_text(
         ATTESTER_SCRIPT_SOURCE, encoding="utf-8"
     )
+    attester_sha256 = hashlib.sha256(ATTESTER_SCRIPT_SOURCE.encode("utf-8")).hexdigest()
 
     # Historical platinum v1 (2025-01-10)
     platinum_v1 = _make_node(
@@ -146,6 +149,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                     "max_credit_usd": 2000000,
                 },
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
@@ -189,6 +193,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                     "max_credit_usd": 2000000,
                 },
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
@@ -227,6 +232,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 "runtime": "python3.11",
                 "parameters": {"max_bridge_term_days": 90, "min_liquidity_ratio": 1.10},
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
@@ -263,6 +269,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 "runtime": "python3.11",
                 "parameters": {"min_dscr": 1.50, "collateral_coverage_pct": 110},
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
@@ -301,6 +308,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 "runtime": "python3.11",
                 "parameters": {"turnaround_hours": 4, "disbursement_fee_pct": 0.50},
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-auto-attester",
             },
@@ -338,6 +346,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 "runtime": "python3.11",
                 "parameters": {"primary_key": "facility_id", "partition_field": "as_of_date"},
                 "computation": "./attesters/verify_policy_bounds.py",
+                "computation_sha256": attester_sha256,
                 "executor": "ci-governance-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
@@ -482,7 +491,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
     ledger.save(log_path)
 
     # Persist progressive disclosure index.md files (Root + segment directories)
-    index_summaries = _write_progressive_indexes(bundle_dir, final_nodes)
+    index_summaries = write_progressive_indexes(bundle_dir, final_nodes, domain=domain)
 
     return LoadedOkfBundle(
         bundle_dir=bundle_dir,
@@ -497,52 +506,8 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
 def _write_progressive_indexes(
     bundle_dir: Path, nodes: dict[str, ConceptNode]
 ) -> dict[str, str]:
-    """Generate hierarchical ``index.md`` progressive disclosure summaries."""
-    root_lines = [
-        "# Enterprise OKF-Gov Knowledge Index (`index.md`)",
-        "",
-        "Canonical progressive-disclosure index for `enterprise.example.com`.",
-        "Agents route via segment summaries before reading full concept bodies.",
-        "",
-        "## Segments",
-    ]
-    segment_map: dict[str, list[ConceptNode]] = {}
-    for path, node in sorted(nodes.items()):
-        segment = Path(path).parts[0]
-        segment_map.setdefault(segment, []).append(node)
-
-    summaries: dict[str, str] = {}
-    for seg, seg_nodes in sorted(segment_map.items()):
-        titles = ", ".join(n.frontmatter.title or n.path for n in seg_nodes)
-        tags = sorted({tag for n in seg_nodes for tag in n.frontmatter.tags})
-        seg_summary = (
-            f"Segment `{seg}/`: contains {titles}. "
-            f"Topics: {', '.join(tags)}."
-        )
-        root_lines.append(f"- [{seg}/index.md]({seg}/index.md) — {seg_summary}")
-
-        seg_lines = [
-            f"# `{seg}/` Segment Index (`{seg}/index.md`)",
-            "",
-            f"Directory summary for `{seg}/` nodes (MeanPooling semantic anchor).",
-            "",
-            "## Concepts",
-        ]
-        for node in seg_nodes:
-            tag_str = ", ".join(node.frontmatter.tags)
-            desc = f"{node.frontmatter.title} ({node.frontmatter.type}) — tags: [{tag_str}]"
-            rel_name = Path(node.path).name
-            seg_lines.append(f"- [{node.frontmatter.title}]({rel_name}) — {desc}")
-            summaries[node.path] = desc
-
-        (bundle_dir / seg / "index.md").write_text(
-            "\n".join(seg_lines) + "\n", encoding="utf-8"
-        )
-
-    root_text = "\n".join(root_lines) + "\n"
-    (bundle_dir / "index.md").write_text(root_text, encoding="utf-8")
-    summaries["index.md"] = root_text
-    return summaries
+    """Backwards-compatible alias delegating to ``okf_gov.core.index_builder``."""
+    return write_progressive_indexes(bundle_dir, nodes)
 
 
 def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:

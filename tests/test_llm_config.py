@@ -8,7 +8,8 @@ from pathlib import Path
 import google.auth
 import pytest
 from google.adk.models import Gemini
-from google.auth.exceptions import DefaultCredentialsError
+from google.auth.exceptions import DefaultCredentialsError, RefreshError, TransportError
+from google.auth.transport.requests import Request
 
 from okf_gov.agents.adk_model import (
     OkfDeterministicLlm,
@@ -26,15 +27,18 @@ from okf_gov.core.config import (
 )
 from okf_gov.core.models import EpistemicStatus, GovernanceTier
 from okf_gov.governance.gateway import DifferentialGovernanceGateway
+from okf_gov.routing.selective_router import SelectiveMemoryRouter
 
 ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "artifacts"
 
 
 def _has_adc_credentials() -> bool:
     try:
-        google.auth.default(quota_project_id="nonprod-svc-1k9s")
+        creds, _ = google.auth.default(quota_project_id="nonprod-svc-1k9s")
+        if not creds.valid:
+            creds.refresh(Request())
         return True
-    except DefaultCredentialsError:
+    except (DefaultCredentialsError, RefreshError, TransportError):
         return False
 
 
@@ -44,6 +48,8 @@ def test_default_yaml_config_loads_agents_platform_settings() -> None:
     assert cfg.default_mode == LlmExecutionMode.DETERMINISTIC
     assert cfg.live_provider == LiveLlmProvider.AGENTS_PLATFORM
     assert cfg.model == "gemini-4-hydrogen"
+    assert cfg.embedding_model == "gemini-embedding-2"
+    assert cfg.embedding_dimensions == 384
     assert cfg.agents_platform.enabled is True
     assert cfg.agents_platform.enterprise is True
     assert cfg.agents_platform.project_id == "nonprod-svc-1k9s"
@@ -82,21 +88,46 @@ def test_resolve_adk_model_deterministic_vs_agents_platform(monkeypatch: pytest.
 def test_live_agents_platform_end_to_end_search_and_ingestion() -> None:
     bundle = copy.deepcopy(load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo"))
     index_a = load_noisy_corpus(ARTIFACTS_DIR / "noisy_web_corpus")
+    router = SelectiveMemoryRouter()
 
-    # 1. Live Search Orchestrator when selecting model (prefer_live=True -> gemini-4-hydrogen)
+    # 1. Live Search Orchestrator + Live Gemini Embedding 2 (prefer_live=True)
     search_res = run_search(
         bundle,
         index_a,
         query="What is the current minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
         mode=SearchMode.OKF_GOV,
+        router=router,
         prefer_live=True,
     )
     assert "gemini-4-hydrogen" in search_res.llm_backend
     assert "nonprod-svc-1k9s/global" in search_res.llm_backend
+    assert "gemini-embedding-2" in search_res.embedding_backend
+    assert "nonprod-svc-1k9s/global" in search_res.embedding_backend
     assert not search_res.abstained
     assert "1.35" in search_res.answer
 
-    # 2. Live 3-stage SequentialAgent Ingestion when selecting model (prefer_live=True -> gemini-4-hydrogen)
+    # 2. Live Gemini Embedding 2 orthogonal subspace ablation & multi-hop routing
+    res_collapsed = router.route(
+        bundle,
+        "What is the minimum liquidity ratio for Platinum Corporate Credit Line?",
+        share_projections=True,
+        prefer_live=True,
+    )
+    assert res_collapsed.abstained
+    assert "gemini-embedding-2" in res_collapsed.embedding_backend
+
+    res_multihop = router.route(
+        bundle,
+        "compare platinum corporate credit liquidity ratio underwriting dscr collateral and credit exposure table primary key",
+        prefer_live=True,
+    )
+    assert not res_multihop.abstained
+    assert "gemini-embedding-2" in res_multihop.embedding_backend
+    assert "1.35" in res_multihop.grounded_context
+    assert "1.50" in res_multihop.grounded_context
+    assert "facility_id" in res_multihop.grounded_context
+
+    # 3. Live 3-stage SequentialAgent Ingestion when selecting model (prefer_live=True -> gemini-4-hydrogen)
     gw = DifferentialGovernanceGateway(
         bundle_dir=None,
         manifest=bundle.manifest,

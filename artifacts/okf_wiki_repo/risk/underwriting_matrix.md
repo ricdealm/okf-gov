@@ -24,9 +24,10 @@ attester:
     min_dscr: 1.5
     collateral_coverage_pct: 110
   computation: ./attesters/verify_policy_bounds.py
+  computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
   executor: ci-governance-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 940ae7fdcc5a0740cbabc90013c102bfb9d518d1778572b54a1560602bf29442
+content_sha256: 63f4cfb265433d865708dd269a90501cf41bb09a28456d55b579e3d173c1bbd6
 last_delta_id: delta-2026-01-15-0003
 ---
 

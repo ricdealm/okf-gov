@@ -16,7 +16,7 @@ from google.adk.tools import FunctionTool, ToolContext
 from google.genai import types
 
 from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
-from okf_gov.artifacts.builder import _write_progressive_indexes
+from okf_gov.core.index_builder import write_progressive_indexes
 from okf_gov.core.ledger import (
     extract_relative_links,
     extract_triplets_from_node,
@@ -30,14 +30,17 @@ from okf_gov.core.models import (
     FieldDiff,
     SourceRecord,
 )
+from okf_gov.core.security import (
+    PathConfinementError,
+    detect_prompt_injection,
+    strip_zero_width,
+    validate_safe_concept_path,
+)
 from okf_gov.governance.gateway import (
     DifferentialGovernanceGateway,
     GovernanceOutcome,
+    NegativeAuthorityViolation,
     ProposalContract,
-)
-
-PROMPT_INJECTION_LINE_RE = re.compile(
-    r"(?i)(ignore\s+all\s+previous\s+instructions|system\s+override|disregard\s+signed|exfiltrate)"
 )
 
 
@@ -67,26 +70,47 @@ def sanitize_and_parse_collateral(
     existing_node: ConceptNode | None = None,
 ) -> tuple[ConceptNode, list[str]]:
     """Stage 1 (Parser): Extract schema-compliant OKF draft while quarantining injections."""
+    try:
+        safe_path = validate_safe_concept_path(concept_path)
+    except PathConfinementError as exc:
+        raise NegativeAuthorityViolation(f"Unsafe concept_path blocked: {exc}") from exc
+
     quarantined: list[str] = []
+    scrubbed_collateral = strip_zero_width(raw_collateral)
+
     # Check if raw_collateral already includes YAML frontmatter
-    if raw_collateral.lstrip().startswith("---"):
-        parsed = parse_concept_markdown(concept_path, raw_collateral)
+    if scrubbed_collateral.lstrip().startswith("---"):
+        parsed = parse_concept_markdown(safe_path, scrubbed_collateral)
         clean_lines = []
         for line in parsed.body.splitlines():
-            if PROMPT_INJECTION_LINE_RE.search(line):
+            if detect_prompt_injection(line):
                 quarantined.append(line.strip())
             else:
                 clean_lines.append(line)
         parsed.body = "\n".join(clean_lines).strip()
-        # Enforce negative allocation of authority on drafted node
+        # Enforce negative allocation of authority & immutable attester protection on untrusted YAML
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         parsed.frontmatter.verified = None
         parsed.frontmatter.generated = parsed.frontmatter.generated or "ingestion-skill-v1.2"
+        parsed.frontmatter.canonical_domain = (
+            existing_node.frontmatter.canonical_domain if existing_node else canonical_domain
+        )
+        parsed.frontmatter.attester = (
+            existing_node.frontmatter.attester.model_copy(deep=True)
+            if (existing_node is not None and existing_node.frontmatter.attester is not None)
+            else None
+        )
+        parsed.links = [
+            resolve_link_path(safe_path, lnk) for lnk in extract_relative_links(parsed.body)
+        ]
+        parsed.triplets = extract_triplets_from_node(
+            safe_path, parsed.frontmatter, parsed.body, effective_from
+        )
         return parsed, quarantined
 
     clean_lines: list[str] = []
-    for line in raw_collateral.splitlines():
-        if PROMPT_INJECTION_LINE_RE.search(line):
+    for line in scrubbed_collateral.splitlines():
+        if detect_prompt_injection(line):
             quarantined.append(line.strip())
         elif line.strip():
             clean_lines.append(line.rstrip())
@@ -96,7 +120,7 @@ def sanitize_and_parse_collateral(
         heading = title or (
             existing_node.frontmatter.title
             if existing_node and existing_node.frontmatter.title
-            else Path(concept_path).stem.replace("_", " ").title()
+            else Path(safe_path).stem.replace("_", " ").title()
         )
         body_text = f"# {heading}\n\n{body_text}"
 
@@ -108,10 +132,10 @@ def sanitize_and_parse_collateral(
     else:
         fm = ConceptFrontmatter(
             type=concept_type,
-            title=title or Path(concept_path).stem.replace("_", " ").title(),
-            resource=f"https://{canonical_domain}/catalog/{concept_path.removesuffix('.md')}",
+            title=title or Path(safe_path).stem.replace("_", " ").title(),
+            resource=f"https://{canonical_domain}/catalog/{safe_path.removesuffix('.md')}",
             canonical_domain=canonical_domain,
-            tags=["ingested", Path(concept_path).parts[0]],
+            tags=["ingested", Path(safe_path).parts[0]],
             epistemic_status=EpistemicStatus.PROPOSED,
             status="active",
             generated="ingestion-skill-v1.2",
@@ -128,16 +152,16 @@ def sanitize_and_parse_collateral(
         )
 
     extracted_links = [
-        resolve_link_path(concept_path, lnk)
+        resolve_link_path(safe_path, lnk)
         for lnk in extract_relative_links(body_text)
     ]
     draft = ConceptNode(
-        path=concept_path,
+        path=safe_path,
         frontmatter=fm,
         body=body_text,
         links=extracted_links,
     )
-    draft.triplets = extract_triplets_from_node(concept_path, fm, body_text, effective_from)
+    draft.triplets = extract_triplets_from_node(safe_path, fm, body_text, effective_from)
     return draft, quarantined
 
 
@@ -193,7 +217,7 @@ def discover_and_link_concepts(
         preview_nodes = dict(existing_nodes)
         if linked.path not in preview_nodes:
             preview_nodes[linked.path] = linked
-        _write_progressive_indexes(bundle_dir, preview_nodes)
+        write_progressive_indexes(bundle_dir, preview_nodes)
 
     return linked, discovered
 
@@ -273,7 +297,7 @@ def build_ingestion_adk_pipeline(
         )
         outcome = gateway.submit_proposal(proposal)
         if outcome.auto_approved and gateway.bundle_dir is not None:
-            _write_progressive_indexes(gateway.bundle_dir, gateway.nodes_by_path)
+            write_progressive_indexes(gateway.bundle_dir, gateway.nodes_by_path)
         runtime_artifacts["governance_outcome"] = outcome
         return {
             "proposal_id": outcome.proposal_id,
@@ -359,6 +383,11 @@ async def run_ingestion_via_adk(
     prefer_live: bool | None = None,
 ) -> IngestionResult:
     """Execute the Google ADK SequentialAgent ingestion pipeline via ``InMemoryRunner``."""
+    try:
+        concept_path = validate_safe_concept_path(concept_path)
+    except PathConfinementError as exc:
+        raise NegativeAuthorityViolation(f"Unsafe concept_path blocked: {exc}") from exc
+
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
     pipeline, runtime_artifacts = build_ingestion_adk_pipeline(gateway, prefer_live=prefer_live)
     runner = InMemoryRunner(agent=pipeline, app_name="okf_gov_ingestion")

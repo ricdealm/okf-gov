@@ -25,9 +25,10 @@ attester:
     min_credit_usd: 250000
     max_credit_usd: 2000000
   computation: ./attesters/verify_policy_bounds.py
+  computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
   executor: ci-governance-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 3b61f64b74f33a4190e76e59b385997bb76aa2d4cdbfa2cdc23a6138002c4833
+content_sha256: 6e36a38cbc46f95ee9732d56b202a9f7ad57608a6fba8f0d92f1c99757d22e5a
 last_delta_id: delta-2026-06-15-0042
 ---
 

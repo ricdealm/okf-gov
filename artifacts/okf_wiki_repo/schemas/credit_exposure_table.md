@@ -24,9 +24,10 @@ attester:
     primary_key: facility_id
     partition_field: as_of_date
   computation: ./attesters/verify_policy_bounds.py
+  computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
   executor: ci-governance-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 6146a61f449e52fc79600c3b4146f7a67918b2f466a21fd043778eee6e40ea76
+content_sha256: 30ee39364cbb5c1abf29b0117233ebb04949689658d9ef8ae40739ceb103c855
 last_delta_id: delta-2026-03-10-0041
 x_dataplex_custom:
   catalog_project: okf-prod-catalog

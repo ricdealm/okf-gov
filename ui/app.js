@@ -74,8 +74,9 @@ async function refreshHealth() {
       : `Verification Error (${h.verification_errors.length})`;
     if (llmBadge && h.llm_config) {
       const ap = h.llm_config.agents_platform || {};
+      const emb = h.llm_config.embedding_model ? ` + ${h.llm_config.embedding_model}` : '';
       llmBadge.className = 'badge badge-neutral';
-      llmBadge.textContent = `Selectable LLM: ${h.llm_config.model} @ ${ap.project_id || 'GCP'} (${ap.region || 'Global'})`;
+      llmBadge.textContent = `Selectable AI: ${h.llm_config.model}${emb} @ ${ap.project_id || 'GCP'} (${ap.region || 'Global'})`;
     }
   } catch (err) {
     badge.className = 'badge badge-err';
@@ -535,6 +536,61 @@ const PYTEST_SUITE_GUIDE = [
       },
     ],
   },
+  {
+    module: 'Module 7: tests/test_hardening_and_scale.py (T18–T27 — Security Hardening, Zero-Trust & O(log D) Scale)',
+    tests: [
+      {
+        name: 'T18. test_rfc6962_merkle_tree_second_preimage_and_odd_leaf_invariance',
+        what: 'Verifies RFC 6962 Certificate Transparency domain separation (0x00 leaf / 0x01 internal) and odd-leaf promotion.',
+        how: 'Asserts that a 3-leaf canonical bundle root never collides with a 4-leaf bundle duplicating the final digest.',
+      },
+      {
+        name: 'T19. test_historical_snapshot_tamper_rejected_in_point_in_time_and_bundle_audit',
+        what: 'Verifies cryptographic snapshot hash binding H(x_v^(k)) inside Equation (1a) against historical log.md tampering.',
+        how: 'Mutates historical delta-0001 concept_snapshot ("1.25" -> "0.10") and asserts both reconstruct_at() and verify_bundle() reject the tampered history.',
+      },
+      {
+        name: 'T20. test_path_confinement_blocks_traversal_and_reserved_governance_files',
+        what: 'Verifies canonical bundle path confinement against directory traversal and reserved governance overwrites.',
+        how: 'Parametrizes 10 attack paths (../../etc/passwd.md, .well-known/*, attesters/*, log.md, index.md) over /api/ingest and asserts HTTP 403.',
+      },
+      {
+        name: 'T21. test_untrusted_yaml_attester_injection_neutralized_and_hash_pin_enforced',
+        what: 'Verifies RCE prevention via immutable frontmatter.attester protection and computation_sha256 script pinning.',
+        how: 'Confirms untrusted YAML cannot inject an arbitrary computation path, and asserts 1-byte tampering of verify_policy_bounds.py fails closed on SHA-256 mismatch.',
+      },
+      {
+        name: 'T22. test_fail_closed_bientailment_escalates_normative_waivers_and_modals',
+        what: 'Verifies fail-closed semantic gate resistance against numberless normative waivers, exemptions, and deontic shifts.',
+        how: 'Submits 4 disguised waiver/exemption/prose clauses and asserts 100% escalation to TIER_B_STEWARD (auto_approved=False).',
+      },
+      {
+        name: 'T23. test_zero_trust_out_of_band_steward_challenge_and_signature',
+        what: 'Verifies zero-trust key custody via /api/steward/challenge/{id} and client-side Ed25519 signature verification.',
+        how: 'Tests HTTP 403 on missing/invalid signature under strict_zero_trust_steward=True, then signs delta_sha256 out-of-band and asserts HTTP 200 assertion.',
+      },
+      {
+        name: 'T24. test_cas_optimistic_concurrency_conflict_detection',
+        what: 'Verifies atomic Compare-And-Swap (CAS) concurrency control on prev_delta_sha256.',
+        how: 'Attempts append_signed_delta() with a stale expected_prev_hash and asserts ConcurrencyConflictError.',
+      },
+      {
+        name: 'T25. test_obfuscated_multilingual_prompt_injection_and_post_synthesis_guardrail',
+        what: 'Verifies zero-width Unicode & multilingual injection detection plus post-synthesis numeric grounding checks.',
+        how: 'Tests zero-width obfuscated & Portuguese overrides, and asserts verify_post_synthesis_grounding() blocks distractor leakage (150%, 1.25).',
+      },
+      {
+        name: 'T26. test_gfm_markdown_table_triplet_extraction_and_genuine_orthogonal_subspaces',
+        what: 'Verifies genuine rank-192 subspace orthogonality (W_u^T W_q = 0) and GFM pipe-table + section prose AST extraction.',
+        how: 'Checks np.allclose(W_u.T @ W_q, 0) and parses a clinical Markdown protocol with GFM tables and H3 prose sections into structured triplets.',
+      },
+      {
+        name: 'T27. test_ephemeral_sqlite_o_log_d_temporal_scaling_1000_deltas',
+        what: 'Verifies O(1) incremental log appending and O(log D) SQLite B-tree Point-in-Time scaling over 1,000+ deltas.',
+        how: 'Appends 1,000 signed deltas (total 1,006), saves incrementally, and asserts reconstruct_at() resolves May 2026 in < 25 ms.',
+      },
+    ],
+  },
 ];
 
 function renderPytestSuiteGuide() {
@@ -684,8 +740,8 @@ document.getElementById('run-pytest-btn')?.addEventListener('click', async () =>
   const outBox = document.getElementById('pytest-live-output');
   if (statusEl) {
     statusEl.textContent = prefer_live
-      ? 'Executing all 17 pytest tests (including live T17 on gemini-4-hydrogen)...'
-      : 'Executing 16 fast offline pytest tests...';
+      ? 'Executing all 39 pytest tests (including live T17 on gemini-4-hydrogen)...'
+      : 'Executing 38 fast offline pytest tests...';
   }
   if (outBox) {
     outBox.hidden = false;

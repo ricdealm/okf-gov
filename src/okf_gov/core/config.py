@@ -53,11 +53,13 @@ class GeminiApiConfig(BaseModel):
 
 
 class LlmRuntimeConfig(BaseModel):
-    """Top-level configuration: deterministic by default, gemini-4-hydrogen whenever live is selected."""
+    """Top-level configuration: deterministic by default, gemini-4-hydrogen + gemini-embedding-2 when live."""
 
     default_mode: LlmExecutionMode = LlmExecutionMode.DETERMINISTIC
     live_provider: LiveLlmProvider = LiveLlmProvider.AGENTS_PLATFORM
     model: str = "gemini-4-hydrogen"
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dimensions: int = 384
     agents_platform: AgentsPlatformConfig = Field(default_factory=AgentsPlatformConfig)
     gemini_api: GeminiApiConfig = Field(default_factory=GeminiApiConfig)
 
@@ -126,6 +128,10 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
     model_env = os.environ.get("OKF_GOV_GEMINI_MODEL")
     if model_env:
         cfg.model = model_env.strip()
+
+    emb_model_env = os.environ.get("OKF_GOV_EMBEDDING_MODEL")
+    if emb_model_env:
+        cfg.embedding_model = emb_model_env.strip()
 
     project_env = os.environ.get("OKF_GOV_GCP_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT")
     if project_env:
