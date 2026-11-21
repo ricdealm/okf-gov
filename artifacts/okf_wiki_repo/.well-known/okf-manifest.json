@@ -8,14 +8,20 @@
       "algorithm": "Ed25519",
       "role_scope": "Corporate Credit Policy Board (Tier B material semantic change authority)",
       "public_key_multibase": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
-      "tier_authority": "TIER_B_STEWARD"
+      "tier_authority": "TIER_B_STEWARD",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": "2030-01-01T00:00:00Z",
+      "revoked_at": null
     },
     {
       "key_id": "did:web:enterprise.example.com#k2026-auto-attester",
       "algorithm": "Ed25519",
       "role_scope": "Automated Policy Attestation Service (Tier A fail-closed bi-entailed syntactic & non-deontic metadata authority)",
       "public_key_multibase": "z6MkghkZSiwPGKREKbUf3mPYT2ktz5rdzznCs15vnApBaKnL",
-      "tier_authority": "TIER_A_AUTO"
+      "tier_authority": "TIER_A_AUTO",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": "2030-01-01T00:00:00Z",
+      "revoked_at": null
     }
   ]
 }

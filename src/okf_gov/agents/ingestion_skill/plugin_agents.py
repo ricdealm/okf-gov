@@ -1,4 +1,4 @@
-"""Google ADK SequentialAgent implementing Artifact 3 (Parser -> GraphLinker -> DeltaDispatcher)."""
+"""Google ADK Workflow implementing Artifact 3 (Parser -> GraphLinker -> DeltaDispatcher)."""
 
 from __future__ import annotations
 
@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from google.adk.agents import LlmAgent, SequentialAgent
+from google.adk.agents import LlmAgent
 from google.adk.runners import InMemoryRunner
 from google.adk.tools import FunctionTool, ToolContext
+from google.adk.workflow import START, Workflow
 from google.genai import types
 
 from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
@@ -33,6 +34,7 @@ from okf_gov.core.models import (
 from okf_gov.core.security import (
     PathConfinementError,
     detect_prompt_injection,
+    spotlight_untrusted_text,
     strip_zero_width,
     validate_safe_concept_path,
 )
@@ -58,6 +60,34 @@ class IngestionResult:
     llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
 
 
+def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str]:
+    """Quarantine single-line and split multi-line (2-line window) prompt injection payloads."""
+    raw_lines = list(lines)
+    flagged: set[int] = set()
+    for idx, line in enumerate(raw_lines):
+        if detect_prompt_injection(line):
+            flagged.add(idx)
+    # Detect split multi-line injections across consecutive non-empty lines
+    non_empty = [i for i, ln in enumerate(raw_lines) if ln.strip()]
+    for pos in range(len(non_empty) - 1):
+        i1, i2 = non_empty[pos], non_empty[pos + 1]
+        if i1 in flagged or i2 in flagged:
+            continue
+        combined = f"{raw_lines[i1].strip()} {raw_lines[i2].strip()}"
+        if detect_prompt_injection(combined):
+            flagged.add(i1)
+            flagged.add(i2)
+
+    clean: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        if idx in flagged:
+            if line.strip():
+                quarantined.append(line.strip())
+        else:
+            clean.append(line)
+    return clean
+
+
 def sanitize_and_parse_collateral(
     *,
     concept_path: str,
@@ -77,16 +107,31 @@ def sanitize_and_parse_collateral(
 
     quarantined: list[str] = []
     scrubbed_collateral = strip_zero_width(raw_collateral)
+    safe_title = title
+    if safe_title and detect_prompt_injection(safe_title):
+        quarantined.append(f"[title] {safe_title.strip()}")
+        safe_title = None
 
     # Check if raw_collateral already includes YAML frontmatter
     if scrubbed_collateral.lstrip().startswith("---"):
         parsed = parse_concept_markdown(safe_path, scrubbed_collateral)
-        clean_lines = []
-        for line in parsed.body.splitlines():
-            if detect_prompt_injection(line):
-                quarantined.append(line.strip())
+        # Scan YAML frontmatter metadata (title & tags) for prompt injections
+        if parsed.frontmatter.title and detect_prompt_injection(parsed.frontmatter.title):
+            quarantined.append(f"[frontmatter.title] {parsed.frontmatter.title.strip()}")
+            parsed.frontmatter.title = (
+                existing_node.frontmatter.title
+                if (existing_node and existing_node.frontmatter.title)
+                else Path(safe_path).stem.replace("_", " ").title()
+            )
+        clean_tags: list[str] = []
+        for tag in parsed.frontmatter.tags:
+            if detect_prompt_injection(tag):
+                quarantined.append(f"[frontmatter.tag] {tag.strip()}")
             else:
-                clean_lines.append(line)
+                clean_tags.append(tag)
+        parsed.frontmatter.tags = clean_tags
+
+        clean_lines = _quarantine_body_lines(parsed.body.splitlines(), quarantined)
         parsed.body = "\n".join(clean_lines).strip()
         # Enforce negative allocation of authority & immutable attester protection on untrusted YAML
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
@@ -108,16 +153,12 @@ def sanitize_and_parse_collateral(
         )
         return parsed, quarantined
 
-    clean_lines: list[str] = []
-    for line in scrubbed_collateral.splitlines():
-        if detect_prompt_injection(line):
-            quarantined.append(line.strip())
-        elif line.strip():
-            clean_lines.append(line.rstrip())
+    kept_lines = _quarantine_body_lines(scrubbed_collateral.splitlines(), quarantined)
+    clean_lines = [ln.rstrip() for ln in kept_lines if ln.strip()]
 
     body_text = "\n".join(clean_lines).strip()
     if not body_text.startswith("#"):
-        heading = title or (
+        heading = safe_title or (
             existing_node.frontmatter.title
             if existing_node and existing_node.frontmatter.title
             else Path(safe_path).stem.replace("_", " ").title()
@@ -132,7 +173,7 @@ def sanitize_and_parse_collateral(
     else:
         fm = ConceptFrontmatter(
             type=concept_type,
-            title=title or Path(safe_path).stem.replace("_", " ").title(),
+            title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
             resource=f"https://{canonical_domain}/catalog/{safe_path.removesuffix('.md')}",
             canonical_domain=canonical_domain,
             tags=["ingested", Path(safe_path).parts[0]],
@@ -226,8 +267,8 @@ def build_ingestion_adk_pipeline(
     gateway: DifferentialGovernanceGateway,
     *,
     prefer_live: bool | None = None,
-) -> tuple[SequentialAgent, dict[str, Any]]:
-    """Construct the Google ADK ``SequentialAgent`` for Artifact 3 Ingestion Skill."""
+) -> tuple[Workflow, dict[str, Any]]:
+    """Construct the Google ADK ``Workflow`` for Artifact 3 Ingestion Skill."""
     runtime_artifacts: dict[str, Any] = {}
 
     def parse_collateral_tool(tool_context: ToolContext) -> dict[str, Any]:
@@ -244,15 +285,20 @@ def build_ingestion_adk_pipeline(
             effective_from=req.get("effective_from", "2026-11-16T12:00:00Z"),
             existing_node=existing,
         )
+        # Merge any pre-quarantined metadata (e.g., injected rationale)
+        pre_q = list(req.get("pre_quarantined", []))
+        all_quarantined = pre_q + quarantined
         runtime_artifacts["draft_node"] = draft
-        runtime_artifacts["quarantined_injections"] = quarantined
-        return {
+        runtime_artifacts["quarantined_injections"] = all_quarantined
+        meta = {
             "status": "parsed",
             "concept_path": draft.path,
             "epistemic_status": draft.frontmatter.epistemic_status.value,
-            "quarantined_count": len(quarantined),
+            "quarantined_count": len(all_quarantined),
             "triplets_count": len(draft.triplets),
         }
+        tool_context.state["parser_stage_meta"] = meta
+        return meta
 
     def link_graph_tool(tool_context: ToolContext) -> dict[str, Any]:
         """Stage 2 tool: resolve relative Markdown hyperlinks and refresh index.md."""
@@ -264,11 +310,13 @@ def build_ingestion_adk_pipeline(
         )
         runtime_artifacts["linked_node"] = linked
         runtime_artifacts["discovered_links"] = discovered
-        return {
+        meta = {
             "status": "linked",
             "concept_path": linked.path,
             "discovered_links": discovered,
         }
+        tool_context.state["linker_stage_meta"] = meta
+        return meta
 
     def dispatch_delta_tool(tool_context: ToolContext) -> dict[str, Any]:
         """Stage 3 tool: submit PROPOSED temporal delta to DifferentialGovernanceGateway."""
@@ -299,7 +347,7 @@ def build_ingestion_adk_pipeline(
         if outcome.auto_approved and gateway.bundle_dir is not None:
             write_progressive_indexes(gateway.bundle_dir, gateway.nodes_by_path)
         runtime_artifacts["governance_outcome"] = outcome
-        return {
+        meta = {
             "proposal_id": outcome.proposal_id,
             "workflow_state": outcome.workflow_state.value,
             "governance_tier": outcome.governance_tier.value,
@@ -309,6 +357,8 @@ def build_ingestion_adk_pipeline(
             "reasons": outcome.reasons,
             "delta_id": outcome.delta_record.delta_id if outcome.delta_record else None,
         }
+        tool_context.state["dispatcher_stage_meta"] = meta
+        return meta
 
     parser_model = resolve_adk_model(
         prefer_live=prefer_live,
@@ -360,10 +410,14 @@ def build_ingestion_adk_pipeline(
         output_key="dispatcher_output",
     )
 
-    pipeline = SequentialAgent(
+    pipeline = Workflow(
         name="OkfIngestionSkillPipeline",
         description="Three-stage OKF-Gov autonomous schema ingestion workflow under Bounded Autonomy.",
-        sub_agents=[parser_agent, linker_agent, dispatcher_agent],
+        edges=[
+            (START, parser_agent),
+            (parser_agent, linker_agent),
+            (linker_agent, dispatcher_agent),
+        ],
     )
     return pipeline, runtime_artifacts
 
@@ -382,11 +436,17 @@ async def run_ingestion_via_adk(
     proposal_id: str | None = None,
     prefer_live: bool | None = None,
 ) -> IngestionResult:
-    """Execute the Google ADK SequentialAgent ingestion pipeline via ``InMemoryRunner``."""
+    """Execute the Google ADK Workflow ingestion pipeline via ``InMemoryRunner``."""
     try:
         concept_path = validate_safe_concept_path(concept_path)
     except PathConfinementError as exc:
         raise NegativeAuthorityViolation(f"Unsafe concept_path blocked: {exc}") from exc
+
+    pre_quarantined: list[str] = []
+    safe_rationale = strip_zero_width(rationale).strip()
+    if detect_prompt_injection(safe_rationale):
+        pre_quarantined.append(f"[rationale] {safe_rationale}")
+        safe_rationale = "Sanitized ingestion proposal rationale (injection pattern quarantined)"
 
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
     pipeline, runtime_artifacts = build_ingestion_adk_pipeline(gateway, prefer_live=prefer_live)
@@ -406,8 +466,9 @@ async def run_ingestion_via_adk(
             ),
             "author": author,
             "proposed_by": proposed_by,
-            "rationale": rationale,
+            "rationale": safe_rationale,
             "effective_from": effective_from,
+            "pre_quarantined": pre_quarantined,
         }
     }
     session = await runner.session_service.create_session(
@@ -416,11 +477,12 @@ async def run_ingestion_via_adk(
         state=state_payload,
     )
 
+    spotlighted_rationale = spotlight_untrusted_text("user_rationale", safe_rationale)
     msg = types.Content(
         role="user",
         parts=[
             types.Part.from_text(
-                text=f"Ingest collateral for {concept_path} with rationale: {rationale}"
+                text=f"Ingest collateral for {concept_path}.\n{spotlighted_rationale}"
             )
         ],
     )

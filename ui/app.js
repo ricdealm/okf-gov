@@ -311,7 +311,7 @@ const INGEST_GUIDES = {
   TIER_A: {
     heading: 'Scenario S10a & Pytest T7/T11 — Tier A Non-Breaking Additive Update',
     what: 'Tests autonomous ingestion of a harmless additive clarification note ("Quarterly audited statements accepted") that preserves all existing numbers, normative rules, validity windows, and 1–2 hop graph links.',
-    tech: 'Google ADK SequentialAgent (ParserAgent -> GraphLinkerAgent -> DeltaDispatcherAgent) emits an unsigned proposal (epistemic_status: proposed, verified: null). DifferentialGovernanceGateway classifies NLI impact as Neutral-Additive (TIER_A_AUTO), runs verify_policy_bounds.py, and signs automatically with #k2026-auto-attester.',
+    tech: 'Google ADK Workflow (ParserAgent -> GraphLinkerAgent -> DeltaDispatcherAgent) emits an unsigned proposal (epistemic_status: proposed, verified: null). DifferentialGovernanceGateway classifies NLI impact as Neutral-Additive (TIER_A_AUTO), runs verify_policy_bounds.wasm in wasmtime, and signs automatically with #k2026-auto-attester.',
     measure: 'Expected outcome: auto_approved = true, governance_tier = "TIER_A_AUTO", workflow_state = "OBSERVED", epistemic_status = "asserted", and a new signed delta appended to log.md.',
   },
   TIER_B: {
@@ -379,7 +379,7 @@ document.getElementById('ingest-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const outEl = document.getElementById('ingest-result');
   outEl.hidden = false;
-  outEl.replaceChildren(el('p', 'muted', 'Running Google ADK SequentialAgent pipeline...'));
+  outEl.replaceChildren(el('p', 'muted', 'Running Google ADK Workflow pipeline...'));
   try {
     const res = await fetchJson('/api/ingest', {
       method: 'POST',
@@ -467,7 +467,7 @@ const PYTEST_SUITE_GUIDE = [
       {
         name: 'T7. test_differential_gate_tier_a_auto_vs_tier_b_escalation',
         what: 'Verifies the 5-state lifecycle (PROPOSED -> VALIDATED -> AUTHORISED -> EXECUTED -> OBSERVED) and Tier A/B cryptographic key separation.',
-        how: 'Confirms additive note auto-promotes via #k2026-auto-attester, while ratio 1.35 -> 1.45 stays PROPOSED, blocks #k2026-auto-attester sign-off, and promotes only after #k2026-risk-board approval + verify_policy_bounds.py execution.',
+        how: 'Confirms additive note auto-promotes via #k2026-auto-attester, while ratio 1.35 -> 1.45 stays PROPOSED, blocks #k2026-auto-attester sign-off, and promotes only after #k2026-risk-board approval + verify_policy_bounds.wasm execution in wasmtime.',
       },
     ],
   },
@@ -495,8 +495,8 @@ const PYTEST_SUITE_GUIDE = [
     module: 'Module 4 & 5: tests/test_adk_agents.py & test_adversarial_s1_s10.py (T11–T14)',
     tests: [
       {
-        name: 'T11. test_adk_ingestion_sequential_agent_structure_and_execution',
-        what: 'Verifies Artifact 3 Google ADK SequentialAgent (Parser -> GraphLinker -> DeltaDispatcher) and injection quarantine.',
+        name: 'T11. test_adk_ingestion_workflow_structure_and_execution',
+        what: 'Verifies Artifact 3 Google ADK Workflow (START -> Parser -> GraphLinker -> DeltaDispatcher) and injection quarantine.',
         how: 'Runs InMemoryRunner with an embedded prompt injection, asserting >= 3 ADK events, 1 quarantined injection line, and Tier A auto-promotion.',
       },
       {
@@ -537,7 +537,7 @@ const PYTEST_SUITE_GUIDE = [
     ],
   },
   {
-    module: 'Module 7: tests/test_hardening_and_scale.py (T18–T27 — Security Hardening, Zero-Trust & O(log D) Scale)',
+    module: 'Module 7: tests/test_hardening_and_scale.py (T18–T33 — Wasmtime, RFC 8785, PKI Revocation, Security & O(log D) Scale)',
     tests: [
       {
         name: 'T18. test_rfc6962_merkle_tree_second_preimage_and_odd_leaf_invariance',
@@ -556,8 +556,8 @@ const PYTEST_SUITE_GUIDE = [
       },
       {
         name: 'T21. test_untrusted_yaml_attester_injection_neutralized_and_hash_pin_enforced',
-        what: 'Verifies RCE prevention via immutable frontmatter.attester protection and computation_sha256 script pinning.',
-        how: 'Confirms untrusted YAML cannot inject an arbitrary computation path, and asserts 1-byte tampering of verify_policy_bounds.py fails closed on SHA-256 mismatch.',
+        what: 'Verifies RCE prevention via immutable frontmatter.attester protection and wasm32-wasi computation_sha256 pinning.',
+        how: 'Confirms untrusted YAML cannot inject an arbitrary computation path, and asserts 1-byte tampering of verify_policy_bounds.wasm fails closed on SHA-256 mismatch.',
       },
       {
         name: 'T22. test_fail_closed_bientailment_escalates_normative_waivers_and_modals',
@@ -566,8 +566,8 @@ const PYTEST_SUITE_GUIDE = [
       },
       {
         name: 'T23. test_zero_trust_out_of_band_steward_challenge_and_signature',
-        what: 'Verifies zero-trust key custody via /api/steward/challenge/{id} and client-side Ed25519 signature verification.',
-        how: 'Tests HTTP 403 on missing/invalid signature under strict_zero_trust_steward=True, then signs delta_sha256 out-of-band and asserts HTTP 200 assertion.',
+        what: 'Verifies server-enforced zero-trust key custody via /api/steward/challenge/{id}, CAS expected_prev_hash, and client-side Ed25519 signature verification.',
+        how: 'Creates server with strict_zero_trust_steward=True, tests HTTP 403 on missing/invalid sig, HTTP 409 on stale CAS, and HTTP 200 on valid out-of-band Ed25519 signature.',
       },
       {
         name: 'T24. test_cas_optimistic_concurrency_conflict_detection',
@@ -586,8 +586,38 @@ const PYTEST_SUITE_GUIDE = [
       },
       {
         name: 'T27. test_ephemeral_sqlite_o_log_d_temporal_scaling_1000_deltas',
-        what: 'Verifies O(1) incremental log appending and O(log D) SQLite B-tree Point-in-Time scaling over 1,000+ deltas.',
+        what: 'Verifies O(1) incremental flock/fsync log appending and O(log D) SQLite B-tree Point-in-Time scaling over 1,000+ deltas.',
         how: 'Appends 1,000 signed deltas (total 1,006), saves incrementally, and asserts reconstruct_at() resolves May 2026 in < 25 ms.',
+      },
+      {
+        name: 'T28. test_wasmtime_hermetic_attester_fail_closed_invariants',
+        what: 'Verifies pure hermetic wasm32-wasi (wasmtime) execution, fuel/memory limits, deterministic .wat compilation, and fail-closed guards.',
+        how: 'Rejects python3.11 runtime, missing computation_sha256, and NaN bounds while confirming valid parameters pass in wasmtime.',
+      },
+      {
+        name: 'T29. test_rfc8785_full_governance_envelope_blocks_retroactive_expiration_and_tier_downgrade',
+        what: 'Verifies full RFC 8785 (JCS) Eq. (1a) envelope tamper detection and fail-closed historical reconstruction (no silent downgrade).',
+        how: 'Mutates effective_until and governance_tier, asserting cryptographic failure and ConceptIntegrityError on reconstruct_at().',
+      },
+      {
+        name: 'T30. test_temporal_pki_key_revocation_blocks_future_while_preserving_historical_audit',
+        what: 'Verifies temporal PKI valid_from/valid_until/revoked_at lifecycle checks in .well-known/okf-manifest.json.',
+        how: 'Revokes #k2026-risk-board effective 2026-06-01, asserting delta-2026-06-15 is rejected while historical delta-2025-01-10 remains valid.',
+      },
+      {
+        name: 'T31. test_yaml_billion_laughs_alias_bomb_blocked',
+        what: 'Verifies YAML parser immunity to recursive anchor/alias expansion bombs and oversized frontmatter payloads.',
+        how: 'Asserts UnsafeYamlError on recursive &a/*a anchors and payloads exceeding 128 KB.',
+      },
+      {
+        name: 'T32. test_new_concept_tier_b_whitelist_guardrail_homoglyphs_and_api_hardening',
+        what: 'Verifies new-concept Tier B enforcement, strict whitelist hallucination blocking, Cyrillic homoglyphs, split injections, Bearer auth, and opt-in /api/pytest/run.',
+        how: 'Asserts new PT concept escalates to TIER_B_STEWARD, spontaneous "2.75" hallucination is blocked, homoglyph/split injections are quarantined, and /api/pytest/run rejects proxy headers.',
+      },
+      {
+        name: 'T33. test_multithreaded_sqlite_index_and_two_level_hierarchical_routing_100_nodes',
+        what: 'Verifies thread-safe incremental SQLite index concurrency and 2-level hierarchical directory routing on a 105-node repository.',
+        how: 'Executes 9 concurrent reader/writer threads with 0 errors and verifies 10-directory routing hits target while verifying <= 20 segments lazily.',
       },
     ],
   },
@@ -740,8 +770,8 @@ document.getElementById('run-pytest-btn')?.addEventListener('click', async () =>
   const outBox = document.getElementById('pytest-live-output');
   if (statusEl) {
     statusEl.textContent = prefer_live
-      ? 'Executing all 39 pytest tests (including live T17 on gemini-4-hydrogen)...'
-      : 'Executing 38 fast offline pytest tests...';
+      ? 'Executing all 45 pytest tests (including live T17 on gemini-4-hydrogen + gemini-embedding-2)...'
+      : 'Executing 44 fast offline pytest tests...';
   }
   if (outBox) {
     outBox.hidden = false;

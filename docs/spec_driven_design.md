@@ -76,21 +76,23 @@ This Spec Driven Design (SDD) defines the formal engineering architecture, crypt
 
 ### Artifact 2: OKF Wiki Prototype Instance (Reference Repository)
 * **Tier 1 — Domain Key Discovery Manifest (`.well-known/okf-manifest.json` & `_okf.<domain>`):**
-  * `#k2026-risk-board`: Tier B material semantic change authority (out-of-band steward custody).
+  * Each `DidWebKeyEntry` specifies temporal PKI validity windows (`valid_from`, `valid_until`, optional `revoked_at`) so key rotation/revocation invalidates future deltas while preserving historical Point-in-Time auditability for deltas signed prior to revocation.
+  * `#k2026-risk-board`: Tier B material semantic change authority (server-enforced out-of-band steward custody in production profile).
   * `#k2026-auto-attester`: Tier A fail-closed bi-entailed syntactic & non-deontic metadata authority (isolated KMS custody).
 * **Tier 2a — Lightweight Canonical Concept Nodes (`<concept>.md`):**
-  * Clean YAML frontmatter (`extra="allow"` for lossless producer metadata) with pinned Attested Computation (`computation`, `computation_sha256`, `runtime`, `executor`, `attester`) and lightweight pointers (`content_sha256`, `last_delta_id`).
-* **Tier 2b — Strictly Append-Only RFC 6962 Merkle Temporal Delta Ledger (`log.md`) + Ephemeral Index:**
+  * Clean YAML frontmatter (`extra="allow"` for lossless producer metadata, parsed via alias-free `safe_load_yaml_no_aliases`) with pure WebAssembly Attested Computation (`runtime: wasm32-wasi`, `computation: ./attesters/verify_policy_bounds.wasm`, mandatory `computation_sha256`, `executor: wasmtime-hermetic-runner`, `attester`) executed inside a fuel-metered (`100_000` fuel), memory-capped (`1 MiB`), zero-import `wasmtime` sandbox, plus lightweight integrity pointers (`content_sha256`, `last_delta_id`).
+* **Tier 2b — Strictly Append-Only RFC 6962 + RFC 8785 (JCS) Merkle Temporal Delta Ledger (`log.md`) + Thread-Safe Ephemeral Index:**
   * **RFC 6962 Merkle Root ($M_{\text{root}}^{(k)}$):** Leaf hashes prefixed with `0x00`, internal nodes prefixed with `0x01`, odd nodes promoted without duplication (preventing second-preimage attacks).
-  * **Cryptographic Proof (Equations 1a & 1b):**
-    $$H(\Delta_k) = \text{SHA-256}(H(\Delta_{k-1}) \parallel M_{\text{root}}^{(k)} \parallel H(x_v^{(k)}) \parallel t_{\text{start}} \parallel \text{concept\_id} \parallel \text{diff\_payload}) \quad (1\text{a})$$
+  * **Cryptographic Proof (Equations 1a & 1b — Full RFC 8785 JCS Governance Envelope):**
+    $$H(\Delta_k) = \text{SHA-256}\Big(\text{JCS}\big(\{\text{approved\_by}, M_{\text{root}}^{(k)}, H(x_v^{(k)}), \text{concept\_path}, \text{delta\_id}, \text{diff}, t_{\text{start}}, t_{\text{end}}, \text{epistemic\_status}, \text{governance\_tier}, H(\Delta_{k-1}), \text{signing\_key\_id}\}\big)\Big) \quad (1\text{a})$$
     $$\sigma_k = \text{Sign}_{sk}(H(\Delta_k)) \quad (1\text{b})$$
+  * **Durability & Fail-Closed PitR:** `log.md` appends via `fcntl.flock` + `os.fsync()` in $O(1)$ paired with Content-Addressable `.okf/objects/<sha256>.md` snapshots. `EphemeralTemporalIndex` is synchronized incrementally under `threading.RLock()` and `reconstruct_at()` fails closed (never silently downgrading to an older version when the governing delta at $\tau$ fails cryptographic verification).
 
 ---
 
 ### Artifact 3: Autonomous Schema Ingestion Skill Plugin Ecosystem (Google ADK)
-* **ADK Multi-Agent Workflow (`ParserAgent` $\rightarrow$ `GraphLinkerAgent` $\rightarrow$ `DeltaDispatcherAgent`):**
-  * Enforces structural spotlighting on untrusted collateral, canonical path confinement (`validate_safe_concept_path`), immutable preservation of signed `attester` contracts, and strictly unsigned `PROPOSED` output (`verified: null`).
+* **ADK Multi-Agent `Workflow` (`START` $\rightarrow$ `ParserAgent` $\rightarrow$ `GraphLinkerAgent` $\rightarrow$ `DeltaDispatcherAgent`):**
+  * Enforces structural spotlighting on untrusted collateral and user `rationale`, Unicode NFKC + homoglyph + split multi-line/frontmatter injection quarantine, canonical path confinement (`validate_safe_concept_path`), immutable preservation of signed `attester` contracts, and strictly unsigned `PROPOSED` output (`verified: null`).
 * **Fail-Closed Differential Semantic-Impact Gate:**
-  * **Tier A (`TIER_A_AUTO`):** Strict bidirectional semantic entailment ($x_v^{\text{old}} \models x_v^{\text{new}} \land x_v^{\text{new}} \models x_v^{\text{old}}$) or non-deontic metadata/clarification annotations with zero numbers, negations, modal/deontic operators, or conditional/exception clauses. Verified against `computation_sha256` inside an isolated environment and committed atomically via CAS on $H(\Delta_{k-1})$.
-  * **Tier B (`TIER_B_STEWARD`):** Any normative, numerical, deontic, conditional, lifecycle, or 1–2 hop topological mutation—or any NLI uncertainty—remains `proposed` until an authorized steward provides a valid Ed25519 signature under `#k2026-risk-board`.
+  * **Tier A (`TIER_A_AUTO`):** Strict bidirectional semantic entailment ($x_v^{\text{old}} \models x_v^{\text{new}} \land x_v^{\text{new}} \models x_v^{\text{old}}$) or non-deontic metadata/clarification annotations on **existing** concepts ($x_v^{\text{old}} \neq \varnothing$) with zero numbers, negations, multilingual modal/deontic operators, or conditional/exception clauses. Verified against `computation_sha256` inside the hermetic `wasmtime` sandbox and committed atomically via CAS on $H(\Delta_{k-1})$.
+  * **Tier B (`TIER_B_STEWARD`):** Any **new concept creation** ($x_v^{\text{old}} = \varnothing$), normative, numerical, deontic, conditional, lifecycle, or 1–2 hop topological mutation—or any NLI uncertainty—remains `proposed` until an authorized steward provides a valid Ed25519 signature under `#k2026-risk-board`.

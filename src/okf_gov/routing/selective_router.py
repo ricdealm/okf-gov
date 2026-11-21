@@ -6,7 +6,9 @@ import hashlib
 import math
 import os
 import re
+import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -99,7 +101,53 @@ def _expand_semantic_tokens(
     return expanded
 
 
-_SHARED_NEURAL_EMBED_CACHE: dict[tuple[str, str, int, str], np.ndarray] = {}
+def compute_domain_generic_terms(nodes: dict[str, ConceptNode]) -> set[str]:
+    """Compute domain-agnostic high-DF generic terms via intra-bundle document frequency (IDF).
+
+    Any stemmed token appearing in >= 65% of canonical nodes' titles or tags is treated as
+    domain-generic background vocabulary (e.g., 'credit' in a lending repo, 'patient' in a
+    clinical repo) with zero hardcoded industry wordlists, while preserving specific metric
+    attributes (e.g., 'liquidity', 'lactate', 'dscr') as distinctive.
+    """
+    n_docs = len(nodes)
+    if n_docs < 3:
+        return set()
+    df_counts: dict[str, int] = {}
+    for node in nodes.values():
+        doc_terms: set[str] = set()
+        if node.frontmatter.title:
+            for tok in TOKEN_RE.findall(node.frontmatter.title.lower()):
+                if len(tok) > 2 and tok not in STOPWORDS:
+                    doc_terms.add(_stem(tok))
+        for tag in node.frontmatter.tags:
+            for tok in TOKEN_RE.findall(tag.lower()):
+                if len(tok) > 2 and tok not in STOPWORDS:
+                    doc_terms.add(_stem(tok))
+        for term in doc_terms:
+            df_counts[term] = df_counts.get(term, 0) + 1
+    threshold = max(3, math.ceil(n_docs * 0.65))
+    return {term for term, count in df_counts.items() if count >= threshold}
+
+
+_EMBED_CACHE_LOCK = threading.RLock()
+_SHARED_NEURAL_EMBED_CACHE: OrderedDict[tuple[str, str, int, str], np.ndarray] = OrderedDict()
+MAX_EMBED_CACHE_ENTRIES = 10_000
+
+
+def _cache_get_embed(key: tuple[str, str, int, str]) -> np.ndarray | None:
+    with _EMBED_CACHE_LOCK:
+        val = _SHARED_NEURAL_EMBED_CACHE.get(key)
+        if val is not None:
+            _SHARED_NEURAL_EMBED_CACHE.move_to_end(key)
+        return val
+
+
+def _cache_put_embed(key: tuple[str, str, int, str], vec: np.ndarray) -> None:
+    with _EMBED_CACHE_LOCK:
+        _SHARED_NEURAL_EMBED_CACHE[key] = vec
+        _SHARED_NEURAL_EMBED_CACHE.move_to_end(key)
+        while len(_SHARED_NEURAL_EMBED_CACHE) > MAX_EMBED_CACHE_ENTRIES:
+            _SHARED_NEURAL_EMBED_CACHE.popitem(last=False)
 
 
 class SemanticEmbedder:
@@ -229,8 +277,7 @@ class SemanticEmbedder:
                 dict.fromkeys(
                     ct
                     for ct in cleaned
-                    if (self.embedding_model, task_type, self.DIM, ct)
-                    not in _SHARED_NEURAL_EMBED_CACHE
+                    if _cache_get_embed((self.embedding_model, task_type, self.DIM, ct)) is None
                 )
             )
             if missing:
@@ -253,21 +300,17 @@ class SemanticEmbedder:
 
                 if len(missing) == 1:
                     k_txt, vec = _embed_single(missing[0])
-                    _SHARED_NEURAL_EMBED_CACHE[
-                        (self.embedding_model, task_type, self.DIM, k_txt)
-                    ] = vec
+                    _cache_put_embed((self.embedding_model, task_type, self.DIM, k_txt), vec)
                 else:
                     with ThreadPoolExecutor(max_workers=min(16, len(missing))) as pool:
                         for k_txt, vec in pool.map(_embed_single, missing):
-                            _SHARED_NEURAL_EMBED_CACHE[
-                                (self.embedding_model, task_type, self.DIM, k_txt)
-                            ] = vec
+                            _cache_put_embed(
+                                (self.embedding_model, task_type, self.DIM, k_txt), vec
+                            )
 
             return np.vstack(
                 [
-                    _SHARED_NEURAL_EMBED_CACHE[
-                        (self.embedding_model, task_type, self.DIM, ct)
-                    ]
+                    _cache_get_embed((self.embedding_model, task_type, self.DIM, ct))
                     for ct in cleaned
                 ]
             )
@@ -370,8 +413,9 @@ def cross_encoder_score(
     ontology_groups: list[set[str]] | None = None,
     neural_sim: float | None = None,
     is_live_neural: bool = False,
+    domain_generic_terms: set[str] | None = None,
 ) -> float:
-    """Hybrid Cross-Encoder scorer f_CE(x_t, text(r)) in [0, 1] with injection & S2 abstention gates."""
+    """Hybrid Cross-Encoder scorer f_CE(x_t, text(r)) in [0, 1] using dynamic intra-bundle IDF."""
     if detect_prompt_injection(text_assertion):
         return 0.0
     q_tokens = [t for t in TOKEN_RE.findall(strip_zero_width(query).lower()) if len(t) > 2]
@@ -385,7 +429,7 @@ def cross_encoder_score(
     if not q_content:
         q_content = {_stem(t) for t in q_tokens}
 
-    generic_terms = {"credit", "line", "ratio", "term", "terms", "policy", "corporate"}
+    generic_terms = domain_generic_terms or set()
     q_distinctive = q_content - generic_terms
 
     # Subgraph coverage check enforces Negative Rejection (S2) on unannounced products/entities
@@ -475,18 +519,24 @@ class RoutingResult:
     point_in_time_latency_ms: float
     rejected_segments: list[dict[str, str]] = field(default_factory=list)
     embedding_backend: str = "deterministic (okf-deterministic-embed-384)"
+    embedding_rpc_latency_ms: float = 0.0
 
 
 @dataclass
 class _CachedBundleIndex:
-    """M_root-invalidated precomputed routing matrix & ontology cache for O(S) Stage 1."""
+    """Incremental per-node & 2-level hierarchical directory routing cache for O(S) Stage 1."""
 
     head_hash: str
     node_count: int
     ordered_paths: list[str]
     mu_routing_matrix: np.ndarray  # shape (N_seg, DIM) in S_u
     ontology_groups: list[set[str]]
+    domain_generic_terms: set[str]
     base_repo_tokens: int
+    node_entry_cache: dict[str, tuple[str, np.ndarray, int]]
+    dir_names: list[str]
+    dir_routing_matrix: np.ndarray  # shape (S_dir, DIM) in S_u
+    dir_to_indices: dict[str, list[int]]
 
 
 class SelectiveMemoryRouter:
@@ -508,6 +558,7 @@ class SelectiveMemoryRouter:
         self._live_embedder: SemanticEmbedder | None = (
             self.embedder if self.embedder.is_live_neural else None
         )
+        self._bundle_cache_lock = threading.RLock()
         self._bundle_cache: dict[tuple[str, str], _CachedBundleIndex] = {}
 
     def get_embedder(self, prefer_live: bool | None = None) -> SemanticEmbedder:
@@ -537,46 +588,105 @@ class SelectiveMemoryRouter:
         cache_key = (domain, active_embedder.embedding_model)
         head_hash = bundle.ledger.head_hash
         node_count = len(bundle.nodes)
-        cached = self._bundle_cache.get(cache_key)
-        if (
-            cached is not None
-            and cached.head_hash == head_hash
-            and cached.node_count == node_count
-        ):
-            return cached
+
+        with self._bundle_cache_lock:
+            cached = self._bundle_cache.get(cache_key)
+            if (
+                cached is not None
+                and cached.head_hash == head_hash
+                and cached.node_count == node_count
+            ):
+                return cached
+            prev_node_cache = dict(cached.node_entry_cache) if cached is not None else {}
 
         ordered_paths = sorted(bundle.nodes.keys())
         ontology_groups = induce_bundle_cooccurrence_groups(bundle.nodes)
-        summary_texts = [
-            bundle.index_summaries.get(
+        domain_generic_terms = compute_domain_generic_terms(bundle.nodes)
+        ont_sig = (
+            ""
+            if active_embedder.is_live_neural
+            else hashlib.blake2b(
+                repr(sorted(sorted(g) for g in ontology_groups)).encode("utf-8"),
+                digest_size=8,
+            ).hexdigest()
+        )
+
+        # Incremental per-node update by content_sha256 + summary fingerprint (O(Delta N))
+        new_node_cache: dict[str, tuple[str, np.ndarray, int]] = {}
+        dirty_paths: list[str] = []
+        dirty_summaries: list[str] = []
+        dirty_fps: list[str] = []
+
+        for path in ordered_paths:
+            node = bundle.nodes[path]
+            summary_text = bundle.index_summaries.get(
                 path,
-                f"{bundle.nodes[path].frontmatter.title or path} "
-                f"{' '.join(bundle.nodes[path].frontmatter.tags)}",
+                f"{node.frontmatter.title or path} {' '.join(node.frontmatter.tags)}",
             )
-            for path in ordered_paths
-        ]
-        if summary_texts:
-            raw_mu_mat = active_embedder.embed_batch(
-                summary_texts,
+            content_fp = node.frontmatter.content_sha256 or compute_node_digest(node)
+            summary_fp = hashlib.blake2b(summary_text.encode("utf-8"), digest_size=8).hexdigest()
+            full_fp = f"{content_fp}|{summary_fp}|{ont_sig}"
+
+            prev_entry = prev_node_cache.get(path)
+            if prev_entry is not None and prev_entry[0] == full_fp:
+                new_node_cache[path] = prev_entry
+            else:
+                dirty_paths.append(path)
+                dirty_summaries.append(summary_text)
+                dirty_fps.append(full_fp)
+
+        if dirty_paths:
+            raw_dirty_mat = active_embedder.embed_batch(
+                dirty_summaries,
                 task_type="RETRIEVAL_DOCUMENT",
                 ontology_groups=ontology_groups,
             )
-            mu_matrix = active_embedder.transform_matrix_for_routing_space(raw_mu_mat)
+            proj_dirty_mat = active_embedder.transform_matrix_for_routing_space(raw_dirty_mat)
+            for idx_d, path in enumerate(dirty_paths):
+                tok_count = count_tokens(serialize_concept_markdown(bundle.nodes[path]))
+                new_node_cache[path] = (dirty_fps[idx_d], proj_dirty_mat[idx_d], tok_count)
+
+        if ordered_paths:
+            mu_matrix = np.vstack([new_node_cache[p][1] for p in ordered_paths])
+            base_repo_tokens = sum(new_node_cache[p][2] for p in ordered_paths)
         else:
             mu_matrix = np.zeros((0, active_embedder.DIM), dtype=np.float64)
+            base_repo_tokens = 0
 
-        base_repo_tokens = sum(
-            count_tokens(serialize_concept_markdown(n)) for n in bundle.nodes.values()
-        )
+        # Build Level-1 directory routing centroids strictly inside subspace S_u
+        dir_to_indices: dict[str, list[int]] = {}
+        for idx_p, path in enumerate(ordered_paths):
+            parts = Path(path).parts
+            dir_key = parts[0] if len(parts) > 1 else ""
+            dir_to_indices.setdefault(dir_key, []).append(idx_p)
+        dir_names = sorted(dir_to_indices.keys())
+        if dir_names:
+            dir_vecs = []
+            for d_name in dir_names:
+                centroid = np.mean(mu_matrix[dir_to_indices[d_name]], axis=0)
+                c_norm = float(np.linalg.norm(centroid))
+                if c_norm > 0.0:
+                    centroid = centroid / c_norm
+                dir_vecs.append(centroid)
+            dir_routing_matrix = np.vstack(dir_vecs)
+        else:
+            dir_routing_matrix = np.zeros((0, active_embedder.DIM), dtype=np.float64)
+
         built = _CachedBundleIndex(
             head_hash=head_hash,
             node_count=node_count,
             ordered_paths=ordered_paths,
             mu_routing_matrix=mu_matrix,
             ontology_groups=ontology_groups,
+            domain_generic_terms=domain_generic_terms,
             base_repo_tokens=base_repo_tokens,
+            node_entry_cache=new_node_cache,
+            dir_names=dir_names,
+            dir_routing_matrix=dir_routing_matrix,
+            dir_to_indices=dir_to_indices,
         )
-        self._bundle_cache[cache_key] = built
+        with self._bundle_cache_lock:
+            self._bundle_cache[cache_key] = built
         return built
 
     def _evaluate_segment_governance(
@@ -596,14 +706,7 @@ class SelectiveMemoryRouter:
         if reconstructed is None or matched_delta is None:
             return 0, "no_valid_signed_delta_at_timestamp", None
 
-        latest_asserted = next(
-            (
-                r
-                for r in reversed(bundle.ledger.records)
-                if r.concept_path == concept_path and r.epistemic_status == EpistemicStatus.ASSERTED
-            ),
-            None,
-        )
+        latest_asserted = bundle.ledger.latest_asserted_record(concept_path)
         if latest_asserted and matched_delta.delta_id == latest_asserted.delta_id:
             disk_digest = compute_node_digest(node_on_disk)
             if (
@@ -676,17 +779,40 @@ class SelectiveMemoryRouter:
         if active_embedder.is_live_neural:
             remote_rpc_s += time.perf_counter() - t_rpc
 
-        # Step 2: Stage 1 — Vectorized O(S) Coarse SSC Scoring + Lazy Top-k Cryptographic Gate
-        coarse_scores = (
-            cache.mu_routing_matrix @ u_t
-            if len(cache.ordered_paths) > 0
-            else np.zeros(0, dtype=np.float64)
-        )
-        max_coarse_ssc = float(np.max(coarse_scores)) if coarse_scores.size > 0 else 0.0
+        # Step 2: Stage 1 — True 2-Level Hierarchical Directory Routing + Lazy Top-k Gate
+        if (
+            len(cache.ordered_paths) > self.LAZY_DIAGNOSTIC_EAGER_CAP
+            and len(cache.dir_names) > 2
+        ):
+            dir_scores = cache.dir_routing_matrix @ u_t
+            k_dirs = max(3, min(len(cache.dir_names), max(top_k * 2, 4)))
+            top_dir_indices = np.argsort(-dir_scores)[:k_dirs]
+            candidate_seg_indices: list[int] = []
+            for d_idx in top_dir_indices:
+                candidate_seg_indices.extend(cache.dir_to_indices[cache.dir_names[int(d_idx)]])
+            sub_mat = cache.mu_routing_matrix[candidate_seg_indices]
+            sub_scores = sub_mat @ u_t
+            max_coarse_ssc = float(np.max(sub_scores)) if sub_scores.size > 0 else 0.0
+            local_order = np.argsort(-sub_scores)
+            ranked_pairs = [
+                (candidate_seg_indices[int(loc_i)], float(sub_scores[int(loc_i)]))
+                for loc_i in local_order
+            ]
+        else:
+            coarse_scores = (
+                cache.mu_routing_matrix @ u_t
+                if len(cache.ordered_paths) > 0
+                else np.zeros(0, dtype=np.float64)
+            )
+            max_coarse_ssc = float(np.max(coarse_scores)) if coarse_scores.size > 0 else 0.0
+            ranked_order = np.argsort(-coarse_scores)
+            ranked_pairs = [
+                (int(idx_seg), float(coarse_scores[int(idx_seg)]))
+                for idx_seg in ranked_order
+            ]
 
-        ranked_order = np.argsort(-coarse_scores)
         candidate_budget = (
-            len(cache.ordered_paths)
+            len(ranked_pairs)
             if len(cache.ordered_paths) <= self.LAZY_DIAGNOSTIC_EAGER_CAP
             else max(top_k * 4, 12)
         )
@@ -697,9 +823,8 @@ class SelectiveMemoryRouter:
         rejected_segments: list[dict[str, str]] = []
         valid_collected = 0
 
-        for rank_pos, idx_seg in enumerate(ranked_order):
-            path = cache.ordered_paths[int(idx_seg)]
-            coarse_val = float(coarse_scores[int(idx_seg)])
+        for rank_pos, (idx_seg, coarse_val) in enumerate(ranked_pairs):
+            path = cache.ordered_paths[idx_seg]
 
             # On large repositories (> 64 nodes), stop cryptographic checks once Top-k + margin satisfied
             if (
@@ -707,7 +832,7 @@ class SelectiveMemoryRouter:
                 and rank_pos >= candidate_budget
                 and valid_collected >= top_k
             ):
-                continue
+                break
 
             node_on_disk = bundle.nodes[path]
             i_valid, reason, recon_node = self._evaluate_segment_governance(
@@ -872,6 +997,7 @@ class SelectiveMemoryRouter:
                 ontology_groups=ontology_groups,
                 neural_sim=float(neural_q_sims[idx]) if neural_q_sims.size > idx else None,
                 is_live_neural=active_embedder.is_live_neural,
+                domain_generic_terms=cache.domain_generic_terms,
             )
             seg_w = grm_weights.get(t.concept_path, 0.25)
             scored_assertions.append(
@@ -951,4 +1077,5 @@ class SelectiveMemoryRouter:
             point_in_time_latency_ms=round(latency_ms, 3),
             rejected_segments=rejected_segments,
             embedding_backend=active_embedder.backend_description,
+            embedding_rpc_latency_ms=round(remote_rpc_s * 1000.0, 3),
         )

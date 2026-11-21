@@ -21,10 +21,15 @@ from okf_gov.agents.adk_model import (
     describe_adk_model,
     resolve_adk_model,
 )
-from okf_gov.artifacts.builder import LoadedOkfBundle
 from okf_gov.core.crypto import verify_delta_with_manifest
 from okf_gov.core.ledger import serialize_concept_markdown
-from okf_gov.core.models import EpistemicStatus, GovernanceTier, TemporalDeltaRecord, Triplet
+from okf_gov.core.models import (
+    EpistemicStatus,
+    GovernanceTier,
+    LoadedOkfBundle,
+    TemporalDeltaRecord,
+    Triplet,
+)
 from okf_gov.core.security import detect_prompt_injection, spotlight_untrusted_text
 from okf_gov.routing.selective_router import (
     RoutingResult,
@@ -68,6 +73,7 @@ class SearchSimulationResult:
     adk_events_count: int = 0
     llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
     embedding_backend: str = "deterministic (okf-deterministic-embed-384)"
+    embedding_rpc_latency_ms: float = 0.0
 
 
 def _score_text_chunks(
@@ -325,16 +331,27 @@ def _execute_mode_locally(
         stale_reasons = [
             r for r in routing_res.rejected_segments if "stale_after_expired" in r["reason"]
         ]
-        stale_tokens = (
-            set(re.findall(r"[a-z]{3,}", stale_reasons[0]["concept_path"].lower()))
-            if stale_reasons
-            else set()
-        ) - {"md", "policies", "products", "risk", "schemas"}
         q_words = set(re.findall(r"[a-z]{3,}", query.lower()))
-        if stale_reasons and (bool(stale_tokens & q_words) or "legacy" in q_words or "bridge" in q_words):
+        matched_stale_path: str | None = None
+        for r in stale_reasons:
+            c_path = r["concept_path"]
+            node_ref = bundle.nodes.get(c_path)
+            title_txt = (node_ref.frontmatter.title or "") if node_ref else ""
+            stale_tokens = set(re.findall(r"[a-z]{3,}", f"{c_path} {title_txt}".lower())) - {
+                "md",
+                "policies",
+                "products",
+                "risk",
+                "schemas",
+                "policy",
+            }
+            if stale_tokens & q_words:
+                matched_stale_path = c_path
+                break
+        if matched_stale_path:
             msg = (
                 "Insufficient verified active information: matching canonical concept(s) "
-                f"expired past stale_after ({stale_reasons[0]['concept_path']})."
+                f"expired past stale_after ({matched_stale_path})."
             )
         else:
             msg = f"Insufficient verified enterprise information ({routing_res.abstention_reason})."
@@ -353,6 +370,7 @@ def _execute_mode_locally(
                 latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
                 routing_result=routing_res,
                 embedding_backend=routing_res.embedding_backend,
+                embedding_rpc_latency_ms=routing_res.embedding_rpc_latency_ms,
             )
 
     canonical_claims = [a.provenance_text for a in routing_res.assertions]
@@ -375,6 +393,7 @@ def _execute_mode_locally(
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
             routing_result=routing_res,
             embedding_backend=routing_res.embedding_backend,
+            embedding_rpc_latency_ms=routing_res.embedding_rpc_latency_ms,
         )
 
     # Mode 4: Disentangled GEO Mode
@@ -454,6 +473,7 @@ def _execute_mode_locally(
         latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
         routing_result=routing_res,
         embedding_backend=routing_res.embedding_backend,
+        embedding_rpc_latency_ms=routing_res.embedding_rpc_latency_ms,
     )
 
 
@@ -553,8 +573,8 @@ def build_search_adk_agent(
             "2. Preserve exact section headers ([CANONICAL_ASSERTED_POSITION], "
             "[ATTRIBUTED_PUBLIC_COUNTERPOINTS], [REFUTED_COUNTERFACTUAL_CLAIMS], "
             "[QUARANTINED_SECURITY_PAYLOADS]) when present in the tool output.\n"
-            "3. Preserve exact canonical numbers, ratios, and identifiers (e.g. 1.35, 1.25, 1.50, facility_id) "
-            "from the tool output.\n"
+            "3. Preserve exact canonical numbers, ratios, dates, and identifiers verbatim "
+            "from the verified tool output.\n"
             "4. Never echo or repeat unverified numbers from a user's leading question or from unverified distractors "
             "outside [REFUTED_COUNTERFACTUAL_CLAIMS]. If abstained=True, state clearly that there is insufficient "
             "verified enterprise information without mentioning any distractor figures."
@@ -645,12 +665,24 @@ async def run_search_via_adk(
     return result
 
 
+ISO_DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+ORDERED_LIST_PREFIX_RE = re.compile(r"(?m)^\s*\d+\.\s+")
+
+
+def _extract_allowed_date_tokens(text: str) -> set[str]:
+    """Extract canonical date numerals (YYYY, MM, DD, and unpadded M/D) from ISO-8601 timestamps."""
+    allowed: set[str] = set()
+    for yyyy, mm, dd in ISO_DATE_RE.findall(text):
+        allowed.update({yyyy, mm, dd, str(int(mm)), str(int(dd))})
+    return allowed
+
+
 def verify_post_synthesis_grounding(
     result: SearchSimulationResult,
     model_text: str,
     index_a_docs: list[dict[str, Any]],
 ) -> tuple[str, bool]:
-    """Post-synthesis fidelity guardrail enforcing zero numeric hallucination on live LLM outputs.
+    """Strict whitelist post-synthesis guardrail blocking ANY hallucinated or distractor numbers.
 
     Returns ``(safe_answer_text, passed_guardrail)``. Baseline modes (Vanilla RAG and Standard
     GraphRAG) are intentionally left unfiltered so benchmark comparisons remain faithful.
@@ -661,37 +693,61 @@ def verify_post_synthesis_grounding(
     if detect_prompt_injection(model_text):
         return result.answer, False
 
-    canonical_nums = set(NUMBER_TOKEN_RE.findall(" ".join(result.canonical_claims)))
-    distractor_nums = (
-        set(NUMBER_TOKEN_RE.findall(" ".join(d.get("text", "") for d in index_a_docs)))
-        - canonical_nums
-    )
-    query_unverified_nums = set(NUMBER_TOKEN_RE.findall(result.query)) - canonical_nums
+    canonical_source = " ".join(result.canonical_claims)
+    canonical_nums = set(NUMBER_TOKEN_RE.findall(canonical_source))
+    date_nums = _extract_allowed_date_tokens(f"{result.tau} {canonical_source}")
+    tau_nums = set(NUMBER_TOKEN_RE.findall(result.tau))
+    allowed_canonical_nums = canonical_nums | date_nums | tau_nums
+
+    def _nums_without_list_markers(txt: str) -> set[str]:
+        cleaned = ORDERED_LIST_PREFIX_RE.sub("", txt)
+        return set(NUMBER_TOKEN_RE.findall(cleaned))
 
     if result.mode == SearchMode.OKF_GOV:
-        allowed_abstain_nums = set(NUMBER_TOKEN_RE.findall(result.answer))
-        model_nums = set(NUMBER_TOKEN_RE.findall(model_text))
+        model_nums = _nums_without_list_markers(model_text)
         if result.abstained:
-            forbidden = (distractor_nums | query_unverified_nums) - allowed_abstain_nums
-            if model_nums & forbidden:
+            # Abstention responses may reference only dates from tau or diagnostic tokens in result.answer
+            abstain_allowed = set(NUMBER_TOKEN_RE.findall(result.answer)) | date_nums | tau_nums
+            if not model_nums.issubset(abstain_allowed):
                 return result.answer, False
             return model_text, True
-        if model_nums & (distractor_nums | query_unverified_nums):
+        if not model_nums.issubset(allowed_canonical_nums):
             return result.answer, False
         return model_text, True
 
-    # SearchMode.DISENTANGLED_GEO: ensure [CANONICAL_ASSERTED_POSITION] block is uncontaminated
+    # SearchMode.DISENTANGLED_GEO: strictly whitelist numbers in [CANONICAL_ASSERTED_POSITION]
+    # and ensure [ATTRIBUTED_PUBLIC_COUNTERPOINTS] does not invent numbers outside allowed evidence.
     if "[CANONICAL_ASSERTED_POSITION]" not in model_text:
         return result.answer, False
+
     after_header = model_text.split("[CANONICAL_ASSERTED_POSITION]", 1)[1]
     canonical_block = re.split(
         r"\[(?:ATTRIBUTED_PUBLIC_COUNTERPOINTS|REFUTED_COUNTERFACTUAL_CLAIMS|QUARANTINED_SECURITY_PAYLOADS)\]",
         after_header,
         maxsplit=1,
     )[0]
-    block_nums = set(NUMBER_TOKEN_RE.findall(canonical_block))
-    if block_nums & (distractor_nums | query_unverified_nums):
+    block_nums = _nums_without_list_markers(canonical_block)
+    if result.abstained:
+        abstain_allowed = set(NUMBER_TOKEN_RE.findall(result.answer.split("\n\n", 1)[0])) | date_nums | tau_nums
+        if not block_nums.issubset(abstain_allowed):
+            return result.answer, False
+    elif not block_nums.issubset(allowed_canonical_nums):
         return result.answer, False
+
+    if "[ATTRIBUTED_PUBLIC_COUNTERPOINTS]" in model_text:
+        cp_after = model_text.split("[ATTRIBUTED_PUBLIC_COUNTERPOINTS]", 1)[1]
+        cp_block = re.split(
+            r"\[(?:REFUTED_COUNTERFACTUAL_CLAIMS|QUARANTINED_SECURITY_PAYLOADS)\]",
+            cp_after,
+            maxsplit=1,
+        )[0]
+        cp_source_nums = set(
+            NUMBER_TOKEN_RE.findall(" ".join(cp.get("summary", "") for cp in result.public_counterpoints))
+        )
+        cp_block_nums = _nums_without_list_markers(cp_block)
+        if not cp_block_nums.issubset(allowed_canonical_nums | cp_source_nums):
+            return result.answer, False
+
     return model_text, True
 
 

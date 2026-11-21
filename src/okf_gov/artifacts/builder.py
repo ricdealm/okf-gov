@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,51 +27,11 @@ from okf_gov.core.models import (
     FieldDiff,
     GovernanceState,
     GovernanceTier,
+    LoadedOkfBundle,
     OkfDomainManifest,
     SourceRecord,
 )
-
-ATTESTER_SCRIPT_SOURCE = '''"""OKF v0.2 Attested Computation validator for policy and underwriting bounds."""
-
-import json
-import sys
-
-
-def validate(payload: dict) -> tuple[bool, str]:
-    params = payload.get("parameters") or {}
-    if "min_liquidity_ratio" in params:
-        ratio = float(params["min_liquidity_ratio"])
-        if not (1.0 <= ratio <= 3.0):
-            return False, f"min_liquidity_ratio={ratio} violates corporate bounds [1.0, 3.0]"
-    if "max_credit_usd" in params:
-        max_credit = float(params["max_credit_usd"])
-        if max_credit <= 0 or max_credit > 5_000_000:
-            return False, f"max_credit_usd={max_credit} exceeds policy ceiling 5,000,000"
-    if "min_dscr" in params:
-        dscr = float(params["min_dscr"])
-        if dscr < 1.0:
-            return False, f"min_dscr={dscr} below minimum safety threshold 1.0"
-    return True, "All attested policy bounds verified"
-
-
-if __name__ == "__main__":
-    data = json.loads(sys.stdin.read() or "{}")
-    ok, msg = validate(data)
-    print(msg)
-    sys.exit(0 if ok else 1)
-'''
-
-
-@dataclass
-class LoadedOkfBundle:
-    """In-memory representation of a loaded OKF-Gov repository."""
-
-    bundle_dir: Path
-    manifest: OkfDomainManifest
-    dns_txt_record: str
-    nodes: dict[str, ConceptNode]
-    index_summaries: dict[str, str]
-    ledger: MerkleLedger
+from okf_gov.core.wasm_attester import ATTESTER_WAT_SOURCE, compile_policy_bounds_wasm
 
 
 def _make_node(path: str, frontmatter_dict: dict[str, Any], body: str) -> ConceptNode:
@@ -114,10 +72,14 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
 
     attesters_dir = bundle_dir / "attesters"
     attesters_dir.mkdir(parents=True, exist_ok=True)
-    (attesters_dir / "verify_policy_bounds.py").write_text(
-        ATTESTER_SCRIPT_SOURCE, encoding="utf-8"
+    legacy_py = attesters_dir / "verify_policy_bounds.py"
+    if legacy_py.exists():
+        legacy_py.unlink()
+    wasm_bytes, attester_sha256 = compile_policy_bounds_wasm(ATTESTER_WAT_SOURCE)
+    (attesters_dir / "verify_policy_bounds.wat").write_text(
+        ATTESTER_WAT_SOURCE, encoding="utf-8"
     )
-    attester_sha256 = hashlib.sha256(ATTESTER_SCRIPT_SOURCE.encode("utf-8")).hexdigest()
+    (attesters_dir / "verify_policy_bounds.wasm").write_bytes(wasm_bytes)
 
     # Historical platinum v1 (2025-01-10)
     platinum_v1 = _make_node(
@@ -142,15 +104,15 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {
                     "min_liquidity_ratio": 1.25,
                     "min_credit_usd": 250000,
                     "max_credit_usd": 2000000,
                 },
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -186,15 +148,15 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {
                     "min_liquidity_ratio": 1.35,
                     "min_credit_usd": 250000,
                     "max_credit_usd": 2000000,
                 },
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -229,11 +191,11 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {"max_bridge_term_days": 90, "min_liquidity_ratio": 1.10},
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -266,11 +228,11 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {"min_dscr": 1.50, "collateral_coverage_pct": 110},
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -305,11 +267,11 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {"turnaround_hours": 4, "disbursement_fee_pct": 0.50},
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-auto-attester",
             },
         },
@@ -343,11 +305,11 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 }
             ],
             "attester": {
-                "runtime": "python3.11",
+                "runtime": "wasm32-wasi",
                 "parameters": {"primary_key": "facility_id", "partition_field": "as_of_date"},
-                "computation": "./attesters/verify_policy_bounds.py",
+                "computation": "./attesters/verify_policy_bounds.wasm",
                 "computation_sha256": attester_sha256,
-                "executor": "ci-governance-runner",
+                "executor": "wasmtime-hermetic-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
             "x_dataplex_custom": {"catalog_project": "okf-prod-catalog", "retention_days": 2555},
@@ -460,7 +422,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
         key_id,
         priv_key,
     ) in steps:
-        ledger.append_signed_delta(
+        rec = ledger.append_signed_delta(
             delta_id=delta_id,
             concept_node=node,
             bundle_hashes=bundle_hashes,
@@ -474,6 +436,11 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             diff=diff,
             signing_key_id=key_id,
             private_key=priv_key,
+        )
+        obj_dir = bundle_dir / ".okf" / "objects"
+        obj_dir.mkdir(parents=True, exist_ok=True)
+        (obj_dir / f"{rec.concept_content_sha256}.md").write_text(
+            serialize_concept_markdown(node), encoding="utf-8"
         )
         bundle_hashes[node.path] = compute_node_digest(node)
         final_nodes[node.path] = node
@@ -706,18 +673,18 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
     nodes: dict[str, ConceptNode] = {}
     index_summaries: dict[str, str] = {}
     for md_path in sorted(bundle_dir.rglob("*.md")):
-        rel = md_path.relative_to(bundle_dir).as_posix()
+        rel_path = md_path.relative_to(bundle_dir)
+        if any(part.startswith(".") for part in rel_path.parts):
+            continue
+        rel = rel_path.as_posix()
         if rel == "log.md":
             continue
         if md_path.name == "index.md":
             index_summaries[rel] = md_path.read_text(encoding="utf-8")
             continue
         node = parse_concept_markdown(rel, md_path.read_text(encoding="utf-8"))
-        # Attach effective_from from latest asserted ledger entry if present
-        latest_delta = next(
-            (r for r in reversed(ledger.records) if r.concept_path == rel),
-            None,
-        )
+        # Attach effective_from from latest asserted ledger entry in O(log D)
+        latest_delta = ledger.latest_asserted_record(rel)
         if latest_delta is not None:
             for triplet in node.triplets:
                 triplet.effective_from = latest_delta.effective_from

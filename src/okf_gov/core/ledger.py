@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
+import json
+import os
 import re
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,6 +34,7 @@ from okf_gov.core.models import (
     TemporalDeltaRecord,
     Triplet,
 )
+from okf_gov.core.security import safe_load_yaml_no_aliases
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
@@ -270,7 +276,7 @@ def parse_concept_markdown(concept_path: str, raw_text: str) -> ConceptNode:
     if not match:
         raise ValueError(f"Missing valid YAML frontmatter in {concept_path}")
     raw_yaml, body = match.group(1), match.group(2).strip()
-    data = yaml.safe_load(raw_yaml) or {}
+    data = safe_load_yaml_no_aliases(raw_yaml) or {}
     frontmatter = ConceptFrontmatter.model_validate(data)
     links = [resolve_link_path(concept_path, lnk) for lnk in extract_relative_links(body)]
     triplets = extract_triplets_from_node(concept_path, frontmatter, body)
@@ -299,96 +305,184 @@ def compute_node_digest(node: ConceptNode) -> str:
 
 
 class EphemeralTemporalIndex:
-    """Zero-Authority disposable SQLite B-tree read index accelerating Point-in-Time queries to O(log D)."""
+    """Thread-safe, incremental Zero-Authority SQLite B-tree read index (O(log D) lookup & update)."""
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
         self._conn: sqlite3.Connection | None = None
+        self._lock = threading.RLock()
         self.indexed_head_hash: str = ""
         self.indexed_count: int = 0
 
     def _ensure_conn(self) -> sqlite3.Connection:
-        if self._conn is None:
-            conn = sqlite3.connect(":memory:", check_same_thread=False)
-            conn.execute(
-                """
-                CREATE TABLE deltas (
-                    record_idx INTEGER PRIMARY KEY,
-                    concept_path TEXT NOT NULL,
-                    epistemic_status TEXT NOT NULL,
-                    t_start_us INTEGER NOT NULL,
-                    t_end_us INTEGER
+        with self._lock:
+            if self._conn is None:
+                if self._db_path is not None:
+                    self._db_path.parent.mkdir(parents=True, exist_ok=True)
+                    conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.execute("PRAGMA synchronous=NORMAL")
+                else:
+                    conn = sqlite3.connect(":memory:", check_same_thread=False)
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS deltas (
+                        record_idx INTEGER PRIMARY KEY,
+                        concept_path TEXT NOT NULL,
+                        epistemic_status TEXT NOT NULL,
+                        t_start_us INTEGER NOT NULL,
+                        t_end_us INTEGER
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX idx_pit_lookup ON deltas(concept_path, epistemic_status, t_start_us DESC)"
-            )
-            self._conn = conn
-        return self._conn
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_pit_lookup "
+                    "ON deltas(concept_path, epistemic_status, t_start_us DESC)"
+                )
+                self._conn = conn
+            return self._conn
 
     @staticmethod
     def _to_epoch_us(iso_ts: str) -> int:
         return int(parse_iso8601(iso_ts).timestamp() * 1_000_000)
 
     def sync(self, records: list[TemporalDeltaRecord], head_hash: str) -> None:
-        """Rebuild or incrementally synchronize B-tree intervals against ``head_hash``."""
-        if self.indexed_head_hash == head_hash and self.indexed_count == len(records):
-            return
+        """Synchronize B-tree intervals against ``head_hash`` incrementally in O(log D) per append."""
+        with self._lock:
+            if self.indexed_head_hash == head_hash and self.indexed_count == len(records):
+                return
 
-        conn = self._ensure_conn()
-        conn.execute("DELETE FROM deltas")
+            conn = self._ensure_conn()
 
-        # Compute half-open intervals [t_start, t_end) in a single reverse pass O(D) once per mutation
-        next_asserted_start_by_path: dict[str, int] = {}
-        rows_to_insert: list[tuple[int, str, str, int, int | None]] = []
+            # Fast O(delta_k * log D) incremental append path: ZERO DELETE FROM deltas, ZERO empty window
+            if (
+                self.indexed_count > 0
+                and len(records) > self.indexed_count
+                and records[self.indexed_count - 1].delta_sha256 == self.indexed_head_hash
+            ):
+                with conn:
+                    for idx in range(self.indexed_count, len(records)):
+                        rec = records[idx]
+                        t_start_us = self._to_epoch_us(rec.effective_from)
+                        explicit_end_us = (
+                            self._to_epoch_us(rec.effective_until)
+                            if rec.effective_until
+                            else None
+                        )
+                        # Check if a later asserted record already supersedes this timestamp
+                        later_row = conn.execute(
+                            """
+                            SELECT t_start_us FROM deltas
+                            WHERE concept_path = ? AND epistemic_status = ? AND t_start_us > ?
+                            ORDER BY t_start_us ASC LIMIT 1
+                            """,
+                            (rec.concept_path, EpistemicStatus.ASSERTED.value, t_start_us),
+                        ).fetchone()
+                        later_us = later_row[0] if later_row else None
+                        if explicit_end_us is not None and later_us is not None:
+                            t_end_us: int | None = min(explicit_end_us, later_us)
+                        else:
+                            t_end_us = explicit_end_us if explicit_end_us is not None else later_us
 
-        for idx in range(len(records) - 1, -1, -1):
-            rec = records[idx]
-            t_start_us = self._to_epoch_us(rec.effective_from)
-            explicit_end_us = (
-                self._to_epoch_us(rec.effective_until) if rec.effective_until else None
-            )
-            superseded_us = next_asserted_start_by_path.get(rec.concept_path)
-            if explicit_end_us is not None and superseded_us is not None:
-                t_end_us: int | None = min(explicit_end_us, superseded_us)
-            else:
-                t_end_us = explicit_end_us if explicit_end_us is not None else superseded_us
+                        # Tighten t_end_us on the immediately preceding asserted record for this concept
+                        if rec.epistemic_status == EpistemicStatus.ASSERTED:
+                            prev_row = conn.execute(
+                                """
+                                SELECT record_idx, t_end_us FROM deltas
+                                WHERE concept_path = ? AND epistemic_status = ? AND t_start_us <= ?
+                                ORDER BY t_start_us DESC, record_idx DESC LIMIT 1
+                                """,
+                                (rec.concept_path, EpistemicStatus.ASSERTED.value, t_start_us),
+                            ).fetchone()
+                            if prev_row is not None:
+                                prev_idx, prev_end = prev_row
+                                new_prev_end = (
+                                    t_start_us if prev_end is None else min(prev_end, t_start_us)
+                                )
+                                conn.execute(
+                                    "UPDATE deltas SET t_end_us = ? WHERE record_idx = ?",
+                                    (new_prev_end, prev_idx),
+                                )
 
-            rows_to_insert.append(
-                (idx, rec.concept_path, rec.epistemic_status.value, t_start_us, t_end_us)
-            )
-            if rec.epistemic_status == EpistemicStatus.ASSERTED:
-                next_asserted_start_by_path[rec.concept_path] = t_start_us
+                        conn.execute(
+                            "INSERT OR REPLACE INTO deltas"
+                            "(record_idx, concept_path, epistemic_status, t_start_us, t_end_us) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (idx, rec.concept_path, rec.epistemic_status.value, t_start_us, t_end_us),
+                        )
+                self.indexed_head_hash = head_hash
+                self.indexed_count = len(records)
+                return
 
-        conn.executemany(
-            "INSERT INTO deltas(record_idx, concept_path, epistemic_status, t_start_us, t_end_us) VALUES (?, ?, ?, ?, ?)",
-            rows_to_insert,
-        )
-        conn.commit()
-        self.indexed_head_hash = head_hash
-        self.indexed_count = len(records)
+            # Cold-load or history-reset atomic full build inside single transaction under RLock
+            next_asserted_start_by_path: dict[str, int] = {}
+            rows_to_insert: list[tuple[int, str, str, int, int | None]] = []
+
+            for idx in range(len(records) - 1, -1, -1):
+                rec = records[idx]
+                t_start_us = self._to_epoch_us(rec.effective_from)
+                explicit_end_us = (
+                    self._to_epoch_us(rec.effective_until) if rec.effective_until else None
+                )
+                superseded_us = next_asserted_start_by_path.get(rec.concept_path)
+                if explicit_end_us is not None and superseded_us is not None:
+                    t_end_us = min(explicit_end_us, superseded_us)
+                else:
+                    t_end_us = explicit_end_us if explicit_end_us is not None else superseded_us
+
+                rows_to_insert.append(
+                    (idx, rec.concept_path, rec.epistemic_status.value, t_start_us, t_end_us)
+                )
+                if rec.epistemic_status == EpistemicStatus.ASSERTED:
+                    next_asserted_start_by_path[rec.concept_path] = t_start_us
+
+            with conn:
+                conn.execute("DELETE FROM deltas")
+                conn.executemany(
+                    "INSERT INTO deltas(record_idx, concept_path, epistemic_status, t_start_us, t_end_us) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    rows_to_insert,
+                )
+            self.indexed_head_hash = head_hash
+            self.indexed_count = len(records)
 
     def query_candidate_indices(self, concept_path: str, target_dt: datetime) -> list[int]:
         """Return candidate asserted delta indices covering ``target_dt`` in O(log D) B-tree lookup."""
-        conn = self._ensure_conn()
-        target_us = int(target_dt.timestamp() * 1_000_000)
-        cur = conn.execute(
-            """
-            SELECT record_idx
-            FROM deltas
-            WHERE concept_path = ?
-              AND epistemic_status = ?
-              AND t_start_us <= ?
-              AND (t_end_us IS NULL OR ? < t_end_us)
-            ORDER BY t_start_us DESC, record_idx DESC
-            """,
-            (concept_path, EpistemicStatus.ASSERTED.value, target_us, target_us),
-        )
-        return [row[0] for row in cur.fetchall()]
+        with self._lock:
+            conn = self._ensure_conn()
+            target_us = int(target_dt.timestamp() * 1_000_000)
+            cur = conn.execute(
+                """
+                SELECT record_idx
+                FROM deltas
+                WHERE concept_path = ?
+                  AND epistemic_status = ?
+                  AND t_start_us <= ?
+                  AND (t_end_us IS NULL OR ? < t_end_us)
+                ORDER BY t_start_us DESC, record_idx DESC
+                """,
+                (concept_path, EpistemicStatus.ASSERTED.value, target_us, target_us),
+            )
+            return [row[0] for row in cur.fetchall()]
+
+    def query_latest_asserted_index(self, concept_path: str) -> int | None:
+        """Return the latest asserted delta index for ``concept_path`` in O(log D) time."""
+        with self._lock:
+            conn = self._ensure_conn()
+            row = conn.execute(
+                """
+                SELECT record_idx
+                FROM deltas
+                WHERE concept_path = ? AND epistemic_status = ?
+                ORDER BY record_idx DESC LIMIT 1
+                """,
+                (concept_path, EpistemicStatus.ASSERTED.value),
+            ).fetchone()
+            return int(row[0]) if row is not None else None
 
 
 class MerkleLedger:
-    """Strictly append-only RFC 6962 Merkle Temporal Delta Ledger backed by ``log.md``."""
+    """Strictly append-only RFC 6962 + RFC 8785 Merkle Temporal Delta Ledger backed by ``log.md``."""
 
     HEADER = (
         "# OKF-Gov Merkle Temporal Delta Ledger (`log.md`)\n\n"
@@ -399,11 +493,23 @@ class MerkleLedger:
     def __init__(self, records: list[TemporalDeltaRecord] | None = None) -> None:
         self.records: list[TemporalDeltaRecord] = list(records or [])
         self._ephemeral_index = EphemeralTemporalIndex()
+        self._persisted_path: Path | None = None
+        self._persisted_count: int = 0
+        self._persisted_file_size: int = 0
+        self._persisted_head_hash: str = GENESIS_PREV_HASH
+        self._persisted_record_digests: list[str] = []
 
     def __deepcopy__(self, memo: dict[int, Any]) -> MerkleLedger:
         import copy
 
         return MerkleLedger(copy.deepcopy(self.records, memo))
+
+    @staticmethod
+    def _record_fingerprint(rec: TemporalDeltaRecord) -> str:
+        raw = json.dumps(
+            rec.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
 
     @classmethod
     def load(cls, log_path: Path) -> MerkleLedger:
@@ -413,9 +519,15 @@ class MerkleLedger:
         raw = log_path.read_text(encoding="utf-8")
         records: list[TemporalDeltaRecord] = []
         for _, yaml_block in DELTA_BLOCK_RE.findall(raw):
-            data = yaml.safe_load(yaml_block)
+            data = safe_load_yaml_no_aliases(yaml_block)
             records.append(TemporalDeltaRecord.model_validate(data))
-        return cls(records)
+        ledger = cls(records)
+        ledger._persisted_path = log_path.resolve()
+        ledger._persisted_count = len(records)
+        ledger._persisted_file_size = log_path.stat().st_size
+        ledger._persisted_head_hash = ledger.head_hash
+        ledger._persisted_record_digests = [cls._record_fingerprint(r) for r in records]
+        return ledger
 
     @staticmethod
     def _format_delta_block(rec: TemporalDeltaRecord) -> str:
@@ -433,20 +545,84 @@ class MerkleLedger:
         return "".join(chunks)
 
     def save(self, log_path: Path) -> None:
-        """Persist ``log.md`` using O(1) incremental file append when extending valid disk history."""
+        """Persist ``log.md`` via O(1) locked incremental append (with fsync & immutability guard)."""
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        resolved = log_path.resolve()
+
         if log_path.exists():
+            disk_size = log_path.stat().st_size
+            # Fast O(1) incremental path when extending a known synchronized ledger file
+            if (
+                self._persisted_path == resolved
+                and self._persisted_file_size == disk_size
+                and len(self.records) >= self._persisted_count
+            ):
+                # Verify O(1) head continuity + O(1) tail check; verify no historical record mutated
+                if self._persisted_count > 0:
+                    last_persisted = self.records[self._persisted_count - 1]
+                    if (
+                        last_persisted.delta_sha256 != self._persisted_head_hash
+                        or self._record_fingerprint(last_persisted)
+                        != self._persisted_record_digests[self._persisted_count - 1]
+                    ):
+                        raise LedgerImmutabilityError(
+                            f"Historical delta at index {self._persisted_count - 1} cannot be modified"
+                        )
+                new_records = self.records[self._persisted_count :]
+                if not new_records:
+                    return
+                with log_path.open("a", encoding="utf-8") as fh:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                    try:
+                        for rec in new_records:
+                            fh.write(self._format_delta_block(rec))
+                        fh.flush()
+                        os.fsync(fh.fileno())
+                    finally:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                self._persisted_count = len(self.records)
+                self._persisted_file_size = log_path.stat().st_size
+                self._persisted_head_hash = self.head_hash
+                self._persisted_record_digests.extend(
+                    self._record_fingerprint(r) for r in new_records
+                )
+                return
+
+            # Full disk verification path when saving from an external/cloned ledger instance
             existing = self.load(log_path)
             self.assert_append_only_extension(existing.records, self.records)
             new_records = self.records[len(existing.records) :]
             if not new_records:
                 return
             with log_path.open("a", encoding="utf-8") as fh:
-                for rec in new_records:
-                    fh.write(self._format_delta_block(rec))
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    for rec in new_records:
+                        fh.write(self._format_delta_block(rec))
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                finally:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            self._persisted_path = resolved
+            self._persisted_count = len(self.records)
+            self._persisted_file_size = log_path.stat().st_size
+            self._persisted_head_hash = self.head_hash
+            self._persisted_record_digests = [self._record_fingerprint(r) for r in self.records]
             return
 
-        log_path.write_text(self.serialize(), encoding="utf-8")
+        with log_path.open("w", encoding="utf-8") as fh:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.write(self.serialize())
+                fh.flush()
+                os.fsync(fh.fileno())
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        self._persisted_path = resolved
+        self._persisted_count = len(self.records)
+        self._persisted_file_size = log_path.stat().st_size
+        self._persisted_head_hash = self.head_hash
+        self._persisted_record_digests = [self._record_fingerprint(r) for r in self.records]
 
     @staticmethod
     def assert_append_only_extension(
@@ -506,6 +682,12 @@ class MerkleLedger:
             effective_from=effective_from,
             concept_path=concept_node.path,
             diff_items=diff,
+            delta_id=delta_id,
+            effective_until=effective_until,
+            epistemic_status=concept_node.frontmatter.epistemic_status.value,
+            governance_tier=governance_tier.value,
+            signing_key_id=signing_key_id,
+            approved_by=approved_by,
         )
 
         concept_node.frontmatter.content_sha256 = concept_digest
@@ -640,33 +822,44 @@ class MerkleLedger:
 
         return len(errors) == 0, errors
 
+    def latest_asserted_record(self, concept_path: str) -> TemporalDeltaRecord | None:
+        """Resolve the most recent asserted delta for ``concept_path`` in O(log D) via SQLite index."""
+        self._ephemeral_index.sync(self.records, self.head_hash)
+        idx = self._ephemeral_index.query_latest_asserted_index(concept_path)
+        return self.records[idx] if idx is not None else None
+
     def reconstruct_at(
         self,
         concept_path: str,
         tau: str | datetime,
         manifest: OkfDomainManifest | None = None,
         dns_txt_record: str | None = None,
+        *,
+        raise_on_tamper: bool = False,
     ) -> tuple[ConceptNode | None, TemporalDeltaRecord | None]:
-        """Deterministically reconstruct verified concept state at ``tau`` in O(log D) via Ephemeral Index."""
+        """Deterministically reconstruct verified concept state at ``tau`` in O(log D) (fail-closed)."""
         target_dt = (
             parse_iso8601(tau) if isinstance(tau, str) else tau.astimezone(timezone.utc)
         )
         self._ephemeral_index.sync(self.records, self.head_hash)
         candidate_indices = self._ephemeral_index.query_candidate_indices(concept_path, target_dt)
+        if not candidate_indices:
+            return None, None
 
-        matched_record: TemporalDeltaRecord | None = None
-        for idx in candidate_indices:
-            rec = self.records[idx]
-            if manifest is not None:
-                res = verify_delta_with_manifest(
-                    manifest, dns_txt_record, rec, manifest.canonical_domain
-                )
-                if not res.valid:
-                    continue
-            matched_record = rec
-            break
+        # Fail-closed: NEVER silently downgrade to an older version if the governing delta at tau is tampered
+        matched_record = self.records[candidate_indices[0]]
+        if manifest is not None:
+            res = verify_delta_with_manifest(
+                manifest, dns_txt_record, matched_record, manifest.canonical_domain
+            )
+            if not res.valid:
+                if raise_on_tamper:
+                    raise ConceptIntegrityError(
+                        f"Delta {matched_record.delta_id} failed verification at tau={tau}: {res.reason}"
+                    )
+                return None, None
 
-        if matched_record is None or matched_record.concept_snapshot is None:
+        if matched_record.concept_snapshot is None:
             return None, None
 
         snap = matched_record.concept_snapshot
@@ -683,6 +876,10 @@ class MerkleLedger:
         )
         # Mandatory H(x_hat_v(tau)) == H(x_v^(k)) snapshot integrity verification
         if compute_node_digest(reconstructed_node) != matched_record.concept_content_sha256:
+            if raise_on_tamper:
+                raise ConceptIntegrityError(
+                    f"Historical snapshot digest mismatch for {matched_record.delta_id}"
+                )
             return None, None
 
         return reconstructed_node, matched_record

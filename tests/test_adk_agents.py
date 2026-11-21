@@ -6,7 +6,8 @@ import copy
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from google.adk.agents import LlmAgent, SequentialAgent
+from google.adk.agents import LlmAgent
+from google.adk.workflow import Workflow
 
 from okf_gov.agents.ingestion_skill import (
     build_ingestion_adk_pipeline,
@@ -25,7 +26,7 @@ from okf_gov.governance.gateway import DifferentialGovernanceGateway
 ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "artifacts"
 
 
-def test_adk_ingestion_sequential_agent_structure_and_execution() -> None:
+def test_adk_ingestion_workflow_structure_and_execution() -> None:
     bundle = copy.deepcopy(load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo"))
     gw = DifferentialGovernanceGateway(
         bundle_dir=None,
@@ -34,8 +35,8 @@ def test_adk_ingestion_sequential_agent_structure_and_execution() -> None:
         nodes_by_path=bundle.nodes,
     )
     pipeline, _ = build_ingestion_adk_pipeline(gw)
-    assert isinstance(pipeline, SequentialAgent)
-    assert [a.name for a in pipeline.sub_agents] == [
+    assert isinstance(pipeline, Workflow)
+    assert [dst.name for _, dst in pipeline.edges] == [
         "ParserAgent",
         "GraphLinkerAgent",
         "DeltaDispatcherAgent",

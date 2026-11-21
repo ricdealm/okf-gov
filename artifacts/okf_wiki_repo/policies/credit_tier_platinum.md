@@ -19,16 +19,16 @@ sources:
   usage_count: 1420
   license: Internal-Canonical
 attester:
-  runtime: python3.11
+  runtime: wasm32-wasi
   parameters:
     min_liquidity_ratio: 1.35
     min_credit_usd: 250000
     max_credit_usd: 2000000
-  computation: ./attesters/verify_policy_bounds.py
-  computation_sha256: 98d3ccb58e8d9b14c87e7dfc67fd66dc68740d48246a01e729d16834bfe63e8f
-  executor: ci-governance-runner
+  computation: ./attesters/verify_policy_bounds.wasm
+  computation_sha256: 5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1
+  executor: wasmtime-hermetic-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 6e36a38cbc46f95ee9732d56b202a9f7ad57608a6fba8f0d92f1c99757d22e5a
+content_sha256: 3b3114966fefe0fe7bfa3a011ec739a281eea1f64f98e150e9d9090c28808265
 last_delta_id: delta-2026-06-15-0042
 ---
 

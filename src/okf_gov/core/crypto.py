@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
@@ -136,6 +137,16 @@ def compute_merkle_root(concept_hashes: dict[str, str]) -> str:
     return level[0].hex()
 
 
+def _parse_utc_ts(ts: str) -> datetime:
+    normalized = ts.strip()
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    dt = datetime.fromisoformat(normalized)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def compute_delta_hash(
     prev_delta_sha256: str,
     bundle_merkle_root: str,
@@ -143,18 +154,42 @@ def compute_delta_hash(
     effective_from: str,
     concept_path: str,
     diff_items: list[FieldDiff] | list[dict[str, Any]],
+    *,
+    delta_id: str = "",
+    effective_until: str | None = None,
+    epistemic_status: str = "asserted",
+    governance_tier: str = "TIER_B_STEWARD",
+    signing_key_id: str = "",
+    approved_by: str | None = None,
 ) -> str:
-    """Compute Equation (1a): H(Delta_k) = SHA-256(H(Delta_{k-1}) || M_root || H(x_v^(k)) || t_start || id || diff)."""
+    """Compute Equation (1a) via RFC 8785 (JCS) canonical JSON over the full governance envelope.
+
+    H(Delta_k) = SHA-256(JCS({
+      approved_by, bundle_merkle_root, concept_content_sha256, concept_path,
+      delta_id, diff, effective_from, effective_until, epistemic_status,
+      governance_tier, prev_delta_sha256, signing_key_id
+    }))
+    """
     serialized_diffs = [
         d.model_dump(mode="json") if isinstance(d, FieldDiff) else d
         for d in diff_items
     ]
-    diff_payload = json.dumps(
-        serialized_diffs, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    preimage = (
-        f"{prev_delta_sha256}|{bundle_merkle_root}|{concept_content_sha256}|"
-        f"{effective_from}|{concept_path}|{diff_payload}"
+    envelope = {
+        "approved_by": approved_by,
+        "bundle_merkle_root": bundle_merkle_root,
+        "concept_content_sha256": concept_content_sha256,
+        "concept_path": concept_path,
+        "delta_id": delta_id,
+        "diff": serialized_diffs,
+        "effective_from": effective_from,
+        "effective_until": effective_until,
+        "epistemic_status": epistemic_status,
+        "governance_tier": governance_tier,
+        "prev_delta_sha256": prev_delta_sha256,
+        "signing_key_id": signing_key_id,
+    }
+    preimage = json.dumps(
+        envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(preimage).hexdigest()
 
@@ -232,6 +267,27 @@ def verify_delta_with_manifest(
             False, f"Signing key {delta.signing_key_id!r} not authorized in manifest"
         )
 
+    # Enforce temporal PKI key lifecycle: key must be active & unrevoked at delta effective_from
+    try:
+        delta_dt = _parse_utc_ts(delta.effective_from)
+        key_valid_from = _parse_utc_ts(key_entry.valid_from)
+        key_valid_until = _parse_utc_ts(key_entry.valid_until)
+        if not (key_valid_from <= delta_dt < key_valid_until):
+            return VerificationResult(
+                False,
+                f"Signing key {delta.signing_key_id!r} outside validity window "
+                f"[{key_entry.valid_from}, {key_entry.valid_until}) at {delta.effective_from}",
+            )
+        if key_entry.revoked_at is not None:
+            revoked_dt = _parse_utc_ts(key_entry.revoked_at)
+            if delta_dt >= revoked_dt:
+                return VerificationResult(
+                    False,
+                    f"Signing key {delta.signing_key_id!r} was revoked at {key_entry.revoked_at}",
+                )
+    except ValueError as exc:
+        return VerificationResult(False, f"Invalid temporal PKI timestamp: {exc}")
+
     # Enforce negative allocation of authority on key scopes: Tier B mutations cannot be signed by Tier A key.
     if (
         delta.governance_tier == GovernanceTier.TIER_B_STEWARD
@@ -248,6 +304,12 @@ def verify_delta_with_manifest(
         effective_from=delta.effective_from,
         concept_path=delta.concept_path,
         diff_items=delta.diff,
+        delta_id=delta.delta_id,
+        effective_until=delta.effective_until,
+        epistemic_status=delta.epistemic_status.value,
+        governance_tier=delta.governance_tier.value,
+        signing_key_id=delta.signing_key_id,
+        approved_by=delta.approved_by,
     )
     if expected_delta_hash != delta.delta_sha256:
         return VerificationResult(False, "Delta SHA-256 preimage hash mismatch")

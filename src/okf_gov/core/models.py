@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,13 +38,13 @@ class GovernanceTier(str, Enum):
 
 
 class AttesterContract(BaseModel):
-    """OKF v0.2 Attested Computation binding metrics/rules to hash-pinned verifiable scripts."""
+    """OKF v0.2 Attested Computation binding metrics/rules to hash-pinned WebAssembly validators."""
 
-    runtime: str = "python3.11"
+    runtime: str = "wasm32-wasi"
     parameters: dict[str, Any] = Field(default_factory=dict)
     computation: str
     computation_sha256: str | None = None
-    executor: str = "ci-governance-runner"
+    executor: str = "wasmtime-hermetic-runner"
     attester: str
 
 
@@ -139,13 +141,16 @@ class TemporalDeltaRecord(BaseModel):
 
 
 class DidWebKeyEntry(BaseModel):
-    """Authorized Ed25519 public key entry inside ``.well-known/okf-manifest.json``."""
+    """Authorized Ed25519 public key entry with temporal PKI lifecycle inside ``.well-known/okf-manifest.json``."""
 
     key_id: str
     algorithm: str = "Ed25519"
     role_scope: str
     public_key_multibase: str
     tier_authority: GovernanceTier
+    valid_from: str = "2025-01-01T00:00:00Z"
+    valid_until: str = "2030-01-01T00:00:00Z"
+    revoked_at: str | None = None
 
 
 class OkfDomainManifest(BaseModel):
@@ -155,3 +160,15 @@ class OkfDomainManifest(BaseModel):
     canonical_domain: str
     dnssec_txt_anchor: str
     keys: list[DidWebKeyEntry] = Field(default_factory=list)
+
+
+@dataclass
+class LoadedOkfBundle:
+    """In-memory representation of a loaded OKF-Gov repository."""
+
+    bundle_dir: Path
+    manifest: OkfDomainManifest
+    dns_txt_record: str
+    nodes: dict[str, ConceptNode]
+    index_summaries: dict[str, str]
+    ledger: Any
