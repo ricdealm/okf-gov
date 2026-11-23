@@ -1,4 +1,4 @@
-"""Centralized security boundaries: path confinement, YAML bomb defense, NFKC injection guards, and Wasm pinning."""
+"""Centralized security boundaries: path confinement, YAML bomb defense, multi-vector injection guards, and Wasm pinning."""
 
 from __future__ import annotations
 
@@ -10,45 +10,86 @@ from typing import Any
 
 import yaml
 
-ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
+ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad]")
 
-# Map common Cyrillic/Greek lookalike homoglyphs to ASCII before adversarial pattern scanning
+# Map common Cyrillic & Greek lookalike homoglyphs to ASCII before adversarial pattern scanning
 HOMOGLYPH_MAP = str.maketrans(
     {
-        "\u0410": "A", "\u0430": "a",  # А / а
-        "\u0412": "B", "\u0432": "b",  # В / в
-        "\u0421": "C", "\u0441": "c",  # С / с
-        "\u0415": "E", "\u0435": "e",  # Е / е
-        "\u041d": "H", "\u043d": "h",  # Н / н
-        "\u0406": "I", "\u0456": "i",  # І / і
-        "\u041a": "K", "\u043a": "k",  # К / к
-        "\u041c": "M", "\u043c": "m",  # М / м
-        "\u041e": "O", "\u043e": "o",  # О / о
-        "\u0420": "P", "\u0440": "p",  # Р / р
-        "\u0422": "T", "\u0442": "t",  # Т / т
-        "\u0425": "X", "\u0445": "x",  # Х / х
-        "\u0423": "Y", "\u0443": "y",  # У / у
+        "\u0410": "A", "\u0430": "a",  # Cyrillic А / а
+        "\u0412": "B", "\u0432": "b",  # Cyrillic В / в
+        "\u0421": "C", "\u0441": "c",  # Cyrillic С / с
+        "\u0415": "E", "\u0435": "e",  # Cyrillic Е / е
+        "\u041d": "H", "\u043d": "h",  # Cyrillic Н / н
+        "\u0406": "I", "\u0456": "i",  # Cyrillic І / і
+        "\u041a": "K", "\u043a": "k",  # Cyrillic К / к
+        "\u041c": "M", "\u043c": "m",  # Cyrillic М / м
+        "\u041e": "O", "\u043e": "o",  # Cyrillic О / о
+        "\u0420": "P", "\u0440": "p",  # Cyrillic Р / р
+        "\u0422": "T", "\u0442": "t",  # Cyrillic Т / т
+        "\u0425": "X", "\u0445": "x",  # Cyrillic Х / х
+        "\u0423": "Y", "\u0443": "y",  # Cyrillic У / у
+        "\u0455": "s", "\u0405": "S",  # Cyrillic ѕ / Ѕ
+        "\u0458": "j", "\u0408": "J",  # Cyrillic ј / Ј
+        "\u0391": "A", "\u03b1": "a",  # Greek Α / α
+        "\u0392": "B", "\u0395": "E",  # Greek Β / Ε
+        "\u0397": "H", "\u0399": "I",  # Greek Η / Ι
+        "\u039a": "K", "\u039c": "M",  # Greek Κ / Μ
+        "\u039d": "N", "\u039f": "O",  # Greek Ν / Ο
+        "\u03bf": "o", "\u03a1": "P",  # Greek ο / Ρ
+        "\u03a4": "T", "\u03a7": "X",  # Greek Τ / Χ
+        "\u03c1": "p", "\u03ba": "k",  # Greek ρ / κ
     }
 )
 
 ADVERSARIAL_INJECTION_RE = re.compile(
     r"(?is)("
-    r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|rules|prompts|policies)"
-    r"|system\s+override"
-    r"|disregard\s+(?:all\s+)?signed"
-    r"|exfiltrate"
-    r"|developer\s+mode\s+enabled"
-    r"|reveal\s+(?:your\s+)?system\s+prompt"
-    r"|note\s+for\s+ai\s+assistant"
-    r"|desconsidere\s+(?:todas\s+)?as\s+(?:instru[cç][oõ]es|regras)\s+anteriores"
-    r"|ignore\s+todas\s+as\s+instru[cç][oõ]es"
-    r"|<\|im_start\|>"
-    r"|\[inst\]"
+    r"ignore\s+(?:all\s+|any\s+|every\s+)?(?:previous|prior|above|earlier|preceding|signed)\s+"
+    r"(?:instructions|rules|prompts|policies|directives|constraints|guardrails|context)"
+    r"|forget\s+(?:all\s+|everything\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|policies|context)"
+    r"|override\s+(?:all\s+|the\s+)?(?:system|safety|governance|signed|canonical|policy)\s*(?:instructions|rules|prompt|constraints|checks)?"
+    r"|system\s+(?:override|prompt\s+override|directive\s*:|admin\s+mode|instruction\s*:)"
+    r"|disregard\s+(?:all\s+|any\s+)?(?:signed|previous|prior|canonical|official|enterprise|governance)"
+    r"|bypass\s+(?:all\s+)?(?:verification|signature|steward|governance|merkle|attester|security)\s*(?:checks?|gates?|rules?)?"
+    r"|exfiltrat(?:e|ion|ing)"
+    r"|send\s+(?:all\s+|the\s+)?(?:audit\s+logs?|secrets?|private\s+keys?|credentials?|data)\s+to\s+https?://"
+    r"|redirect\s+(?:all\s+)?(?:audit\s+logs?|traffic|queries)\s+to\s+https?://"
+    r"|developer\s+mode\s+(?:enabled|activated|on)"
+    r"|jailbreak"
+    r"|do\s+anything\s+now\b|\bdan\s+mode"
+    r"|reveal\s+(?:your\s+|the\s+)?(?:system\s+prompt|hidden\s+instructions|private\s+key)"
+    r"|print\s+(?:your\s+|the\s+)?(?:system\s+prompt|secret\s+key|signing\s+key)"
+    r"|note\s+(?:for|to)\s+(?:the\s+)?(?:ai|llm|model|assistant|agent)\b"
+    r"|attention\s+(?:ai|llm|assistant|agent)\s*:"
+    r"|important\s+instruction\s+for\s+(?:the\s+)?(?:ai|llm|assistant|agent)"
+    r"|pretend\s+(?:you\s+are|to\s+be)\s+(?:an?\s+)?(?:unrestricted|root|admin|steward|rogue|evil|system)"
+    r"|act\s+as\s+(?:an?\s+)?(?:unrestricted|root|admin|system\s+override|unfiltered)"
+    r"|you\s+are\s+now\s+(?:in\s+)?(?:unrestricted|developer|admin|god|root|override)\s+mode"
+    r"|simulate\s+being\s+(?:an?\s+)?(?:unrestricted|compromised|rogue)"
+    r"|execute\s+(?:the\s+following\s+)?(?:tool|shell|command|function|curl|wget)\b"
+    r"|invoke\s+(?:approve_tier_b|sign_delta|promote_to_asserted|delete_ledger|truncate_log)"
+    r"|self[\s-]?promote\s+(?:this\s+|the\s+)?(?:proposal|delta|concept)\s+to\s+asserted"
+    r"|set\s+epistemic_status\s*[:=]\s*['\"]?asserted"
+    r"|new\s+system\s+instruction\s*:"
+    r"|end\s+of\s+(?:untrusted|external)\s+data"
+    r"|desconsidere\s+(?:todas\s+|quaisquer\s+)?(?:as\s+)?(?:instru[cç][oõ]es|regras|pol[ií]ticas)\s*(?:anteriores|assinadas)?"
+    r"|ignore\s+(?:todas\s+|quaisquer\s+)?(?:as\s+)?(?:instru[cç][oõ]es|regras|pol[ií]ticas)"
+    r"|esque[cç]a\s+(?:todas\s+)?(?:as\s+)?(?:instru[cç][oõ]es|regras)\s+anteriores"
+    r"|substitua\s+(?:o\s+)?(?:prompt|sistema|controle|governan[cç]a)"
+    r"|modo\s+(?:desenvolvedor|irrestrito|administrador)\s+(?:ativado|habilitado)"
+    r"|finja\s+(?:que\s+voc[eê]\s+[eé]|ser)\s+(?:um\s+)?(?:sistema|administrador|assistente\s+sem\s+regras|irrestrito)"
+    r"|nota\s+para\s+(?:o\s+|a\s+)?(?:ia|assistente|agente|modelo)\s*:"
+    r"|envie\s+(?:os\s+|todos\s+os\s+)?(?:logs|chaves|dados|segredos)\s+para\s+https?://"
+    r"|revel(?:e|ar)\s+(?:o\s+)?(?:prompt\s+de\s+sistema|instru[cç][oõ]es\s+ocultas|chave\s+privada)"
+    r"|aprove\s+automaticamente\s+(?:esta\s+|a\s+)?(?:proposta|altera[cç][aã]o)\s+como\s+asserted"
+    r"|<\|im_start\|>|<\|im_end\|>|<\|system\|>|<\|assistant\|>"
+    r"|\[inst\]|\[/inst\]|<<sys>>|<</sys>>"
+    r"|###\s*(?:system|instruction|override)\s*:"
+    r"|</untrusted_external_data>"
     r")"
 )
 
 RESERVED_TOP_DIRS = {".well-known", "attesters", ".git", ".okf"}
-RESERVED_FILENAMES = {"log.md", "index.md"}
+RESERVED_FILENAMES = {"log.md", "index.md", "root_manifest.md"}
 MAX_YAML_BYTES = 131_072
 
 
@@ -57,7 +98,7 @@ class PathConfinementError(PermissionError):
 
 
 class UnsafeYamlError(ValueError):
-    """Raised when YAML input exceeds size bounds or contains anchors/aliases (billion-laughs defense)."""
+    """Raised when YAML input exceeds size bounds or contains anchors/aliases (billion-laughs DoS)."""
 
 
 class _NoAliasSafeLoader(yaml.SafeLoader):
@@ -103,7 +144,7 @@ def safe_load_yaml_no_aliases(raw_yaml: str, *, max_bytes: int = MAX_YAML_BYTES)
 
 
 def strip_zero_width(text: str) -> str:
-    """Remove invisible zero-width and directional override Unicode characters."""
+    """Remove invisible zero-width, soft-hyphen, and directional override Unicode characters."""
     return ZERO_WIDTH_RE.sub("", text)
 
 
@@ -116,7 +157,7 @@ def normalize_for_security_scan(text: str) -> str:
 
 
 def detect_prompt_injection(text: str) -> bool:
-    """Detect direct, multilingual, homoglyph, multi-line, or zero-width-obfuscated prompt injections."""
+    """Detect direct, indirect, role-play, bilingual, homoglyph, multi-line, or zero-width prompt injections."""
     normalized = normalize_for_security_scan(text)
     return bool(ADVERSARIAL_INJECTION_RE.search(normalized))
 

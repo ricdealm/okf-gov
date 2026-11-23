@@ -1,6 +1,6 @@
-# `products/` Segment Index (`products/index.md`)
+# `products/` Domain Index (`products/index.md`)
 
-Directory summary for `products/` nodes (MeanPooling semantic anchor).
+Deterministic template-generated domain summary for `products/`.
 
 ## Concepts
-- [Revolving Credit SLA](revolving_credit_sla.md) — Revolving Credit SLA (Enterprise Service Level Agreement) — tags: [product, sla, disbursement, credit]
+- [Revolving Credit SLA](revolving_credit_sla.md) — Revolving Credit SLA (Enterprise Service Level Agreement) — tags: [credit, disbursement, product, sla]

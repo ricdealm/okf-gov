@@ -1,4 +1,4 @@
-"""Pydantic domain models for OKF v0.2 + OKF-Gov Two-Tier Verification and Governance."""
+"""Pydantic domain models for OKF v0.2/v0.3 + OKF-Gov Domain-Sharded Merkle Ledgers & Two-Tier Attesters."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class EpistemicStatus(str, Enum):
@@ -37,32 +37,58 @@ class GovernanceTier(str, Enum):
     TIER_B_STEWARD = "TIER_B_STEWARD"
 
 
-class AttesterContract(BaseModel):
-    """OKF v0.2 Attested Computation binding metrics/rules to hash-pinned WebAssembly validators."""
+class DeltaType(str, Enum):
+    """Immutable temporal delta operation type (effective_until derived dynamically)."""
 
-    runtime: str = "wasm32-wasi"
+    UPSERT = "upsert"
+    REVOKE = "revoke"
+
+
+class AttesterContract(BaseModel):
+    """OKF v0.2/v0.3 Two-Tier Attested Computation contract.
+
+    - Default declarative runtime: ``cel`` (Common Expression Language via ``cel-python``).
+    - Optional advanced sandboxed runtime: ``wasm32-wasi`` (``wasmtime`` hermetic runner).
+    - Extensible to ``opa/rego`` and ``shacl`` in future deployments.
+    """
+
+    runtime: str = "cel"
+    expression: str | None = None
     parameters: dict[str, Any] = Field(default_factory=dict)
-    computation: str
+    computation: str | None = None
     computation_sha256: str | None = None
-    executor: str = "wasmtime-hermetic-runner"
+    executor: str = "cel-python-runner"
     attester: str
 
 
 class SourceRecord(BaseModel):
-    """Source credibility and freshness metadata."""
+    """Source credibility and freshness metadata.
+
+    Volatile operational telemetry (e.g., ``usage_count``) is explicitly forbidden
+    inside signed canonical Markdown files and resides strictly in external ephemeral indexes.
+    """
 
     author: str
     last_modified: str
-    usage_count: int = 0
     license: str | None = None
     usage_window: str | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_volatile_telemetry(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "usage_count" in data:
+            raise ValueError(
+                "Volatile telemetry field 'usage_count' is prohibited inside signed "
+                "canonical Markdown files; store usage counters in external ephemeral read indexes."
+            )
+        return data
+
 
 class ConceptFrontmatter(BaseModel):
-    """OKF v0.2 + OKF-Gov Tier 2a lightweight YAML frontmatter contract.
+    """OKF v0.2/v0.3 + OKF-Gov Tier 2a lightweight YAML frontmatter contract.
 
-    Uses ``extra='allow'`` to preserve custom producer-defined keys across
-    lossless push/pull round-trips.
+    Uses ``extra='allow'`` to preserve custom producer-defined keys across lossless
+    push/pull round-trips while rejecting volatile telemetry keys.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -82,6 +108,16 @@ class ConceptFrontmatter(BaseModel):
     attester: AttesterContract | None = None
     content_sha256: str | None = None
     last_delta_id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_top_level_volatile_telemetry(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "usage_count" in data:
+            raise ValueError(
+                "Volatile telemetry field 'usage_count' is prohibited inside signed "
+                "canonical Markdown frontmatter."
+            )
+        return data
 
 
 class Triplet(BaseModel):
@@ -117,14 +153,20 @@ class FieldDiff(BaseModel):
 
 
 class TemporalDeltaRecord(BaseModel):
-    """Tier 2b strictly append-only Merkle Temporal Delta entry stored in ``log.md``."""
+    """Tier 2b strictly append-only Merkle Temporal Delta entry stored in ``<domain>/log.md``.
+
+    Omits mutable ``effective_until`` from the signed preimage; half-open validity intervals
+    ``[effective_from, effective_until)`` are derived dynamically at query time from subsequent
+    ``upsert`` or ``revoke`` deltas targeting the same ``concept_path``.
+    """
 
     delta_id: str
     concept_path: str
+    delta_type: DeltaType = DeltaType.UPSERT
+    supersedes_delta_id: str | None = None
     effective_from: str
-    effective_until: str | None = None
     prev_delta_sha256: str
-    bundle_merkle_root: str
+    shard_merkle_root: str
     concept_content_sha256: str
     epistemic_status: EpistemicStatus
     governance_tier: GovernanceTier
@@ -138,6 +180,31 @@ class TemporalDeltaRecord(BaseModel):
     signing_key_id: str = ""
     ed25519_signature: str = ""
     concept_snapshot: dict[str, Any] | None = None
+
+
+class ShardHeadSummary(BaseModel):
+    """Latest verified head state for a single domain shard ``<domain>/log.md``."""
+
+    domain: str
+    head_delta_id: str
+    head_delta_sha256: str
+    shard_merkle_root: str
+    index_sha256: str
+    delta_count: int
+
+
+class RootManifestRecord(BaseModel):
+    """Periodic global Bundle Root Manifest (``root_manifest.md``) reconciling all domain shards."""
+
+    manifest_id: str
+    generated_at: str
+    canonical_domain: str
+    bundle_merkle_root: str
+    shard_heads: dict[str, ShardHeadSummary] = Field(default_factory=dict)
+    external_anchor: dict[str, Any] | None = None
+    manifest_sha256: str = ""
+    signing_key_id: str = ""
+    ed25519_signature: str = ""
 
 
 class DidWebKeyEntry(BaseModel):
@@ -164,7 +231,7 @@ class OkfDomainManifest(BaseModel):
 
 @dataclass
 class LoadedOkfBundle:
-    """In-memory representation of a loaded OKF-Gov repository."""
+    """In-memory representation of a loaded domain-sharded OKF-Gov repository."""
 
     bundle_dir: Path
     manifest: OkfDomainManifest
@@ -172,3 +239,4 @@ class LoadedOkfBundle:
     nodes: dict[str, ConceptNode]
     index_summaries: dict[str, str]
     ledger: Any
+    root_manifest: RootManifestRecord | None = None

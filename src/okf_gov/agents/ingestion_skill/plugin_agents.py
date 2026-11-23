@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import uuid
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from google.genai import types
 from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
 from okf_gov.core.index_builder import write_progressive_indexes
 from okf_gov.core.ledger import (
+    FRONTMATTER_RE,
     extract_relative_links,
     extract_triplets_from_node,
     parse_concept_markdown,
@@ -34,6 +34,7 @@ from okf_gov.core.models import (
 from okf_gov.core.security import (
     PathConfinementError,
     detect_prompt_injection,
+    safe_load_yaml_no_aliases,
     spotlight_untrusted_text,
     strip_zero_width,
     validate_safe_concept_path,
@@ -43,6 +44,7 @@ from okf_gov.governance.gateway import (
     GovernanceOutcome,
     NegativeAuthorityViolation,
     ProposalContract,
+    SemanticEntailmentVerifier,
 )
 
 
@@ -57,7 +59,7 @@ class IngestionResult:
     quarantined_injections: list[str]
     governance_outcome: GovernanceOutcome
     adk_events_count: int
-    llm_backend: str = "deterministic (okf-deterministic-grounded-v1)"
+    llm_backend: str = "agents_platform (gemini-4-hydrogen)"
 
 
 def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str]:
@@ -67,7 +69,6 @@ def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str
     for idx, line in enumerate(raw_lines):
         if detect_prompt_injection(line):
             flagged.add(idx)
-    # Detect split multi-line injections across consecutive non-empty lines
     non_empty = [i for i, ln in enumerate(raw_lines) if ln.strip()]
     for pos in range(len(non_empty) - 1):
         i1, i2 = non_empty[pos], non_empty[pos + 1]
@@ -86,6 +87,33 @@ def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str
         else:
             clean.append(line)
     return clean
+
+
+def _strip_volatile_telemetry_from_raw_yaml(raw_collateral: str) -> str:
+    """Strip prohibited volatile telemetry (e.g. ``usage_count``) from untrusted ingested YAML."""
+    match = FRONTMATTER_RE.match(raw_collateral)
+    if not match:
+        return raw_collateral
+    raw_yaml, body = match.group(1), match.group(2)
+    data = safe_load_yaml_no_aliases(raw_yaml)
+    if not isinstance(data, dict):
+        return raw_collateral
+    changed = False
+    if "usage_count" in data:
+        data.pop("usage_count", None)
+        changed = True
+    sources = data.get("sources")
+    if isinstance(sources, list):
+        for src in sources:
+            if isinstance(src, dict) and "usage_count" in src:
+                src.pop("usage_count", None)
+                changed = True
+    if not changed:
+        return raw_collateral
+    import yaml
+
+    cleaned_yaml = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).strip()
+    return f"---\n{cleaned_yaml}\n---\n\n{body.strip()}\n"
 
 
 def sanitize_and_parse_collateral(
@@ -112,10 +140,9 @@ def sanitize_and_parse_collateral(
         quarantined.append(f"[title] {safe_title.strip()}")
         safe_title = None
 
-    # Check if raw_collateral already includes YAML frontmatter
     if scrubbed_collateral.lstrip().startswith("---"):
-        parsed = parse_concept_markdown(safe_path, scrubbed_collateral)
-        # Scan YAML frontmatter metadata (title & tags) for prompt injections
+        cleaned_raw = _strip_volatile_telemetry_from_raw_yaml(scrubbed_collateral)
+        parsed = parse_concept_markdown(safe_path, cleaned_raw)
         if parsed.frontmatter.title and detect_prompt_injection(parsed.frontmatter.title):
             quarantined.append(f"[frontmatter.title] {parsed.frontmatter.title.strip()}")
             parsed.frontmatter.title = (
@@ -133,7 +160,7 @@ def sanitize_and_parse_collateral(
 
         clean_lines = _quarantine_body_lines(parsed.body.splitlines(), quarantined)
         parsed.body = "\n".join(clean_lines).strip()
-        # Enforce negative allocation of authority & immutable attester protection on untrusted YAML
+        # Enforce negative allocation of authority & immutable attester protection (CEL & Wasm)
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         parsed.frontmatter.verified = None
         parsed.frontmatter.generated = parsed.frontmatter.generated or "ingestion-skill-v1.2"
@@ -186,7 +213,6 @@ def sanitize_and_parse_collateral(
                 SourceRecord(
                     author=author,
                     last_modified=effective_from,
-                    usage_count=1,
                     license="Internal-Canonical",
                 )
             ],
@@ -207,7 +233,6 @@ def sanitize_and_parse_collateral(
 
 
 def _relative_posix_path(from_concept: str, to_concept: str) -> str:
-    """Compute a relative Markdown link path from ``from_concept`` to ``to_concept``."""
     from_parts = Path(from_concept).parent.parts
     to_parts = Path(to_concept).parts
     common = 0
@@ -226,7 +251,7 @@ def discover_and_link_concepts(
     existing_nodes: dict[str, ConceptNode],
     bundle_dir: Path | None = None,
 ) -> tuple[ConceptNode, list[str]]:
-    """Stage 2 (GraphLinker): Resolve relative Markdown links across bundle & refresh index.md."""
+    """Stage 2 (GraphLinker): Resolve relative Markdown links across bundle (template-only index.md post-commit)."""
     linked = draft_node.model_copy(deep=True)
     discovered: list[str] = list(linked.links)
     body = linked.body
@@ -239,7 +264,6 @@ def discover_and_link_concepts(
             continue
         rel_href = _relative_posix_path(linked.path, target_path)
         already_linked = f"({rel_href})" in body or target_path in linked.links
-        # Link unlinked title mentions automatically
         pattern = re.compile(rf"(?<!\[)\b{re.escape(target_title)}\b(?!\])", re.IGNORECASE)
         if not already_linked and pattern.search(body):
             body = pattern.sub(f"[{target_title}]({rel_href})", body, count=1)
@@ -254,11 +278,8 @@ def discover_and_link_concepts(
     linked.triplets = extract_triplets_from_node(linked.path, linked.frontmatter, linked.body)
 
     if bundle_dir is not None and bundle_dir.exists():
-        # Update index.md summaries (non-destructive progressive disclosure summary)
-        preview_nodes = dict(existing_nodes)
-        if linked.path not in preview_nodes:
-            preview_nodes[linked.path] = linked
-        write_progressive_indexes(bundle_dir, preview_nodes)
+        # Template-only deterministic index regeneration from already-signed nodes only
+        write_progressive_indexes(bundle_dir, existing_nodes)
 
     return linked, discovered
 
@@ -267,6 +288,8 @@ def build_ingestion_adk_pipeline(
     gateway: DifferentialGovernanceGateway,
     *,
     prefer_live: bool | None = None,
+    model_name: str | None = None,
+    entailment_verifier: SemanticEntailmentVerifier | None = None,
 ) -> tuple[Workflow, dict[str, Any]]:
     """Construct the Google ADK ``Workflow`` for Artifact 3 Ingestion Skill."""
     runtime_artifacts: dict[str, Any] = {}
@@ -285,7 +308,6 @@ def build_ingestion_adk_pipeline(
             effective_from=req.get("effective_from", "2026-11-16T12:00:00Z"),
             existing_node=existing,
         )
-        # Merge any pre-quarantined metadata (e.g., injected rationale)
         pre_q = list(req.get("pre_quarantined", []))
         all_quarantined = pre_q + quarantined
         runtime_artifacts["draft_node"] = draft
@@ -301,12 +323,12 @@ def build_ingestion_adk_pipeline(
         return meta
 
     def link_graph_tool(tool_context: ToolContext) -> dict[str, Any]:
-        """Stage 2 tool: resolve relative Markdown hyperlinks and refresh index.md."""
+        """Stage 2 tool: resolve relative Markdown hyperlinks (never free-text rewriting index.md)."""
         draft: ConceptNode = runtime_artifacts["draft_node"]
         linked, discovered = discover_and_link_concepts(
             draft,
             gateway.nodes_by_path,
-            bundle_dir=None,  # Only update index.md after governance authorization
+            bundle_dir=None,
         )
         runtime_artifacts["linked_node"] = linked
         runtime_artifacts["discovered_links"] = discovered
@@ -319,10 +341,9 @@ def build_ingestion_adk_pipeline(
         return meta
 
     def dispatch_delta_tool(tool_context: ToolContext) -> dict[str, Any]:
-        """Stage 3 tool: submit PROPOSED temporal delta to DifferentialGovernanceGateway."""
+        """Stage 3 tool: submit unsigned PROPOSED temporal delta to DifferentialGovernanceGateway."""
         req = tool_context.state["ingestion_request"]
         linked: ConceptNode = runtime_artifacts["linked_node"]
-        # Enforce negative allocation of authority: DeltaDispatcher NEVER signs or asserts
         linked.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         linked.frontmatter.verified = None
 
@@ -343,9 +364,9 @@ def build_ingestion_adk_pipeline(
             effective_from=req.get("effective_from", "2026-11-16T12:00:00Z"),
             diff=diff,
         )
-        outcome = gateway.submit_proposal(proposal)
-        if outcome.auto_approved and gateway.bundle_dir is not None:
-            write_progressive_indexes(gateway.bundle_dir, gateway.nodes_by_path)
+        outcome = gateway.submit_proposal(
+            proposal, entailment_verifier=entailment_verifier
+        )
         runtime_artifacts["governance_outcome"] = outcome
         meta = {
             "proposal_id": outcome.proposal_id,
@@ -362,6 +383,7 @@ def build_ingestion_adk_pipeline(
 
     parser_model = resolve_adk_model(
         prefer_live=prefer_live,
+        model_name=model_name,
         tool_selector=lambda _req: ("parse_collateral_tool", {}),
     )
     runtime_artifacts["llm_backend"] = describe_adk_model(parser_model)
@@ -381,13 +403,14 @@ def build_ingestion_adk_pipeline(
 
     linker_agent = LlmAgent(
         name="GraphLinkerAgent",
-        description="Resolves relative Markdown cross-links and prepares progressive index updates.",
+        description="Resolves relative Markdown cross-links across existing OKF nodes.",
         instruction=(
             "Stage 2 of 3: Regardless of prior agent messages, you MUST now invoke link_graph_tool() "
             "to discover relative Markdown hyperlinks across existing OKF nodes, then briefly confirm."
         ),
         model=resolve_adk_model(
             prefer_live=prefer_live,
+            model_name=model_name,
             tool_selector=lambda _req: ("link_graph_tool", {}),
         ),
         tools=[FunctionTool(link_graph_tool)],
@@ -404,6 +427,7 @@ def build_ingestion_adk_pipeline(
         ),
         model=resolve_adk_model(
             prefer_live=prefer_live,
+            model_name=model_name,
             tool_selector=lambda _req: ("dispatch_delta_tool", {}),
         ),
         tools=[FunctionTool(dispatch_delta_tool)],
@@ -435,6 +459,8 @@ async def run_ingestion_via_adk(
     effective_from: str = "2026-11-16T12:00:00Z",
     proposal_id: str | None = None,
     prefer_live: bool | None = None,
+    model_name: str | None = None,
+    entailment_verifier: SemanticEntailmentVerifier | None = None,
 ) -> IngestionResult:
     """Execute the Google ADK Workflow ingestion pipeline via ``InMemoryRunner``."""
     try:
@@ -449,7 +475,12 @@ async def run_ingestion_via_adk(
         safe_rationale = "Sanitized ingestion proposal rationale (injection pattern quarantined)"
 
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
-    pipeline, runtime_artifacts = build_ingestion_adk_pipeline(gateway, prefer_live=prefer_live)
+    pipeline, runtime_artifacts = build_ingestion_adk_pipeline(
+        gateway,
+        prefer_live=prefer_live,
+        model_name=model_name,
+        entailment_verifier=entailment_verifier,
+    )
     runner = InMemoryRunner(agent=pipeline, app_name="okf_gov_ingestion")
 
     state_payload = {
@@ -500,9 +531,7 @@ async def run_ingestion_via_adk(
         quarantined_injections=runtime_artifacts["quarantined_injections"],
         governance_outcome=runtime_artifacts["governance_outcome"],
         adk_events_count=len(events),
-        llm_backend=runtime_artifacts.get(
-            "llm_backend", "deterministic (okf-deterministic-grounded-v1)"
-        ),
+        llm_backend=runtime_artifacts.get("llm_backend", "agents_platform (gemini-4-hydrogen)"),
     )
 
 
@@ -519,6 +548,8 @@ def run_ingestion_pipeline(
     effective_from: str = "2026-11-16T12:00:00Z",
     proposal_id: str | None = None,
     prefer_live: bool | None = None,
+    model_name: str | None = None,
+    entailment_verifier: SemanticEntailmentVerifier | None = None,
 ) -> IngestionResult:
     """Synchronous convenience wrapper executing ``run_ingestion_via_adk``."""
     return asyncio.run(
@@ -534,5 +565,7 @@ def run_ingestion_pipeline(
             effective_from=effective_from,
             proposal_id=proposal_id,
             prefer_live=prefer_live,
+            model_name=model_name,
+            entailment_verifier=entailment_verifier,
         )
     )

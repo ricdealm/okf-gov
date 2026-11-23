@@ -16,18 +16,17 @@ stale_after: '2027-01-01T00:00:00Z'
 sources:
 - author: Commercial Operations
   last_modified: '2026-02-01T08:00:00Z'
-  usage_count: 640
   license: Internal-Canonical
 attester:
-  runtime: wasm32-wasi
+  runtime: cel
+  expression: policy.turnaround_hours >= 1 && policy.turnaround_hours <= 24 && policy.disbursement_fee_pct
+    >= 0.0 && policy.disbursement_fee_pct <= 2.0
   parameters:
     turnaround_hours: 4
     disbursement_fee_pct: 0.5
-  computation: ./attesters/verify_policy_bounds.wasm
-  computation_sha256: 5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1
-  executor: wasmtime-hermetic-runner
+  executor: cel-python-runner
   attester: did:web:enterprise.example.com#k2026-auto-attester
-content_sha256: 38d1536a3236a3efa89ad92360370ec5e18f3e47910e79586cf6131286d68d69
+content_sha256: ccf0d338522ff0aa5cc1a984b62477c481bbe997d957cfbe7e0b8863dd13ea59
 last_delta_id: delta-2026-02-01-0004
 ---
 

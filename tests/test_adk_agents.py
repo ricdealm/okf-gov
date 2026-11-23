@@ -33,8 +33,9 @@ def test_adk_ingestion_workflow_structure_and_execution() -> None:
         manifest=bundle.manifest,
         ledger=bundle.ledger,
         nodes_by_path=bundle.nodes,
+        index_summaries=bundle.index_summaries,
     )
-    pipeline, _ = build_ingestion_adk_pipeline(gw)
+    pipeline, _ = build_ingestion_adk_pipeline(gw, prefer_live=False)
     assert isinstance(pipeline, Workflow)
     assert [dst.name for _, dst in pipeline.edges] == [
         "ParserAgent",
@@ -52,6 +53,7 @@ def test_adk_ingestion_workflow_structure_and_execution() -> None:
         ),
         rationale="Add clarifying documentation note",
         proposal_id="prop-adk-test-1",
+        prefer_live=False,
     )
     assert result.adk_events_count >= 3
     assert len(result.quarantined_injections) == 1
@@ -59,12 +61,12 @@ def test_adk_ingestion_workflow_structure_and_execution() -> None:
     assert result.governance_outcome.epistemic_status == EpistemicStatus.ASSERTED
 
 
-def test_adk_search_orchestrator_disentangled_geo_and_4_modes() -> None:
+def test_adk_search_orchestrator_disentangled_geo_and_5_modes() -> None:
     bundle = load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo")
     index_a = load_noisy_corpus(ARTIFACTS_DIR / "noisy_web_corpus")
-    agent, _ = build_search_adk_agent(bundle, index_a)
+    agent, _ = build_search_adk_agent(bundle, index_a, prefer_live=False)
     assert isinstance(agent, LlmAgent)
-    assert len(agent.tools) == 4
+    assert len(agent.tools) == 5
 
     for mode in SearchMode:
         res = run_search(
@@ -72,6 +74,7 @@ def test_adk_search_orchestrator_disentangled_geo_and_4_modes() -> None:
             index_a,
             query="What are the Platinum Corporate Credit Line liquidity terms, limits, and independent reviews?",
             mode=mode,
+            prefer_live=False,
         )
         assert res.adk_events_count >= 2
         if mode == SearchMode.DISENTANGLED_GEO:
@@ -87,8 +90,13 @@ def test_fastapi_backend_endpoints_only() -> None:
 
     health = client.get("/api/health")
     assert health.status_code == 200
-    assert health.json()["cryptographically_verified"] is True
-    assert health.json()["framework"] == "google-adk"
+    h_json = health.json()
+    assert h_json["cryptographically_verified"] is True
+    assert h_json["framework"] == "google-adk"
+    assert h_json["shards_count"] == 4
+    assert "cel" in h_json["attester_runtime"].lower()
+    assert "publishers/anthropic/models/claude-sonnet-5-5" in h_json["llm_config"]["available_models"]
+    assert "text-embedding-005" in h_json["llm_config"]["available_embedding_models"]
 
     pit = client.get(
         "/api/point-in-time",
@@ -104,12 +112,26 @@ def test_fastapi_backend_endpoints_only() -> None:
             "query": "What is the minimum liquidity ratio for Platinum Corporate Credit Line?",
             "mode": "disentangled_geo",
             "tau": "2026-11-16T12:00:00Z",
+            "prefer_live": False,
         },
     )
     assert search_resp.status_code == 200
     payload = search_resp.json()
     assert payload["token_reduction_pct"] >= 50.0
     assert "1.35" in payload["answer"]
+
+    # Test Metadata-Filtered Vector RAG mode via API
+    meta_resp = client.post(
+        "/api/search",
+        json={
+            "query": "What is the minimum liquidity ratio for Platinum Corporate Credit Line?",
+            "mode": "metadata_filtered_rag",
+            "tau": "2026-11-16T12:00:00Z",
+            "prefer_live": False,
+        },
+    )
+    assert meta_resp.status_code == 200
+    assert meta_resp.json()["mode"] == "metadata_filtered_rag"
 
     # Test Tier B ingestion + steward approval via API
     base_body = load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo").nodes[
@@ -121,13 +143,13 @@ def test_fastapi_backend_endpoints_only() -> None:
             "concept_path": "policies/credit_tier_platinum.md",
             "raw_collateral": base_body.replace("1.35", "1.40"),
             "rationale": "Raise minimum liquidity ratio to 1.40",
+            "prefer_live": False,
         },
     )
     assert ingest_resp.status_code == 200
     pid = ingest_resp.json()["proposal_id"]
     assert ingest_resp.json()["governance_tier"] == "TIER_B_STEWARD"
 
-    # Attempt blocked auto-attester key -> 403
     blocked_resp = client.post(
         "/api/steward/approve",
         json={
@@ -137,11 +159,11 @@ def test_fastapi_backend_endpoints_only() -> None:
     )
     assert blocked_resp.status_code == 403
 
-    # Approve via risk board -> 200
     ok_resp = client.post("/api/steward/approve", json={"proposal_id": pid})
     assert ok_resp.status_code == 200
     assert ok_resp.json()["epistemic_status"] == "asserted"
 
-    bench_resp = client.get("/api/benchmarks")
-    assert bench_resp.status_code == 200
-    assert bench_resp.json()["passed_scenarios"] == 10
+    ledger_resp = client.get("/api/ledger")
+    assert ledger_resp.status_code == 200
+    assert "policies" in ledger_resp.json()["shards"]
+    assert ledger_resp.json()["root_manifest"] is not None

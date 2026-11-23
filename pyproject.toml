@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "okf-gov"
-version = "0.2.0"
-description = "OKF-Gov: Open-knowledge architecture for deterministic LLM grounding, two-tier cryptographic verification, O(NL) selective memory routing, and bounded autonomy."
+version = "0.3.0"
+description = "OKF-Gov: Model-agnostic open knowledge architecture for deterministic LLM grounding, domain-sharded Merkle ledgers, CEL/Wasmtime attested computation, two-level governed routing, and bounded autonomy."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
@@ -13,6 +13,8 @@ dependencies = [
     "google-adk>=1.0.0",
     "google-genai>=1.0.0",
     "google-auth>=2.29.0",
+    "anthropic[vertex]>=0.40.0",
+    "cel-python>=0.1.5",
     "pydantic>=2.0",
     "PyYAML>=6.0",
     "cryptography>=41.0",

@@ -153,6 +153,12 @@ def execute_wasm_attester(
             "Mandatory attester.computation_sha256 pin is missing or malformed (fail-closed)",
         )
 
+    if not contract.computation:
+        return (
+            False,
+            "Mandatory attester.computation binary path is missing (fail-closed)",
+        )
+
     try:
         wasm_path = validate_safe_attester_path(contract.computation, bundle_dir)
     except PathConfinementError as exc:

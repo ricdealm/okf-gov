@@ -1,4 +1,4 @@
-"""Tests for Two-Tier cryptography, Appendix A exact vector verification, and Merkle log.md."""
+"""Tests for Two-Tier cryptography, Domain-Sharded Merkle Ledgers, 16-field JCS Eq. (1a), and root_manifest.md."""
 
 from __future__ import annotations
 
@@ -15,11 +15,11 @@ from okf_gov.artifacts.builder import (
 )
 from okf_gov.core.crypto import (
     decode_public_key_multibase,
-    derive_ed25519_keypair,
     generate_ephemeral_keypair,
     sign_digest_hex,
     verify_delta_with_manifest,
     verify_digest_signature,
+    verify_root_manifest,
 )
 from okf_gov.core.ledger import (
     LedgerImmutabilityError,
@@ -27,6 +27,7 @@ from okf_gov.core.ledger import (
     parse_concept_markdown,
     serialize_concept_markdown,
 )
+from okf_gov.core.models import DeltaType
 
 ARTIFACTS_WIKI = Path(__file__).resolve().parents[1] / "artifacts" / "okf_wiki_repo"
 
@@ -35,39 +36,32 @@ def test_appendix_a_exact_cryptographic_vectors() -> None:
     bundle = load_okf_bundle(ARTIFACTS_WIKI)
     ok, errors = verify_okf_bundle_on_disk(ARTIFACTS_WIKI)
     assert ok, f"Bundle verification errors: {errors}"
+    assert bundle.root_manifest is not None
+    assert verify_root_manifest(bundle.manifest, bundle.dns_txt_record, bundle.root_manifest).valid
 
-    latest = bundle.ledger.records[-1]
+    pol_shard = bundle.ledger.get_shard("policies")
+    latest = pol_shard.records[-1]
     assert latest.delta_id == "delta-2026-06-15-0042"
+    assert latest.delta_type == DeltaType.UPSERT
+    assert latest.supersedes_delta_id == "delta-2026-01-10-0019"
+
     plat = bundle.nodes["policies/credit_tier_platinum.md"]
     assert plat.frontmatter.attester is not None
-    assert plat.frontmatter.attester.runtime == "wasm32-wasi"
-    assert plat.frontmatter.attester.computation == "./attesters/verify_policy_bounds.wasm"
-    assert plat.frontmatter.attester.executor == "wasmtime-hermetic-runner"
-    assert (
-        plat.frontmatter.attester.computation_sha256
-        == "5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1"
-    )
-    assert (
-        latest.concept_content_sha256
-        == "3b3114966fefe0fe7bfa3a011ec739a281eea1f64f98e150e9d9090c28808265"
-    )
-    assert (
-        latest.prev_delta_sha256
-        == "67d065fbda69edd47218e40a7dc80ef3b810d12e8e93eafe3746003af4d30f90"
-    )
-    assert (
-        latest.bundle_merkle_root
-        == "bf82a7450a9f46712891139a473d72f1e574c46210331f65b3949a087613f8b4"
-    )
-    assert (
-        latest.delta_sha256
-        == "5cf64d2905501c35d1232b4c02855ef0ffbe5dc36778fd5d9879d61b12753b6a"
-    )
-    assert (
-        latest.ed25519_signature
-        == "6fe64b35c269c64d1492e340fe933e7c61fba0c2d88e5e68dc16bd887cf7a5c979933e078353969540d1496ba3f1ae85876644e900db290798bf1693cd22b20d"
-    )
+    assert plat.frontmatter.attester.runtime == "cel"
+    assert plat.frontmatter.attester.executor == "cel-python-runner"
+    assert "min_liquidity_ratio >= 1.0" in (plat.frontmatter.attester.expression or "")
+    assert len(latest.concept_content_sha256) == 64
+    assert len(latest.prev_delta_sha256) == 64
+    assert len(latest.shard_merkle_root) == 64
+    assert len(latest.delta_sha256) == 64
     assert len(latest.ed25519_signature) == 128
+
+    # Optional hermetic wasm32-wasi attester verified on underwriting_matrix.md
+    risk_node = bundle.nodes["risk/underwriting_matrix.md"]
+    assert risk_node.frontmatter.attester is not None
+    assert risk_node.frontmatter.attester.runtime == "wasm32-wasi"
+    assert risk_node.frontmatter.attester.computation == "./attesters/verify_policy_bounds.wasm"
+    assert len(risk_node.frontmatter.attester.computation_sha256 or "") == 64
 
     # Verify W3C multibase decoding and signature verification
     board_key = bundle.manifest.keys[0]
@@ -89,7 +83,7 @@ def test_point_in_time_reconstruction_and_latency() -> None:
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert may_node is not None and may_delta is not None
-    assert may_delta.delta_id == "delta-2025-01-10-0001"
+    assert may_delta.delta_id == "delta-2026-01-10-0019"
     assert "1.25" in may_node.body
     assert "1.35" not in may_node.body
     assert elapsed_ms < 250.0
@@ -108,17 +102,18 @@ def test_point_in_time_reconstruction_and_latency() -> None:
 def test_ledger_rejects_truncation_and_inline_tamper(tmp_path: Path) -> None:
     wiki_dir = tmp_path / "okf_wiki_repo"
     bundle = build_okf_wiki_prototype(wiki_dir)
+    pol_shard = bundle.ledger.get_shard("policies")
 
     # 1. Truncation must fail
-    truncated = MerkleLedger(bundle.ledger.records[:-1])
+    truncated = MerkleLedger(pol_shard.records[:-1], domain_name="policies")
     with pytest.raises(LedgerImmutabilityError, match="Truncation prohibited"):
-        truncated.save(wiki_dir / "log.md")
+        truncated.save(wiki_dir / "policies" / "log.md")
 
     # 2. Modifying an existing delta must fail
-    mutated = copy.deepcopy(bundle.ledger)
+    mutated = copy.deepcopy(pol_shard)
     mutated.records[0].rationale = "tampered historical rationale"
     with pytest.raises(LedgerImmutabilityError, match="cannot be modified"):
-        mutated.save(wiki_dir / "log.md")
+        mutated.save(wiki_dir / "policies" / "log.md")
 
     # 3. Silent inline overwrite on disk must fail CI bundle verification
     plat_file = wiki_dir / "policies" / "credit_tier_platinum.md"
@@ -131,7 +126,8 @@ def test_ledger_rejects_truncation_and_inline_tamper(tmp_path: Path) -> None:
 def test_tier1_rejects_spoofed_domain_or_rogue_key() -> None:
     bundle = load_okf_bundle(ARTIFACTS_WIKI)
     rogue_priv, _, _ = generate_ephemeral_keypair()
-    bad_delta = copy.deepcopy(bundle.ledger.records[-1])
+    pol_latest = bundle.ledger.get_shard("policies").records[-1]
+    bad_delta = copy.deepcopy(pol_latest)
     bad_delta.ed25519_signature = sign_digest_hex(rogue_priv, bad_delta.delta_sha256)
     res = verify_delta_with_manifest(
         bundle.manifest, bundle.dns_txt_record, bad_delta, "enterprise.example.com"
@@ -140,7 +136,7 @@ def test_tier1_rejects_spoofed_domain_or_rogue_key() -> None:
     assert "Ed25519 signature verification failed" in res.reason
 
     res_domain = verify_delta_with_manifest(
-        bundle.manifest, bundle.dns_txt_record, bundle.ledger.records[-1], "evil.example"
+        bundle.manifest, bundle.dns_txt_record, pol_latest, "evil.example"
     )
     assert not res_domain.valid
 

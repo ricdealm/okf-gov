@@ -1,4 +1,4 @@
-"""Configuration models and loader for Gemini (Agents Platform / Vertex AI & Developer API)."""
+"""Configuration models and loader for live multi-model Agents Platform (Vertex AI), Gemini API, and local endpoints."""
 
 from __future__ import annotations
 
@@ -13,19 +13,29 @@ from pydantic import BaseModel, Field, field_validator
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_LLM_CONFIG_PATH = PROJECT_ROOT / "config" / "llm_config.yaml"
 
+DEFAULT_AVAILABLE_MODELS = [
+    "gemini-4-hydrogen",
+    "publishers/anthropic/models/claude-sonnet-5-5",
+]
+DEFAULT_AVAILABLE_EMBEDDING_MODELS = [
+    "gemini-embedding-2",
+    "text-embedding-005",
+]
+
 
 class LlmExecutionMode(str, Enum):
-    """Default execution mode for Google ADK agents."""
+    """Execution mode for Google ADK agents and evaluation."""
 
-    DETERMINISTIC = "deterministic"
     LIVE = "live"
+    DETERMINISTIC = "deterministic"
 
 
 class LiveLlmProvider(str, Enum):
-    """Supported live Gemini backends for Google ADK."""
+    """Supported live LLM and embedding backends."""
 
     AGENTS_PLATFORM = "agents_platform"
     GEMINI_API = "gemini_api"
+    LOCAL_ENDPOINT = "local_endpoint"
 
 
 class AgentsPlatformConfig(BaseModel):
@@ -37,12 +47,19 @@ class AgentsPlatformConfig(BaseModel):
     project_number: str = "952650527262"
     region: str = "Global"
     quota_project_id: str | None = "nonprod-svc-1k9s"
+    anthropic_region: str = "global"
     api_version: str | None = None
 
     @property
     def normalized_location(self) -> str:
         """Normalize GCP region/location string (e.g. 'Global' -> 'global')."""
         cleaned = self.region.strip().lower()
+        return cleaned or "global"
+
+    @property
+    def normalized_anthropic_region(self) -> str:
+        """Normalize Vertex AI Anthropic region string."""
+        cleaned = self.anthropic_region.strip().lower()
         return cleaned or "global"
 
 
@@ -52,16 +69,32 @@ class GeminiApiConfig(BaseModel):
     api_key_env: str = "GOOGLE_API_KEY"
 
 
-class LlmRuntimeConfig(BaseModel):
-    """Top-level configuration: deterministic by default, gemini-4-hydrogen + gemini-embedding-2 when live."""
+class LocalEndpointConfig(BaseModel):
+    """OpenAI-compatible local LLM & embedding endpoint (Ollama / vLLM / LM Studio / TEI)."""
 
-    default_mode: LlmExecutionMode = LlmExecutionMode.DETERMINISTIC
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:11434/v1"
+    api_key_env: str = "LOCAL_LLM_API_KEY"
+    model: str | None = None
+    embedding_model: str | None = None
+
+
+class LlmRuntimeConfig(BaseModel):
+    """Top-level multi-model & multi-embedding runtime configuration (live-first)."""
+
+    default_mode: LlmExecutionMode = LlmExecutionMode.LIVE
     live_provider: LiveLlmProvider = LiveLlmProvider.AGENTS_PLATFORM
     model: str = "gemini-4-hydrogen"
+    available_models: list[str] = Field(default_factory=lambda: list(DEFAULT_AVAILABLE_MODELS))
     embedding_model: str = "gemini-embedding-2"
+    available_embedding_models: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_AVAILABLE_EMBEDDING_MODELS)
+    )
     embedding_dimensions: int = 384
+    embedding_cache_path: str = ".okf_cache/embeddings.sqlite"
     agents_platform: AgentsPlatformConfig = Field(default_factory=AgentsPlatformConfig)
     gemini_api: GeminiApiConfig = Field(default_factory=GeminiApiConfig)
+    local_endpoint: LocalEndpointConfig = Field(default_factory=LocalEndpointConfig)
 
     @field_validator("live_provider", mode="before")
     @classmethod
@@ -72,6 +105,8 @@ class LlmRuntimeConfig(BaseModel):
                 return LiveLlmProvider.AGENTS_PLATFORM.value
             if norm in ("gemini_api", "ai_studio", "aistudio"):
                 return LiveLlmProvider.GEMINI_API.value
+            if norm in ("local", "local_endpoint", "ollama", "vllm", "openai_compatible"):
+                return LiveLlmProvider.LOCAL_ENDPOINT.value
         return value
 
     @field_validator("default_mode", mode="before")
@@ -85,13 +120,18 @@ class LlmRuntimeConfig(BaseModel):
                 return LlmExecutionMode.DETERMINISTIC.value
         return value
 
+    @property
+    def resolved_embedding_cache_path(self) -> Path:
+        raw = Path(self.embedding_cache_path)
+        return raw if raw.is_absolute() else (PROJECT_ROOT / raw)
+
 
 def _parse_bool_env(raw: str) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on", "live")
 
 
 def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
-    """Load LLM configuration from YAML file and apply environment variable overrides."""
+    """Load LLM & embedding configuration from YAML file and apply environment variable overrides."""
     env_path = os.environ.get("OKF_GOV_CONFIG_PATH")
     resolved_path = (
         Path(config_path)
@@ -125,7 +165,7 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
             {**cfg.model_dump(), "live_provider": provider_env}
         )
 
-    model_env = os.environ.get("OKF_GOV_GEMINI_MODEL")
+    model_env = os.environ.get("OKF_GOV_LLM_MODEL") or os.environ.get("OKF_GOV_GEMINI_MODEL")
     if model_env:
         cfg.model = model_env.strip()
 
@@ -150,5 +190,14 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
     region_env = os.environ.get("OKF_GOV_GCP_REGION") or os.environ.get("GOOGLE_CLOUD_LOCATION")
     if region_env:
         cfg.agents_platform.region = region_env.strip()
+
+    anth_region_env = os.environ.get("OKF_GOV_ANTHROPIC_REGION")
+    if anth_region_env:
+        cfg.agents_platform.anthropic_region = anth_region_env.strip()
+
+    local_url_env = os.environ.get("OKF_GOV_LOCAL_BASE_URL")
+    if local_url_env:
+        cfg.local_endpoint.enabled = True
+        cfg.local_endpoint.base_url = local_url_env.strip()
 
     return cfg

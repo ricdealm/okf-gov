@@ -1,6 +1,6 @@
-# `schemas/` Segment Index (`schemas/index.md`)
+# `schemas/` Domain Index (`schemas/index.md`)
 
-Directory summary for `schemas/` nodes (MeanPooling semantic anchor).
+Deterministic template-generated domain summary for `schemas/`.
 
 ## Concepts
-- [Credit Exposure Table Schema](credit_exposure_table.md) — Credit Exposure Table Schema (Data Table Schema) — tags: [schema, bigquery, dataplex, credit-exposure]
+- [Credit Exposure Table Schema](credit_exposure_table.md) — Credit Exposure Table Schema (Data Table Schema) — tags: [bigquery, credit-exposure, dataplex, schema]

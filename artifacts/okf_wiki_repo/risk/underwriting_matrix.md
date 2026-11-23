@@ -16,7 +16,6 @@ stale_after: '2027-01-01T00:00:00Z'
 sources:
 - author: Enterprise Risk Committee
   last_modified: '2026-01-15T09:00:00Z'
-  usage_count: 875
   license: Internal-Canonical
 attester:
   runtime: wasm32-wasi
@@ -27,7 +26,7 @@ attester:
   computation_sha256: 5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1
   executor: wasmtime-hermetic-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: b379ee85ee3aec54798cab22712d49676c33b1ebfa21d955a94eeb16176dcc54
+content_sha256: 19f0ddc1195d77cb58355ef6c9bca0ef232ca7890166973bd9d287f03e5674df
 last_delta_id: delta-2026-01-15-0003
 ---
 

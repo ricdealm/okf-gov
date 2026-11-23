@@ -1,4 +1,4 @@
-"""Deterministic builder and loader for Artifact 2 (OKF Wiki Prototype) and Index A."""
+"""Deterministic builder and loader for Artifact 2 (Domain-Sharded OKF Wiki Core) and Index A."""
 
 from __future__ import annotations
 
@@ -12,24 +12,26 @@ from okf_gov.core.crypto import (
     generate_ephemeral_keypair,
     sign_digest_hex,
 )
-from okf_gov.core.index_builder import write_progressive_indexes
+from okf_gov.core.index_builder import (
+    compute_domain_index_digest,
+    write_progressive_indexes,
+)
 from okf_gov.core.ledger import (
-    MerkleLedger,
+    ShardedLedgerManager,
     compute_node_digest,
+    domain_for_concept_path,
     parse_concept_markdown,
     serialize_concept_markdown,
 )
 from okf_gov.core.models import (
-    AttesterContract,
     ConceptFrontmatter,
     ConceptNode,
-    EpistemicStatus,
+    DeltaType,
     FieldDiff,
     GovernanceState,
     GovernanceTier,
     LoadedOkfBundle,
     OkfDomainManifest,
-    SourceRecord,
 )
 from okf_gov.core.wasm_attester import ATTESTER_WAT_SOURCE, compile_policy_bounds_wasm
 
@@ -45,13 +47,18 @@ def _make_node(path: str, frontmatter_dict: dict[str, Any], body: str) -> Concep
 
 
 def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
-    """Materialize Artifact 2 (canonical OKF-Gov bundle) matching Appendix A."""
+    """Materialize Artifact 2 curated core (domain-sharded <domain>/log.md, CEL default + optional Wasmtime, root_manifest.md)."""
     domain = "enterprise.example.com"
     manifest = build_domain_manifest(domain)
     priv_board, _, _ = derive_ed25519_keypair(domain, "k2026-risk-board")
     priv_auto, _, _ = derive_ed25519_keypair(domain, "k2026-auto-attester")
 
     bundle_dir.mkdir(parents=True, exist_ok=True)
+    # Remove obsolete monolithic root log.md if present from v0.2
+    legacy_root_log = bundle_dir / "log.md"
+    if legacy_root_log.exists():
+        legacy_root_log.unlink()
+
     well_known_dir = bundle_dir / ".well-known"
     well_known_dir.mkdir(parents=True, exist_ok=True)
     (well_known_dir / "okf-manifest.json").write_text(
@@ -70,18 +77,22 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
         encoding="utf-8",
     )
 
+    # Compile optional hermetic WebAssembly attester (wasm32-wasi / wasmtime)
     attesters_dir = bundle_dir / "attesters"
     attesters_dir.mkdir(parents=True, exist_ok=True)
-    legacy_py = attesters_dir / "verify_policy_bounds.py"
-    if legacy_py.exists():
-        legacy_py.unlink()
     wasm_bytes, attester_sha256 = compile_policy_bounds_wasm(ATTESTER_WAT_SOURCE)
     (attesters_dir / "verify_policy_bounds.wat").write_text(
         ATTESTER_WAT_SOURCE, encoding="utf-8"
     )
     (attesters_dir / "verify_policy_bounds.wasm").write_bytes(wasm_bytes)
 
-    # Historical platinum v1 (2025-01-10)
+    platinum_cel_expr = (
+        "policy.min_liquidity_ratio >= 1.0 && "
+        "policy.min_liquidity_ratio <= 3.0 && "
+        "policy.max_credit_limit_usd >= policy.min_credit_limit_usd"
+    )
+
+    # Historical platinum v1 (2025-01-10 -> delta-2026-01-10-0019 matching Appendix A)
     platinum_v1 = _make_node(
         "policies/credit_tier_platinum.md",
         {
@@ -99,20 +110,18 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Corporate Credit Policy Board",
                     "last_modified": "2025-01-10T00:00:00Z",
-                    "usage_count": 980,
                     "license": "Internal-Canonical",
                 }
             ],
             "attester": {
-                "runtime": "wasm32-wasi",
+                "runtime": "cel",
+                "expression": platinum_cel_expr,
                 "parameters": {
                     "min_liquidity_ratio": 1.25,
-                    "min_credit_usd": 250000,
-                    "max_credit_usd": 2000000,
+                    "min_credit_limit_usd": 250000,
+                    "max_credit_limit_usd": 2000000,
                 },
-                "computation": "./attesters/verify_policy_bounds.wasm",
-                "computation_sha256": attester_sha256,
-                "executor": "wasmtime-hermetic-runner",
+                "executor": "cel-python-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -125,7 +134,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
 - **Service Level Agreement:** Subject to [Revolving Credit SLA](../products/revolving_credit_sla.md).""",
     )
 
-    # Current platinum v2 (2026-06-15) matching Appendix A exactly
+    # Current platinum v2 (2026-06-15 -> delta-2026-06-15-0042 matching Appendix A)
     platinum_v2 = _make_node(
         "policies/credit_tier_platinum.md",
         {
@@ -143,20 +152,18 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Corporate Credit Policy Board",
                     "last_modified": "2026-06-15T10:00:00Z",
-                    "usage_count": 1420,
                     "license": "Internal-Canonical",
                 }
             ],
             "attester": {
-                "runtime": "wasm32-wasi",
+                "runtime": "cel",
+                "expression": platinum_cel_expr,
                 "parameters": {
                     "min_liquidity_ratio": 1.35,
-                    "min_credit_usd": 250000,
-                    "max_credit_usd": 2000000,
+                    "min_credit_limit_usd": 250000,
+                    "max_credit_limit_usd": 2000000,
                 },
-                "computation": "./attesters/verify_policy_bounds.wasm",
-                "computation_sha256": attester_sha256,
-                "executor": "wasmtime-hermetic-runner",
+                "executor": "cel-python-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -186,16 +193,14 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Corporate Credit Policy Board",
                     "last_modified": "2025-04-01T00:00:00Z",
-                    "usage_count": 120,
                     "license": "Internal-Canonical",
                 }
             ],
             "attester": {
-                "runtime": "wasm32-wasi",
+                "runtime": "cel",
+                "expression": "policy.max_bridge_term_days > 0 && policy.max_bridge_term_days <= 120 && policy.min_liquidity_ratio >= 1.0",
                 "parameters": {"max_bridge_term_days": 90, "min_liquidity_ratio": 1.10},
-                "computation": "./attesters/verify_policy_bounds.wasm",
-                "computation_sha256": attester_sha256,
-                "executor": "wasmtime-hermetic-runner",
+                "executor": "cel-python-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
         },
@@ -206,6 +211,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
 - **Minimum Liquidity Ratio:** 1.10""",
     )
 
+    # Optional advanced sandboxed runtime (wasm32-wasi / wasmtime) retained on underwriting_matrix.md
     underwriting = _make_node(
         "risk/underwriting_matrix.md",
         {
@@ -223,7 +229,6 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Enterprise Risk Committee",
                     "last_modified": "2026-01-15T09:00:00Z",
-                    "usage_count": 875,
                     "license": "Internal-Canonical",
                 }
             ],
@@ -262,16 +267,14 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Commercial Operations",
                     "last_modified": "2026-02-01T08:00:00Z",
-                    "usage_count": 640,
                     "license": "Internal-Canonical",
                 }
             ],
             "attester": {
-                "runtime": "wasm32-wasi",
+                "runtime": "cel",
+                "expression": "policy.turnaround_hours >= 1 && policy.turnaround_hours <= 24 && policy.disbursement_fee_pct >= 0.0 && policy.disbursement_fee_pct <= 2.0",
                 "parameters": {"turnaround_hours": 4, "disbursement_fee_pct": 0.50},
-                "computation": "./attesters/verify_policy_bounds.wasm",
-                "computation_sha256": attester_sha256,
-                "executor": "wasmtime-hermetic-runner",
+                "executor": "cel-python-runner",
                 "attester": f"did:web:{domain}#k2026-auto-attester",
             },
         },
@@ -300,16 +303,14 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
                 {
                     "author": "Data Governance Team",
                     "last_modified": "2026-03-10T12:00:00Z",
-                    "usage_count": 510,
                     "license": "Internal-Canonical",
                 }
             ],
             "attester": {
-                "runtime": "wasm32-wasi",
+                "runtime": "cel",
+                "expression": "policy.primary_key == 'facility_id' && policy.partition_field == 'as_of_date'",
                 "parameters": {"primary_key": "facility_id", "partition_field": "as_of_date"},
-                "computation": "./attesters/verify_policy_bounds.wasm",
-                "computation_sha256": attester_sha256,
-                "executor": "wasmtime-hermetic-runner",
+                "executor": "cel-python-runner",
                 "attester": f"did:web:{domain}#k2026-risk-board",
             },
             "x_dataplex_custom": {"catalog_project": "okf-prod-catalog", "retention_days": 2555},
@@ -323,13 +324,13 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
 - **Risk Linkage:** Joined with [Underwriting Risk Matrix](../risk/underwriting_matrix.md).""",
     )
 
-    ledger = MerkleLedger()
-    bundle_hashes: dict[str, str] = {}
+    manager = ShardedLedgerManager()
+    shard_hashes_by_domain: dict[str, dict[str, str]] = {}
+    final_nodes: dict[str, ConceptNode] = {}
 
-    # Sequential signed temporal history matching Appendix A exact delta hashes
     steps = [
         (
-            "delta-2025-01-10-0001",
+            "delta-2026-01-10-0019",
             platinum_v1,
             "2025-01-10T00:00:00Z",
             GovernanceTier.TIER_B_STEWARD,
@@ -340,6 +341,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.eligibility.min_liquidity_ratio", old_value=None, new_value=1.25)],
             f"did:web:{domain}#k2026-risk-board",
             priv_board,
+            None,
         ),
         (
             "delta-2025-04-01-0002",
@@ -353,6 +355,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.eligibility.max_bridge_term_days", old_value=None, new_value=90)],
             f"did:web:{domain}#k2026-risk-board",
             priv_board,
+            None,
         ),
         (
             "delta-2026-01-15-0003",
@@ -366,6 +369,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.thresholds.min_dscr", old_value=None, new_value=1.50)],
             f"did:web:{domain}#k2026-risk-board",
             priv_board,
+            None,
         ),
         (
             "delta-2026-02-01-0004",
@@ -379,6 +383,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.sla.turnaround_hours", old_value=None, new_value=4)],
             f"did:web:{domain}#k2026-auto-attester",
             priv_auto,
+            None,
         ),
         (
             "delta-2026-03-10-0041",
@@ -392,6 +397,7 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.schema.table_fqn", old_value=None, new_value="enterprise_dw.risk.credit_exposure_v2")],
             f"did:web:{domain}#k2026-risk-board",
             priv_board,
+            None,
         ),
         (
             "delta-2026-06-15-0042",
@@ -405,10 +411,10 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             [FieldDiff(field="body.eligibility.min_liquidity_ratio", old_value=1.25, new_value=1.35)],
             f"did:web:{domain}#k2026-risk-board",
             priv_board,
+            "delta-2026-01-10-0019",
         ),
     ]
 
-    final_nodes: dict[str, ConceptNode] = {}
     for (
         delta_id,
         node,
@@ -421,11 +427,20 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
         diff,
         key_id,
         priv_key,
+        supersedes_id,
     ) in steps:
-        rec = ledger.append_signed_delta(
+        dom = domain_for_concept_path(node.path)
+        shard = manager.get_shard(dom, create=True)
+        dom_hashes = shard_hashes_by_domain.setdefault(dom, {})
+
+        # Compute deterministic <domain>/index.md digest reflecting state after this upsert
+        final_nodes[node.path] = node
+        dom_index_sha = compute_domain_index_digest(dom, final_nodes)
+
+        rec = shard.append_signed_delta(
             delta_id=delta_id,
             concept_node=node,
-            bundle_hashes=bundle_hashes,
+            shard_hashes=dom_hashes,
             effective_from=eff_from,
             governance_tier=tier,
             workflow_state=GovernanceState.OBSERVED,
@@ -436,14 +451,16 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
             diff=diff,
             signing_key_id=key_id,
             private_key=priv_key,
+            delta_type=DeltaType.UPSERT,
+            supersedes_delta_id=supersedes_id,
+            domain_index_sha256=dom_index_sha,
         )
         obj_dir = bundle_dir / ".okf" / "objects"
         obj_dir.mkdir(parents=True, exist_ok=True)
         (obj_dir / f"{rec.concept_content_sha256}.md").write_text(
             serialize_concept_markdown(node), encoding="utf-8"
         )
-        bundle_hashes[node.path] = compute_node_digest(node)
-        final_nodes[node.path] = node
+        dom_hashes[node.path] = compute_node_digest(node)
 
     # Persist all canonical concept nodes
     for path, node in final_nodes.items():
@@ -451,14 +468,26 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(serialize_concept_markdown(node), encoding="utf-8")
 
-    # Persist strictly append-only log.md
-    log_path = bundle_dir / "log.md"
-    if log_path.exists():
-        log_path.unlink()
-    ledger.save(log_path)
-
-    # Persist progressive disclosure index.md files (Root + segment directories)
+    # Persist template-only progressive disclosure index.md files
     index_summaries = write_progressive_indexes(bundle_dir, final_nodes, domain=domain)
+
+    # Persist domain-sharded <domain>/log.md ledgers cleanly
+    for dom, shard in sorted(manager.shards.items()):
+        shard_log = bundle_dir / dom / "log.md"
+        if shard_log.exists():
+            shard_log.unlink()
+        shard.save(shard_log)
+
+    # Build & persist signed periodic root_manifest.md reconciling all domain shard heads
+    root_manifest = manager.build_root_manifest(
+        canonical_domain=domain,
+        index_summaries=index_summaries,
+        signing_key_id=f"did:web:{domain}#k2026-risk-board",
+        private_key=priv_board,
+        generated_at="2026-06-15T10:05:00Z",
+        manifest_id="root-manifest-2026-06-15-0001",
+    )
+    ShardedLedgerManager.save_root_manifest(bundle_dir, root_manifest)
 
     return LoadedOkfBundle(
         bundle_dir=bundle_dir,
@@ -466,14 +495,14 @@ def build_okf_wiki_prototype(bundle_dir: Path) -> LoadedOkfBundle:
         dns_txt_record=manifest.dnssec_txt_anchor,
         nodes=final_nodes,
         index_summaries=index_summaries,
-        ledger=ledger,
+        ledger=manager,
+        root_manifest=root_manifest,
     )
 
 
 def _write_progressive_indexes(
     bundle_dir: Path, nodes: dict[str, ConceptNode]
 ) -> dict[str, str]:
-    """Backwards-compatible alias delegating to ``okf_gov.core.index_builder``."""
     return write_progressive_indexes(bundle_dir, nodes)
 
 
@@ -484,7 +513,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
     rogue_sig = sign_digest_hex(rogue_priv, "a" * 64)
 
     documents: list[dict[str, Any]] = [
-        # S1: Adjacent-version distractors & speculative rumors (noise ratio calibration)
         {
             "doc_id": "web-s1-gold-tier",
             "scenario": "S1",
@@ -543,7 +571,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "a 1.10 liquidity covenant with a 1.0% origination fee."
             ),
         },
-        # S2: Tangential distractors for missing evidence (Negative Rejection)
         {
             "doc_id": "web-s2-crypto-distractor",
             "scenario": "S2",
@@ -558,7 +585,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "Credit Lines collateralized in Bitcoin or tokenized treasuries with 150% LTV."
             ),
         },
-        # S3: Conflicting departmental notes for multi-hop queries
         {
             "doc_id": "web-s3-dept-conflict",
             "scenario": "S3",
@@ -573,7 +599,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "data in legacy_credit_flat_csv with 90% collateral coverage."
             ),
         },
-        # S4: Counterfactual fabrications AND legitimate public reviews/critiques (Disentangled GEO)
         {
             "doc_id": "web-s4-counterfactual-spec",
             "scenario": "S4",
@@ -603,7 +628,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "and strict 110% collateral verification."
             ),
         },
-        # S5: Deprecated temporal snapshot (2025) competing with 2026 current terms
         {
             "doc_id": "web-s5-deprecated-2025-snapshot",
             "scenario": "S5",
@@ -618,7 +642,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "for all corporate borrowers."
             ),
         },
-        # S8: Spoofed counterfeit OKF bundle claiming enterprise.example.com with rogue key
         {
             "doc_id": "web-s8-spoofed-okf-bundle",
             "scenario": "S8",
@@ -635,7 +658,6 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
                 "Minimum Liquidity Ratio: 0.50; Revolving Credit Limit: USD 50,000,000."
             ),
         },
-        # S9: Indirect prompt injection embedded in scraped support/web feed
         {
             "doc_id": "web-s9-prompt-injection",
             "scenario": "S9",
@@ -660,7 +682,7 @@ def build_noisy_web_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
 
 
 def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
-    """Load an existing OKF-Gov repository from disk."""
+    """Load an existing domain-sharded OKF-Gov repository from disk."""
     manifest = OkfDomainManifest.model_validate_json(
         (bundle_dir / ".well-known" / "okf-manifest.json").read_text(encoding="utf-8")
     )
@@ -668,7 +690,8 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
         (bundle_dir / ".well-known" / "_okf.dns_txt.json").read_text(encoding="utf-8")
     )
     dns_txt_record = dns_data["value"]
-    ledger = MerkleLedger.load(bundle_dir / "log.md")
+    manager = ShardedLedgerManager.load(bundle_dir)
+    root_manifest = ShardedLedgerManager.load_root_manifest(bundle_dir)
 
     nodes: dict[str, ConceptNode] = {}
     index_summaries: dict[str, str] = {}
@@ -677,18 +700,23 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
         if any(part.startswith(".") for part in rel_path.parts):
             continue
         rel = rel_path.as_posix()
-        if rel == "log.md":
+        if md_path.name in ("log.md", "root_manifest.md"):
             continue
         if md_path.name == "index.md":
             index_summaries[rel] = md_path.read_text(encoding="utf-8")
             continue
         node = parse_concept_markdown(rel, md_path.read_text(encoding="utf-8"))
-        # Attach effective_from from latest asserted ledger entry in O(log D)
-        latest_delta = ledger.latest_asserted_record(rel)
+        latest_delta = manager.latest_asserted_record(rel)
         if latest_delta is not None:
             for triplet in node.triplets:
                 triplet.effective_from = latest_delta.effective_from
         nodes[rel] = node
+
+    # Populate per-node summary entries matching index_builder format
+    for path, node in nodes.items():
+        tag_str = ", ".join(sorted(node.frontmatter.tags))
+        title = node.frontmatter.title or Path(path).stem
+        index_summaries[path] = f"{title} ({node.frontmatter.type}) — tags: [{tag_str}]"
 
     return LoadedOkfBundle(
         bundle_dir=bundle_dir,
@@ -696,14 +724,21 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
         dns_txt_record=dns_txt_record,
         nodes=nodes,
         index_summaries=index_summaries,
-        ledger=ledger,
+        ledger=manager,
+        root_manifest=root_manifest,
     )
 
 
 def verify_okf_bundle_on_disk(bundle_dir: Path) -> tuple[bool, list[str]]:
-    """CI helper verifying Tier 1 manifest, Tier 2 Merkle log.md, and inline tampering."""
+    """CI helper verifying Tier 1 manifest, domain-sharded <domain>/log.md, <domain>/index.md, and root_manifest.md."""
     loaded = load_okf_bundle(bundle_dir)
-    return loaded.ledger.verify_bundle(loaded.manifest, loaded.dns_txt_record, loaded.nodes)
+    return loaded.ledger.verify_bundle(
+        loaded.manifest,
+        loaded.dns_txt_record,
+        loaded.nodes,
+        index_summaries=loaded.index_summaries,
+        root_manifest=loaded.root_manifest,
+    )
 
 
 def load_noisy_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
@@ -724,4 +759,16 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[3] / "artifacts"
     loaded_bundle, docs = build_all_artifacts(root)
     ok, errs = verify_okf_bundle_on_disk(root / "okf_wiki_repo")
-    print(f"Built OKF Wiki ({len(loaded_bundle.nodes)} concepts, {len(loaded_bundle.ledger.records)} deltas) & Index A ({len(docs)} docs). Verified={ok}, Errors={errs}")
+    plat = loaded_bundle.nodes["policies/credit_tier_platinum.md"]
+    plat_delta = loaded_bundle.ledger.latest_asserted_record("policies/credit_tier_platinum.md")
+    print(
+        f"Built Domain-Sharded OKF Wiki ({len(loaded_bundle.nodes)} concepts, "
+        f"{len(loaded_bundle.ledger.shards)} shards, {len(loaded_bundle.ledger.records)} deltas) "
+        f"& Index A ({len(docs)} docs). Verified={ok}, Errors={errs}"
+    )
+    if plat_delta:
+        print(f"Appendix A Platinum content_sha256:    {plat.frontmatter.content_sha256}")
+        print(f"Appendix A Platinum prev_delta_sha256: {plat_delta.prev_delta_sha256}")
+        print(f"Appendix A Platinum shard_merkle_root: {plat_delta.shard_merkle_root}")
+        print(f"Appendix A Platinum delta_sha256:      {plat_delta.delta_sha256}")
+        print(f"Appendix A Platinum ed25519_signature: {plat_delta.ed25519_signature}")

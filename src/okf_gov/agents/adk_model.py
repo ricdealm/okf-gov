@@ -1,4 +1,4 @@
-"""Google ADK BaseLlm adapter supporting offline deterministic execution, Agents Platform (Vertex AI), and Gemini API."""
+"""Google ADK multi-model adapter supporting Agents Platform (Gemini + Claude on Vertex AI), Gemini API, and local OpenAI-compatible endpoints."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import google.auth
+import httpx
+from google import genai
 from google.adk.models import Gemini
 from google.adk.models.base_llm import BaseLlm, LlmCapabilities
 from google.adk.models.llm_request import LlmRequest
@@ -25,17 +27,31 @@ from okf_gov.core.config import (
 )
 
 
-class OkfDeterministicLlm(BaseLlm):
-    """Offline-capable deterministic ``BaseLlm`` for Google ADK ``LlmAgent`` & ``SequentialAgent``.
+def is_anthropic_model(model_name: str) -> bool:
+    """Return True when ``model_name`` targets an Anthropic Claude model."""
+    lower = model_name.strip().lower()
+    return "claude" in lower or lower.startswith("publishers/anthropic/")
 
-    Executes real ADK tool-calling loops (FunctionCall -> Runner tool execution ->
-    FunctionResponse -> grounded synthesis) inside ``InMemoryRunner`` without requiring
-    network access or API keys during deterministic S1–S10 CI evaluations.
+
+def normalize_vertex_anthropic_model(model_name: str) -> str:
+    """Extract the bare Vertex AI Anthropic model identifier from a publisher resource path."""
+    cleaned = model_name.strip()
+    marker = "publishers/anthropic/models/"
+    if marker in cleaned:
+        return cleaned.split(marker, 1)[1].strip()
+    return cleaned
+
+
+class OkfDeterministicLlm(BaseLlm):
+    """Lightweight unit-test state-machine ``BaseLlm`` for offline non-LLM ADK plumbing tests.
+
+    NOTE: Benchmarks and evaluation suites execute against real live models (Google Cloud
+    Agents Platform / Vertex AI or configured local endpoints), never against this test stub.
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    model: str = "okf-deterministic-grounded-v1"
+    model: str = "okf-unit-test-stub"
     tool_selector: Callable[[LlmRequest], tuple[str, dict[str, Any]] | None] | None = Field(
         default=None, exclude=True
     )
@@ -76,9 +92,6 @@ class OkfDeterministicLlm(BaseLlm):
     ) -> AsyncGenerator[LlmResponse, None]:
         func_responses = self._extract_function_responses(llm_request)
         has_tools = bool(llm_request.tools_dict)
-
-        # Turn 1: If tools exist and no tool response has arrived yet in this turn sequence,
-        # emit a deterministic FunctionCall into the ADK Runner.
         last_content = llm_request.contents[-1] if llm_request.contents else None
         last_has_fr = bool(
             last_content
@@ -116,7 +129,6 @@ class OkfDeterministicLlm(BaseLlm):
             )
             return
 
-        # Turn 2: Synthesize grounded response strictly from FunctionResponse outputs
         if self.response_synthesizer is not None:
             text_out = self.response_synthesizer(llm_request, func_responses)
         elif func_responses:
@@ -134,9 +146,110 @@ class OkfDeterministicLlm(BaseLlm):
         )
 
 
-def build_agents_platform_gemini(cfg: LlmRuntimeConfig) -> Gemini:
+class OpenAICompatibleLocalLlm(BaseLlm):
+    """Google ADK ``BaseLlm`` adapter for user-configured local OpenAI-compatible endpoints (Ollama/vLLM)."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    model: str
+    base_url: str = "http://127.0.0.1:11434/v1"
+    api_key: str | None = None
+    timeout_s: float = 120.0
+
+    @property
+    def capabilities(self) -> LlmCapabilities:
+        return LlmCapabilities(output_schema_and_tools=True)
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        messages: list[dict[str, Any]] = []
+        sys_inst = getattr(getattr(llm_request, "config", None), "system_instruction", None)
+        if sys_inst:
+            messages.append({"role": "system", "content": str(sys_inst)})
+
+        for content in llm_request.contents or []:
+            role = "assistant" if content.role == "model" else "user"
+            text_parts: list[str] = []
+            for part in content.parts or []:
+                if getattr(part, "text", None):
+                    text_parts.append(part.text)
+                elif getattr(part, "function_response", None):
+                    fr = part.function_response
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": fr.id or fr.name,
+                            "name": fr.name,
+                            "content": json.dumps(fr.response or {}, ensure_ascii=False),
+                        }
+                    )
+            if text_parts:
+                messages.append({"role": role, "content": "\n".join(text_parts)})
+
+        tools_payload: list[dict[str, Any]] = []
+        for tool_name, tool_obj in (llm_request.tools_dict or {}).items():
+            desc = getattr(tool_obj, "description", "") or f"Invoke {tool_name}"
+            tools_payload.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_name,
+                        "description": desc,
+                        "parameters": {"type": "object", "properties": {}},
+                    },
+                }
+            )
+
+        body: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0.0,
+        }
+        if tools_payload:
+            body["tools"] = tools_payload
+
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        endpoint = f"{self.base_url.rstrip('/')}/chat/completions"
+        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+            resp = await client.post(endpoint, json=body, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
+
+        choice = data["choices"][0]["message"]
+        parts: list[types.Part] = []
+        for tc in choice.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+            except json.JSONDecodeError:
+                parsed_args = {}
+            part = types.Part.from_function_call(name=fn["name"], args=parsed_args)
+            if part.function_call is not None and tc.get("id"):
+                part.function_call.id = tc["id"]
+            parts.append(part)
+        if choice.get("content"):
+            parts.append(types.Part.from_text(text=str(choice["content"])))
+        if not parts:
+            parts.append(types.Part.from_text(text=""))
+
+        yield LlmResponse(
+            content=types.Content(role="model", parts=parts),
+            partial=False,
+            turn_complete=True,
+        )
+
+
+def build_agents_platform_gemini(
+    cfg: LlmRuntimeConfig, *, model_name: str | None = None
+) -> Gemini:
     """Instantiate Google ADK ``Gemini`` configured for Agents Platform (Vertex AI) with ADC."""
     ap = cfg.agents_platform
+    target_model = (model_name or cfg.model).strip()
     quota_project = ap.quota_project_id or ap.project_id
     client_kwargs: dict[str, Any] = {
         "enterprise": ap.enterprise,
@@ -147,31 +260,54 @@ def build_agents_platform_gemini(cfg: LlmRuntimeConfig) -> Gemini:
         creds, _ = google.auth.default(quota_project_id=quota_project)
         client_kwargs["credentials"] = creds
     except DefaultCredentialsError:
-        # Allow lazy client initialization / unit test inspection when ADC is not present on disk
         pass
 
     return Gemini(
-        model=cfg.model,
+        model=target_model,
         api_version=ap.api_version,
         client_kwargs=client_kwargs,
     )
+
+
+def build_agents_platform_claude(
+    cfg: LlmRuntimeConfig, *, model_name: str | None = None
+) -> BaseLlm:
+    """Instantiate Google ADK ``Claude`` backed by Vertex AI (``AsyncAnthropicVertex``) with ADC."""
+    from anthropic import AsyncAnthropicVertex
+    from google.adk.models.anthropic_llm import Claude
+
+    ap = cfg.agents_platform
+    raw_model = (model_name or cfg.model).strip()
+    bare_model = normalize_vertex_anthropic_model(raw_model)
+    quota_project = ap.quota_project_id or ap.project_id
+    vertex_kwargs: dict[str, Any] = {
+        "project_id": ap.project_id,
+        "region": ap.normalized_anthropic_region,
+    }
+    try:
+        creds, _ = google.auth.default(quota_project_id=quota_project)
+        vertex_kwargs["credentials"] = creds
+    except DefaultCredentialsError:
+        pass
+
+    client = AsyncAnthropicVertex(**vertex_kwargs)
+    return Claude(model=bare_model, client=client, max_tokens=2048)
 
 
 def resolve_adk_model(
     *,
     prefer_live: bool | None = None,
     provider: str | None = None,
+    model_name: str | None = None,
     config_path: Path | None = None,
     tool_selector: Callable[[LlmRequest], tuple[str, dict[str, Any]] | None] | None = None,
     response_synthesizer: Callable[[LlmRequest, list[dict[str, Any]]], str] | None = None,
 ) -> BaseLlm | str:
     """Resolve Google ADK model according to ``config/llm_config.yaml`` and runtime overrides.
 
-    - When ``prefer_live`` is ``None``, obeys ``default_mode`` from ``config/llm_config.yaml``
-      (or ``OKF_GOV_LLM_MODE``).
-    - When ``prefer_live`` is ``True`` (or ``default_mode == 'live'``), initializes either
-      Google Cloud **Agents Platform / Vertex AI** (using ``gcloud`` ADC credentials) or
-      **Gemini Developer API** (using ``GOOGLE_API_KEY``).
+    Live-first by default: resolves ``gemini-4-hydrogen`` (ADK ``Gemini``),
+    ``publishers/anthropic/models/claude-sonnet-5-5`` (ADK ``Claude`` via Vertex AI),
+    or a user-configured local OpenAI-compatible endpoint.
     """
     cfg = load_llm_config(config_path=config_path)
     use_live = (
@@ -179,6 +315,7 @@ def resolve_adk_model(
         if prefer_live is not None
         else (cfg.default_mode == LlmExecutionMode.LIVE)
     )
+    resolved_model_name = (model_name or cfg.model).strip()
 
     if use_live:
         target_provider = (
@@ -189,18 +326,33 @@ def resolve_adk_model(
             else cfg.live_provider
         )
 
+        if target_provider == LiveLlmProvider.LOCAL_ENDPOINT or (
+            cfg.local_endpoint.enabled and target_provider == LiveLlmProvider.LOCAL_ENDPOINT
+        ):
+            local_model = model_name or cfg.local_endpoint.model or resolved_model_name
+            api_key = os.environ.get(cfg.local_endpoint.api_key_env)
+            return OpenAICompatibleLocalLlm(
+                model=local_model,
+                base_url=cfg.local_endpoint.base_url,
+                api_key=api_key,
+            )
+
         if target_provider == LiveLlmProvider.AGENTS_PLATFORM and cfg.agents_platform.enabled:
-            return build_agents_platform_gemini(cfg)
+            if is_anthropic_model(resolved_model_name):
+                return build_agents_platform_claude(cfg, model_name=resolved_model_name)
+            return build_agents_platform_gemini(cfg, model_name=resolved_model_name)
 
         if target_provider == LiveLlmProvider.GEMINI_API:
             api_key = os.environ.get(cfg.gemini_api.api_key_env)
-            if api_key:
+            if api_key and not is_anthropic_model(resolved_model_name):
                 return Gemini(
-                    model=cfg.model,
+                    model=resolved_model_name,
                     client_kwargs={"api_key": api_key},
                 )
             if cfg.agents_platform.enabled:
-                return build_agents_platform_gemini(cfg)
+                if is_anthropic_model(resolved_model_name):
+                    return build_agents_platform_claude(cfg, model_name=resolved_model_name)
+                return build_agents_platform_gemini(cfg, model_name=resolved_model_name)
 
     return OkfDeterministicLlm(
         tool_selector=tool_selector,
@@ -208,10 +360,110 @@ def resolve_adk_model(
     )
 
 
+def generate_live_text(
+    prompt: str,
+    *,
+    system_instruction: str | None = None,
+    model_name: str | None = None,
+    temperature: float = 0.0,
+    max_tokens: int = 1024,
+    config_path: Path | None = None,
+) -> str:
+    """Invoke the configured live LLM (Gemini, Vertex Claude, or Local Endpoint) for direct inference.
+
+    Used by live LLM-as-a-Judge RAGAS Faithfulness and pluggable Tier A Semantic Entailment.
+    """
+    cfg = load_llm_config(config_path=config_path)
+    target_model = (model_name or cfg.model).strip()
+
+    if cfg.live_provider == LiveLlmProvider.LOCAL_ENDPOINT:
+        local_model = model_name or cfg.local_endpoint.model or target_model
+        api_key = os.environ.get(cfg.local_endpoint.api_key_env)
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        messages: list[dict[str, str]] = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+        messages.append({"role": "user", "content": prompt})
+        resp = httpx.post(
+            f"{cfg.local_endpoint.base_url.rstrip('/')}/chat/completions",
+            json={
+                "model": local_model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            },
+            headers=headers,
+            timeout=120.0,
+        )
+        resp.raise_for_status()
+        return str(resp.json()["choices"][0]["message"]["content"]).strip()
+
+    ap = cfg.agents_platform
+    quota_project = ap.quota_project_id or ap.project_id
+
+    if is_anthropic_model(target_model):
+        from anthropic import AnthropicVertex
+
+        bare_model = normalize_vertex_anthropic_model(target_model)
+        creds, _ = google.auth.default(quota_project_id=quota_project)
+        client = AnthropicVertex(
+            project_id=ap.project_id,
+            region=ap.normalized_anthropic_region,
+            credentials=creds,
+        )
+        kwargs: dict[str, Any] = {
+            "model": bare_model,
+            "max_tokens": max(256, max_tokens),
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system_instruction:
+            kwargs["system"] = system_instruction
+        msg = client.messages.create(**kwargs)
+        texts = [getattr(block, "text", "") for block in msg.content if getattr(block, "text", None)]
+        return "\n".join(texts).strip()
+
+    if cfg.live_provider == LiveLlmProvider.GEMINI_API:
+        api_key = os.environ.get(cfg.gemini_api.api_key_env)
+        if api_key:
+            gclient = genai.Client(api_key=api_key)
+        else:
+            creds, _ = google.auth.default(quota_project_id=quota_project)
+            gclient = genai.Client(
+                enterprise=ap.enterprise,
+                project=ap.project_id,
+                location=ap.normalized_location,
+                credentials=creds,
+            )
+    else:
+        creds, _ = google.auth.default(quota_project_id=quota_project)
+        gclient = genai.Client(
+            enterprise=ap.enterprise,
+            project=ap.project_id,
+            location=ap.normalized_location,
+            credentials=creds,
+        )
+
+    gen_cfg = types.GenerateContentConfig(
+        temperature=temperature,
+        max_output_tokens=max(512, max_tokens),
+        system_instruction=system_instruction,
+    )
+    resp = gclient.models.generate_content(
+        model=target_model,
+        contents=prompt,
+        config=gen_cfg,
+    )
+    return (resp.text or "").strip()
+
+
 def describe_adk_model(model_obj: BaseLlm | str) -> str:
     """Return a concise human-readable identifier for the resolved ADK LLM backend."""
     if isinstance(model_obj, OkfDeterministicLlm):
         return f"deterministic ({model_obj.model})"
+    if isinstance(model_obj, OpenAICompatibleLocalLlm):
+        return f"local_endpoint ({model_obj.model} @ {model_obj.base_url})"
     if isinstance(model_obj, Gemini):
         ckw = getattr(model_obj, "client_kwargs", None) or {}
         if ckw.get("enterprise") or ckw.get("vertexai"):
@@ -219,4 +471,12 @@ def describe_adk_model(model_obj: BaseLlm | str) -> str:
             loc = ckw.get("location", "global")
             return f"agents_platform ({model_obj.model} @ {proj}/{loc})"
         return f"gemini_api ({model_obj.model})"
+    # Vertex AI Claude (ADK AnthropicLlm / Claude)
+    cls_name = type(model_obj).__name__
+    if cls_name in ("Claude", "AnthropicLlm"):
+        m_name = getattr(model_obj, "model", "claude")
+        client = getattr(model_obj, "client", None)
+        proj = getattr(client, "project_id", "vertex")
+        reg = getattr(client, "region", "global")
+        return f"agents_platform (publishers/anthropic/models/{m_name} @ {proj}/{reg})"
     return str(model_obj)

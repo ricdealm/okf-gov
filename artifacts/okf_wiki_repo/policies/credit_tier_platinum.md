@@ -16,19 +16,18 @@ stale_after: '2027-01-01T00:00:00Z'
 sources:
 - author: Corporate Credit Policy Board
   last_modified: '2026-06-15T10:00:00Z'
-  usage_count: 1420
   license: Internal-Canonical
 attester:
-  runtime: wasm32-wasi
+  runtime: cel
+  expression: policy.min_liquidity_ratio >= 1.0 && policy.min_liquidity_ratio <= 3.0
+    && policy.max_credit_limit_usd >= policy.min_credit_limit_usd
   parameters:
     min_liquidity_ratio: 1.35
-    min_credit_usd: 250000
-    max_credit_usd: 2000000
-  computation: ./attesters/verify_policy_bounds.wasm
-  computation_sha256: 5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1
-  executor: wasmtime-hermetic-runner
+    min_credit_limit_usd: 250000
+    max_credit_limit_usd: 2000000
+  executor: cel-python-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 3b3114966fefe0fe7bfa3a011ec739a281eea1f64f98e150e9d9090c28808265
+content_sha256: ceb198aefb41fde5ac3c6462a8f98036dacef4045aa95393eb19da6c36dbca38
 last_delta_id: delta-2026-06-15-0042
 ---
 

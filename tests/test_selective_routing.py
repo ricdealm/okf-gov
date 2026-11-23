@@ -1,7 +1,8 @@
-"""Tests for Algorithm 1 O(NL) SelectiveMemoryRouter, GRM gating, and u_t != q_t ablation."""
+"""Tests for Algorithm 1 Two-Level Governed Hierarchical Router, Neighbor Crypto Gate, and Convex MMR."""
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 from okf_gov.artifacts.builder import load_okf_bundle
@@ -10,20 +11,20 @@ from okf_gov.routing.selective_router import SelectiveMemoryRouter
 ARTIFACTS_WIKI = Path(__file__).resolve().parents[1] / "artifacts" / "okf_wiki_repo"
 
 
-def test_algorithm1_token_savings_and_grm_stale_suppression() -> None:
+def test_algorithm1_token_savings_and_stale_suppression() -> None:
     bundle = load_okf_bundle(ARTIFACTS_WIKI)
-    router = SelectiveMemoryRouter()
+    router = SelectiveMemoryRouter(prefer_live=False)
 
     res = router.route(
         bundle,
         "What is the minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
         tau="2026-11-16T12:00:00Z",
+        prefer_live=False,
     )
     assert not res.abstained
     assert res.token_reduction_pct >= 50.0
     assert any("1.35" in a.provenance_text for a in res.assertions)
 
-    # Verify expired node (stale_after: 2026-03-01) received I_valid=0 and gamma=0.0
     legacy_diag = next(
         d for d in res.segment_diagnostics if d.concept_path == "policies/legacy_bridge_loan.md"
     )
@@ -32,25 +33,46 @@ def test_algorithm1_token_savings_and_grm_stale_suppression() -> None:
     assert "stale_after_expired" in legacy_diag.reason
 
 
-def test_decoupled_projections_vs_shared_ablation_collapse() -> None:
-    bundle = load_okf_bundle(ARTIFACTS_WIKI)
-    router = SelectiveMemoryRouter()
-    query = "What is the minimum liquidity ratio for Platinum Corporate Credit Line?"
+def test_neighbor_crypto_gate_blocks_tampered_1hop_neighbor() -> None:
+    bundle = copy.deepcopy(load_okf_bundle(ARTIFACTS_WIKI))
+    router = SelectiveMemoryRouter(prefer_live=False)
 
-    res_decoupled = router.route(bundle, query, share_projections=False)
-    res_shared = router.route(bundle, query, share_projections=True)
+    # Tamper linked neighbor risk/underwriting_matrix.md on disk without signing a delta
+    bundle.nodes["risk/underwriting_matrix.md"].body = bundle.nodes[
+        "risk/underwriting_matrix.md"
+    ].body.replace("1.50", "0.25")
+    bundle.nodes["risk/underwriting_matrix.md"].triplets = []
 
-    assert not res_decoupled.abstained
-    assert res_shared.abstained
-    assert "collapse" in (res_shared.abstention_reason or "").lower()
+    res_guarded = router.route(
+        bundle,
+        "compare platinum corporate credit liquidity ratio underwriting dscr",
+        enable_neighbor_crypto_gate=True,
+        enable_index_verification=False,
+        prefer_live=False,
+    )
+    assert "0.25" not in res_guarded.grounded_context
+
+    # Ablating neighbor crypto gate exposes the tampered neighbor (S13 ablation proof)
+    res_ablated = router.route(
+        bundle,
+        "compare platinum corporate credit liquidity ratio underwriting dscr",
+        enable_neighbor_crypto_gate=False,
+        enable_index_verification=False,
+        prefer_live=False,
+    )
+    assert "0.25" in res_ablated.grounded_context or any(
+        "0.25" in a.provenance_text for a in res_ablated.assertions
+    )
 
 
 def test_negative_rejection_and_multihop_lowercase_resilience() -> None:
     bundle = load_okf_bundle(ARTIFACTS_WIKI)
-    router = SelectiveMemoryRouter()
+    router = SelectiveMemoryRouter(prefer_live=False)
 
     missing = router.route(
-        bundle, "What is the LTV ratio for Crypto-Backed Sovereign Credit Line?"
+        bundle,
+        "What is the LTV ratio for Crypto-Backed Sovereign Credit Line?",
+        prefer_live=False,
     )
     assert missing.abstained
     assert len(missing.assertions) == 0
@@ -58,6 +80,7 @@ def test_negative_rejection_and_multihop_lowercase_resilience() -> None:
     multihop = router.route(
         bundle,
         "compare platinum corporate credit liquidity ratio underwriting dscr collateral and credit exposure table primary key",
+        prefer_live=False,
     )
     assert not multihop.abstained
     assert "1.35" in multihop.grounded_context

@@ -1,4 +1,4 @@
-"""Tests for Bounded Autonomy, Negative Allocation of Authority, and Differential Gate."""
+"""Tests for Bounded Autonomy, Negative Allocation of Authority, Differential Gate, and Dual CEL/Wasmtime Attesters."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from okf_gov.artifacts.builder import build_okf_wiki_prototype, verify_okf_bundle_on_disk
+from okf_gov.core.crypto import derive_ed25519_keypair
+from okf_gov.core.ledger import ShardedLedgerManager
 from okf_gov.core.models import EpistemicStatus, GovernanceState, GovernanceTier
 from okf_gov.governance.gateway import (
     DifferentialGovernanceGateway,
@@ -22,6 +24,7 @@ def test_negative_allocation_blocks_agent_self_assert(tmp_path: Path) -> None:
         manifest=bundle.manifest,
         ledger=bundle.ledger,
         nodes_by_path=bundle.nodes,
+        index_summaries=bundle.index_summaries,
     )
 
     bad_node = bundle.nodes["policies/credit_tier_platinum.md"].model_copy(deep=True)
@@ -48,9 +51,10 @@ def test_differential_gate_tier_a_auto_vs_tier_b_escalation(tmp_path: Path) -> N
         manifest=bundle.manifest,
         ledger=bundle.ledger,
         nodes_by_path=bundle.nodes,
+        index_summaries=bundle.index_summaries,
     )
 
-    # Tier A: formatting / additive clarification preserving numbers & invariants
+    # Tier A: formatting / additive clarification preserving numbers & invariants (CEL attester)
     tier_a_node = bundle.nodes["policies/credit_tier_platinum.md"].model_copy(deep=True)
     tier_a_node.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
     tier_a_node.frontmatter.verified = None
@@ -112,7 +116,18 @@ def test_differential_gate_tier_a_auto_vs_tier_b_escalation(tmp_path: Path) -> N
     assert approved.workflow_state == GovernanceState.OBSERVED
     assert approved.epistemic_status == EpistemicStatus.ASSERTED
     assert approved.attester_passed is True
+    assert approved.delta_record is not None
     assert approved.delta_record.signing_key_id.endswith("#k2026-risk-board")
+
+    # Reconcile periodic root_manifest.md after shard updates and verify full bundle on disk
+    priv_board, _, _ = derive_ed25519_keypair("enterprise.example.com", "k2026-risk-board")
+    rm = gateway.ledger.build_root_manifest(
+        canonical_domain="enterprise.example.com",
+        index_summaries=gateway.index_summaries,
+        signing_key_id="did:web:enterprise.example.com#k2026-risk-board",
+        private_key=priv_board,
+    )
+    ShardedLedgerManager.save_root_manifest(wiki_dir, rm)
 
     ok, errs = verify_okf_bundle_on_disk(wiki_dir)
     assert ok, f"Post-approval bundle failed verification: {errs}"

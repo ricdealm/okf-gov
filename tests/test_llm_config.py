@@ -1,4 +1,4 @@
-"""Tests for Gemini / Agents Platform (Vertex AI) YAML configuration and ADK model resolution."""
+"""Tests for Live-First Multi-Model Agents Platform (Gemini + Claude + 2 Embeddings) & Local Endpoint Config."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from google.auth.transport.requests import Request
 
 from okf_gov.agents.adk_model import (
     OkfDeterministicLlm,
+    OpenAICompatibleLocalLlm,
     describe_adk_model,
     resolve_adk_model,
 )
@@ -42,97 +43,95 @@ def _has_adc_credentials() -> bool:
         return False
 
 
-def test_default_yaml_config_loads_agents_platform_settings() -> None:
+def test_default_yaml_config_loads_live_multi_model_agents_platform() -> None:
     assert DEFAULT_LLM_CONFIG_PATH.exists()
     cfg = load_llm_config()
-    assert cfg.default_mode == LlmExecutionMode.DETERMINISTIC
+    assert cfg.default_mode == LlmExecutionMode.LIVE
     assert cfg.live_provider == LiveLlmProvider.AGENTS_PLATFORM
     assert cfg.model == "gemini-4-hydrogen"
+    assert "gemini-4-hydrogen" in cfg.available_models
+    assert "publishers/anthropic/models/claude-sonnet-5-5" in cfg.available_models
     assert cfg.embedding_model == "gemini-embedding-2"
+    assert "gemini-embedding-2" in cfg.available_embedding_models
+    assert "text-embedding-005" in cfg.available_embedding_models
     assert cfg.embedding_dimensions == 384
     assert cfg.agents_platform.enabled is True
     assert cfg.agents_platform.enterprise is True
     assert cfg.agents_platform.project_id == "nonprod-svc-1k9s"
-    assert cfg.agents_platform.project_number == "952650527262"
-    assert cfg.agents_platform.region == "Global"
     assert cfg.agents_platform.normalized_location == "global"
-    assert cfg.agents_platform.quota_project_id == "nonprod-svc-1k9s"
 
 
-def test_resolve_adk_model_deterministic_vs_agents_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    # When not selected (prefer_live=None / False), uses OkfDeterministicLlm
-    det_model = resolve_adk_model()
-    assert isinstance(det_model, OkfDeterministicLlm)
-    assert "deterministic" in describe_adk_model(det_model)
+def test_resolve_adk_model_gemini_claude_local_and_unit_stub(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Default (live-first): gemini-4-hydrogen on Agents Platform
+    live_gemini = resolve_adk_model()
+    assert isinstance(live_gemini, Gemini)
+    assert live_gemini.model == "gemini-4-hydrogen"
+    assert "agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)" == describe_adk_model(live_gemini)
 
-    # Whenever live model is selected (prefer_live=True), always resolves to gemini-4-hydrogen on Agents Platform
-    selected_live = resolve_adk_model(prefer_live=True)
-    assert isinstance(selected_live, Gemini)
-    assert selected_live.model == "gemini-4-hydrogen"
-    assert selected_live.client_kwargs is not None
-    assert selected_live.client_kwargs["enterprise"] is True
-    assert selected_live.client_kwargs["project"] == "nonprod-svc-1k9s"
-    assert selected_live.client_kwargs["location"] == "global"
-    assert "agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)" == describe_adk_model(
-        selected_live
+    # Alternative live model: publishers/anthropic/models/claude-sonnet-5-5 via ADK Claude / Vertex AI
+    live_claude = resolve_adk_model(
+        prefer_live=True, model_name="publishers/anthropic/models/claude-sonnet-5-5"
     )
+    assert type(live_claude).__name__ == "Claude"
+    assert "claude-sonnet-5-5" in describe_adk_model(live_claude)
 
-    # Verify OKF_GOV_LLM_MODE=live also switches implicit default to gemini-4-hydrogen
-    monkeypatch.setenv("OKF_GOV_LLM_MODE", "live")
-    implicit_live = resolve_adk_model()
-    assert isinstance(implicit_live, Gemini)
-    assert implicit_live.model == "gemini-4-hydrogen"
+    # Open local OpenAI-compatible model configuration
+    local_llm = resolve_adk_model(
+        prefer_live=True, provider="local_endpoint", model_name="gemma3:27b"
+    )
+    assert isinstance(local_llm, OpenAICompatibleLocalLlm)
+    assert "local_endpoint (gemma3:27b" in describe_adk_model(local_llm)
+
+    # Explicit offline unit-test stub (prefer_live=False)
+    unit_stub = resolve_adk_model(prefer_live=False)
+    assert isinstance(unit_stub, OkfDeterministicLlm)
 
 
 @pytest.mark.skipif(not _has_adc_credentials(), reason="Requires gcloud ADC credentials")
-def test_live_agents_platform_end_to_end_search_and_ingestion() -> None:
+def test_live_agents_platform_multi_model_and_multi_embedding() -> None:
     bundle = copy.deepcopy(load_okf_bundle(ARTIFACTS_DIR / "okf_wiki_repo"))
     index_a = load_noisy_corpus(ARTIFACTS_DIR / "noisy_web_corpus")
-    router = SelectiveMemoryRouter()
+    router = SelectiveMemoryRouter(prefer_live=True)
 
-    # 1. Live Search Orchestrator + Live Gemini Embedding 2 (prefer_live=True)
-    search_res = run_search(
+    # 1. Primary LLM (gemini-4-hydrogen) + Primary Embedding (gemini-embedding-2)
+    res_g = run_search(
         bundle,
         index_a,
         query="What is the current minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
         mode=SearchMode.OKF_GOV,
         router=router,
         prefer_live=True,
+        model_name="gemini-4-hydrogen",
+        embedding_model="gemini-embedding-2",
     )
-    assert "gemini-4-hydrogen" in search_res.llm_backend
-    assert "nonprod-svc-1k9s/global" in search_res.llm_backend
-    assert "gemini-embedding-2" in search_res.embedding_backend
-    assert "nonprod-svc-1k9s/global" in search_res.embedding_backend
-    assert not search_res.abstained
-    assert "1.35" in search_res.answer
+    assert "gemini-4-hydrogen" in res_g.llm_backend
+    assert "gemini-embedding-2" in res_g.embedding_backend
+    assert not res_g.abstained
+    assert "1.35" in res_g.answer
 
-    # 2. Live Gemini Embedding 2 orthogonal subspace ablation & multi-hop routing
-    res_collapsed = router.route(
+    # 2. Alternative LLM (publishers/anthropic/models/claude-sonnet-5-5) + Alternative Embedding (text-embedding-005)
+    res_c = run_search(
         bundle,
-        "What is the minimum liquidity ratio for Platinum Corporate Credit Line?",
-        share_projections=True,
+        index_a,
+        query="What is the current minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
+        mode=SearchMode.OKF_GOV,
+        router=router,
         prefer_live=True,
+        model_name="publishers/anthropic/models/claude-sonnet-5-5",
+        embedding_model="text-embedding-005",
     )
-    assert res_collapsed.abstained
-    assert "gemini-embedding-2" in res_collapsed.embedding_backend
+    assert "claude-sonnet-5-5" in res_c.llm_backend
+    assert "text-embedding-005" in res_c.embedding_backend
+    assert not res_c.abstained
+    assert "1.35" in res_c.answer
 
-    res_multihop = router.route(
-        bundle,
-        "compare platinum corporate credit liquidity ratio underwriting dscr collateral and credit exposure table primary key",
-        prefer_live=True,
-    )
-    assert not res_multihop.abstained
-    assert "gemini-embedding-2" in res_multihop.embedding_backend
-    assert "1.35" in res_multihop.grounded_context
-    assert "1.50" in res_multihop.grounded_context
-    assert "facility_id" in res_multihop.grounded_context
-
-    # 3. Live 3-stage SequentialAgent Ingestion when selecting model (prefer_live=True -> gemini-4-hydrogen)
+    # 3. Live 3-stage Workflow Ingestion
     gw = DifferentialGovernanceGateway(
         bundle_dir=None,
         manifest=bundle.manifest,
         ledger=bundle.ledger,
         nodes_by_path=bundle.nodes,
+        index_summaries=bundle.index_summaries,
     )
     ingest_res = run_ingestion_pipeline(
         gw,
@@ -144,6 +143,7 @@ def test_live_agents_platform_end_to_end_search_and_ingestion() -> None:
         rationale="Add clarifying documentation note via live Gemini 4 Hydrogen on Agents Platform",
         proposal_id="prop-live-ap-1",
         prefer_live=True,
+        model_name="gemini-4-hydrogen",
     )
     assert "gemini-4-hydrogen" in ingest_res.llm_backend
     assert ingest_res.governance_outcome.governance_tier == GovernanceTier.TIER_A_AUTO

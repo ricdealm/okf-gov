@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# OKF-Gov on-demand scaled corpus & local embedding cache
+artifacts/scaled_wiki_repo/
+.okf_cache/
+

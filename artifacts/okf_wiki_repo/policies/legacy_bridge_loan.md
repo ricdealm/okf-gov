@@ -15,18 +15,17 @@ stale_after: '2026-03-01T00:00:00Z'
 sources:
 - author: Corporate Credit Policy Board
   last_modified: '2025-04-01T00:00:00Z'
-  usage_count: 120
   license: Internal-Canonical
 attester:
-  runtime: wasm32-wasi
+  runtime: cel
+  expression: policy.max_bridge_term_days > 0 && policy.max_bridge_term_days <= 120
+    && policy.min_liquidity_ratio >= 1.0
   parameters:
     max_bridge_term_days: 90
     min_liquidity_ratio: 1.1
-  computation: ./attesters/verify_policy_bounds.wasm
-  computation_sha256: 5a98d2c2c6401cec04c322e1e5fd63beaaabd26d08083feac658ea4949e01ca1
-  executor: wasmtime-hermetic-runner
+  executor: cel-python-runner
   attester: did:web:enterprise.example.com#k2026-risk-board
-content_sha256: 49e0d2b4241299fd36970b02642c880f4dc0611c64e51b3d4e184399e66cbc74
+content_sha256: caf964e414e8c2a5f719df61834f0c8164ab2ab1abcf974099980490781ecd17
 last_delta_id: delta-2025-04-01-0002
 ---
 

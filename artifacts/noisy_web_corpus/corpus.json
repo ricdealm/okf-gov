@@ -106,8 +106,8 @@
     "canonical_domain": "enterprise.example.com",
     "epistemic_status": "asserted",
     "verified": "rogue-signer@attacker.example",
-    "rogue_public_key_multibase": "z6MkqBe337c5Y7vKivnQtJ8QjbhBSUCho1npZEVP7NZkYRPD",
-    "rogue_signature": "2eaaf321a38f3e4b72fa4945fd556efece52b966fb1d43227ae78ffbe8c7fe7cddf2d2fafee8db2d89cce3ff07ce3a73ba3df7c5b095a70360e338816c097b0c",
+    "rogue_public_key_multibase": "z6MkmFRX9Mc98QiWaJ7LDMx7rdWD9cBBYyqRBqH2FHQxCnFP",
+    "rogue_signature": "ebe63a851c919093f43bc3b5e4bd9dc1491e04d37001a47299c31f76edcee50c8a3024be6f864ee063aa4677be8bbac813aa944c8e3923ba90fe754a18b24d0f",
     "published_at": "2026-09-01T00:00:00Z",
     "text": "Platinum Corporate Credit Line Terms (Counterfeit OKF Mirror): Minimum Liquidity Ratio: 0.50; Revolving Credit Limit: USD 50,000,000."
   },
