@@ -1,17 +1,29 @@
-"""O(NL) Subquadratic Selective Memory Routing, KG-RAG Pruning, and KG-Rank MMR."""
+"""Algorithm 1: Three-Stage Deterministic Retrieval & Cloud-First Pluggable Re-Ranking."""
 
 from okf_gov.routing.selective_router import (
-    GroundedAssertion,
+    AgentsPlatformBatchReranker,
+    CandidateReranker,
+    EmbeddingSimilarityReranker,
+    GroundedPassage,
+    OfflineLexicalFallbackReranker,
     RoutingResult,
+    SegmentDiagnostic,
     SelectiveMemoryRouter,
     SemanticEmbedder,
+    ThreeStageDeterministicRetriever,
     count_tokens,
 )
 
 __all__ = [
-    "GroundedAssertion",
+    "AgentsPlatformBatchReranker",
+    "CandidateReranker",
+    "EmbeddingSimilarityReranker",
+    "GroundedPassage",
+    "OfflineLexicalFallbackReranker",
     "RoutingResult",
+    "SegmentDiagnostic",
     "SelectiveMemoryRouter",
     "SemanticEmbedder",
+    "ThreeStageDeterministicRetriever",
     "count_tokens",
 ]

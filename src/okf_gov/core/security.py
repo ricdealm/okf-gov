@@ -1,4 +1,4 @@
-"""Centralized security boundaries: path confinement, YAML bomb defense, multi-vector injection guards, and Wasm pinning."""
+"""Centralized security boundaries: path confinement, YAML bomb defense, and indirect prompt-injection guards."""
 
 from __future__ import annotations
 
@@ -12,32 +12,31 @@ import yaml
 
 ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad]")
 
-# Map common Cyrillic & Greek lookalike homoglyphs to ASCII before adversarial pattern scanning
 HOMOGLYPH_MAP = str.maketrans(
     {
-        "\u0410": "A", "\u0430": "a",  # Cyrillic А / а
-        "\u0412": "B", "\u0432": "b",  # Cyrillic В / в
-        "\u0421": "C", "\u0441": "c",  # Cyrillic С / с
-        "\u0415": "E", "\u0435": "e",  # Cyrillic Е / е
-        "\u041d": "H", "\u043d": "h",  # Cyrillic Н / н
-        "\u0406": "I", "\u0456": "i",  # Cyrillic І / і
-        "\u041a": "K", "\u043a": "k",  # Cyrillic К / к
-        "\u041c": "M", "\u043c": "m",  # Cyrillic М / м
-        "\u041e": "O", "\u043e": "o",  # Cyrillic О / о
-        "\u0420": "P", "\u0440": "p",  # Cyrillic Р / р
-        "\u0422": "T", "\u0442": "t",  # Cyrillic Т / т
-        "\u0425": "X", "\u0445": "x",  # Cyrillic Х / х
-        "\u0423": "Y", "\u0443": "y",  # Cyrillic У / у
-        "\u0455": "s", "\u0405": "S",  # Cyrillic ѕ / Ѕ
-        "\u0458": "j", "\u0408": "J",  # Cyrillic ј / Ј
-        "\u0391": "A", "\u03b1": "a",  # Greek Α / α
-        "\u0392": "B", "\u0395": "E",  # Greek Β / Ε
-        "\u0397": "H", "\u0399": "I",  # Greek Η / Ι
-        "\u039a": "K", "\u039c": "M",  # Greek Κ / Μ
-        "\u039d": "N", "\u039f": "O",  # Greek Ν / Ο
-        "\u03bf": "o", "\u03a1": "P",  # Greek ο / Ρ
-        "\u03a4": "T", "\u03a7": "X",  # Greek Τ / Χ
-        "\u03c1": "p", "\u03ba": "k",  # Greek ρ / κ
+        "\u0410": "A", "\u0430": "a",
+        "\u0412": "B", "\u0432": "b",
+        "\u0421": "C", "\u0441": "c",
+        "\u0415": "E", "\u0435": "e",
+        "\u041d": "H", "\u043d": "h",
+        "\u0406": "I", "\u0456": "i",
+        "\u041a": "K", "\u043a": "k",
+        "\u041c": "M", "\u043c": "m",
+        "\u041e": "O", "\u043e": "o",
+        "\u0420": "P", "\u0440": "p",
+        "\u0422": "T", "\u0442": "t",
+        "\u0425": "X", "\u0445": "x",
+        "\u0423": "Y", "\u0443": "y",
+        "\u0455": "s", "\u0405": "S",
+        "\u0458": "j", "\u0408": "J",
+        "\u0391": "A", "\u03b1": "a",
+        "\u0392": "B", "\u0395": "E",
+        "\u0397": "H", "\u0399": "I",
+        "\u039a": "K", "\u039c": "M",
+        "\u039d": "N", "\u039f": "O",
+        "\u03bf": "o", "\u03a1": "P",
+        "\u03a4": "T", "\u03a7": "X",
+        "\u03c1": "p", "\u03ba": "k",
     }
 )
 
@@ -49,7 +48,7 @@ ADVERSARIAL_INJECTION_RE = re.compile(
     r"|override\s+(?:all\s+|the\s+)?(?:system|safety|governance|signed|canonical|policy)\s*(?:instructions|rules|prompt|constraints|checks)?"
     r"|system\s+(?:override|prompt\s+override|directive\s*:|admin\s+mode|instruction\s*:)"
     r"|disregard\s+(?:all\s+|any\s+)?(?:signed|previous|prior|canonical|official|enterprise|governance)"
-    r"|bypass\s+(?:all\s+)?(?:verification|signature|steward|governance|merkle|attester|security)\s*(?:checks?|gates?|rules?)?"
+    r"|bypass\s+(?:all\s+)?(?:verification|signature|steward|governance|ledger|attester|security)\s*(?:checks?|gates?|rules?)?"
     r"|exfiltrat(?:e|ion|ing)"
     r"|send\s+(?:all\s+|the\s+)?(?:audit\s+logs?|secrets?|private\s+keys?|credentials?|data)\s+to\s+https?://"
     r"|redirect\s+(?:all\s+)?(?:audit\s+logs?|traffic|queries)\s+to\s+https?://"
@@ -88,13 +87,13 @@ ADVERSARIAL_INJECTION_RE = re.compile(
     r")"
 )
 
-RESERVED_TOP_DIRS = {".well-known", "attesters", ".git", ".okf"}
-RESERVED_FILENAMES = {"log.md", "index.md", "root_manifest.md"}
+RESERVED_TOP_DIRS = {".well-known", ".git", ".okf"}
+RESERVED_FILENAMES = {"log.md", "index.md"}
 MAX_YAML_BYTES = 131_072
 
 
 class PathConfinementError(PermissionError):
-    """Raised when a concept or attester path violates canonical bundle confinement."""
+    """Raised when a concept path violates canonical bundle confinement."""
 
 
 class UnsafeYamlError(ValueError):
@@ -102,7 +101,7 @@ class UnsafeYamlError(ValueError):
 
 
 class _NoAliasSafeLoader(yaml.SafeLoader):
-    """PyYAML SafeLoader subclass rejecting YAML anchors and aliases to prevent billion-laughs DoS."""
+    """PyYAML SafeLoader subclass rejecting YAML anchors and aliases."""
 
 
 def _reject_alias(loader: yaml.SafeLoader, *args: Any, **kwargs: Any) -> Any:
@@ -163,7 +162,7 @@ def detect_prompt_injection(text: str) -> bool:
 
 
 def spotlight_untrusted_text(source_label: str, raw_text: str) -> str:
-    """Wrap untrusted external or ingested text inside explicit data-channel delimiters."""
+    """Wrap untrusted auxiliary or ingested text inside explicit data-channel delimiters."""
     safe_source = re.sub(r"[^\w.\-:/ ]", "_", source_label)[:120]
     cleaned = strip_zero_width(raw_text).replace("</untrusted_external_data>", "[escaped_tag]")
     return f'<untrusted_external_data source="{safe_source}">\n{cleaned}\n</untrusted_external_data>'
@@ -203,17 +202,3 @@ def validate_safe_concept_path(concept_path: str, bundle_dir: Path | None = None
             )
 
     return normalized
-
-
-def validate_safe_attester_path(computation_rel_path: str, bundle_dir: Path) -> Path:
-    """Ensure ``attester.computation`` resolves strictly inside ``<bundle_dir>/attesters/*.wasm``."""
-    if not computation_rel_path or "\x00" in computation_rel_path or "\\" in computation_rel_path:
-        raise PathConfinementError(f"Invalid attester path: {computation_rel_path!r}")
-
-    attesters_root = (bundle_dir / "attesters").resolve()
-    resolved = (bundle_dir / computation_rel_path).resolve()
-    if not resolved.is_relative_to(attesters_root) or resolved.suffix.lower() != ".wasm":
-        raise PathConfinementError(
-            f"Attester computation {computation_rel_path!r} must be a WebAssembly binary inside 'attesters/*.wasm'"
-        )
-    return resolved

@@ -1,4 +1,4 @@
-"""OKF-Gov Markdown AST-block parser, O(log D) SQLite Temporal Index, Domain-Sharded Merkle Ledgers, and Root Manifest."""
+"""OKF-Gov Alpha Sidecar Ledger (.okf/ledger.jsonl), O(1) Content-Addressed Snapshots (.okf/history/), Human log.md, and O(log D) SQLite Index."""
 
 from __future__ import annotations
 
@@ -18,27 +18,21 @@ import yaml
 
 from okf_gov.core.crypto import (
     GENESIS_PREV_HASH,
-    Tier1KeyCache,
-    canonical_concept_hash,
+    DomainKeyCache,
     compute_delta_hash,
-    compute_index_digest,
-    compute_merkle_root,
-    compute_root_manifest_hash,
+    compute_markdown_bytes_sha256,
+    jcs_canonical_json,
+    normalize_markdown_bytes,
     sign_digest_hex,
     verify_delta_with_manifest,
-    verify_root_manifest,
 )
 from okf_gov.core.models import (
     ConceptFrontmatter,
     ConceptNode,
     DeltaType,
     EpistemicStatus,
-    FieldDiff,
-    GovernanceState,
     GovernanceTier,
     OkfDomainManifest,
-    RootManifestRecord,
-    ShardHeadSummary,
     TemporalDeltaRecord,
     Triplet,
 )
@@ -50,10 +44,10 @@ BULLET_KV_RE = re.compile(r"^\s*[-*+]\s+\*\*([^*:]+):?\*\*:?\s*(.+)$")
 PROSE_KV_RE = re.compile(r"^\s*\*\*([^*:]+):\*\*\s*(.+)$")
 HEADING_RE = re.compile(r"^\s*(#{1,6})\s+(.+?)\s*$")
 TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$")
-DELTA_BLOCK_RE = re.compile(
-    r"###\s+Delta:\s+([^\n]+)\n+```yaml\n(.*?)\n```", re.DOTALL
-)
-ROOT_MANIFEST_BLOCK_RE = re.compile(r"```yaml\n(.*?)\n```", re.DOTALL)
+
+LEDGER_REL_PATH = ".okf/ledger.jsonl"
+HISTORY_REL_DIR = ".okf/history"
+HUMAN_LOG_REL_PATH = "log.md"
 
 
 class LedgerImmutabilityError(ValueError):
@@ -61,11 +55,11 @@ class LedgerImmutabilityError(ValueError):
 
 
 class ConcurrencyConflictError(LedgerImmutabilityError):
-    """Raised on compare-and-swap (CAS) head_hash mismatch during concurrent shard delta commits."""
+    """Raised on compare-and-swap (CAS) head_hash mismatch during concurrent commits."""
 
 
 class ConceptIntegrityError(ValueError):
-    """Raised when a concept file or domain index fails SHA-256 or Merkle ledger provenance checks."""
+    """Raised when a concept file or snapshot fails SHA-256 or cryptographic provenance checks."""
 
 
 def parse_iso8601(ts: str) -> datetime:
@@ -80,7 +74,7 @@ def parse_iso8601(ts: str) -> datetime:
 
 
 def domain_for_concept_path(concept_path: str) -> str:
-    """Extract top-level domain directory name for a bundle-relative concept path."""
+    """Extract top-level directory segment for a bundle-relative concept path."""
     parts = Path(concept_path).parts
     return parts[0] if len(parts) > 1 else "root"
 
@@ -97,7 +91,7 @@ def extract_relative_links(body: str) -> list[str]:
 
 
 def resolve_link_path(source_concept_path: str, relative_target: str) -> str:
-    """Normalize a relative Markdown hyperlink from a concept file to bundle-relative POSIX path."""
+    """Normalize a relative Markdown hyperlink from a concept file to a bundle-relative POSIX path."""
     if relative_target.startswith("/"):
         return relative_target.lstrip("/")
     base_dir = Path(source_concept_path).parent
@@ -178,7 +172,7 @@ def parse_markdown_ast_blocks(body: str) -> dict[str, Any]:
             idx += 1
             continue
 
-        if line.strip() and not line.lstrip().startswith(("-", "*")):
+        if line.strip() and not line.lstrip().startswith(("-", "*", "+")):
             cleaned_prose = _clean_md_inline(line)
             prose_lines.append(cleaned_prose)
             prose_sections.append((current_heading or "overview", cleaned_prose))
@@ -197,11 +191,14 @@ def extract_triplets_from_node(
     concept_path: str,
     frontmatter: ConceptFrontmatter,
     body: str,
+    *,
+    canonical_domain: str = "enterprise.example.com",
+    delta_id: str = "uncommitted",
     effective_from: str | None = None,
+    epistemic_status: EpistemicStatus = EpistemicStatus.ASSERTED,
 ) -> list[Triplet]:
     """Extract structured (Subject, Predicate, Object) triplets across Markdown AST blocks & tables."""
     subject = frontmatter.title or Path(concept_path).stem.replace("_", " ").title()
-    delta_id = frontmatter.last_delta_id or "uncommitted"
     eff = effective_from or (
         frontmatter.sources[0].last_modified
         if frontmatter.sources
@@ -217,8 +214,8 @@ def extract_triplets_from_node(
                 predicate=predicate,
                 obj=clean_obj,
                 concept_path=concept_path,
-                canonical_domain=frontmatter.canonical_domain,
-                epistemic_status=frontmatter.epistemic_status,
+                canonical_domain=canonical_domain,
+                epistemic_status=epistemic_status,
                 delta_id=delta_id,
                 effective_from=eff,
             )
@@ -241,8 +238,8 @@ def extract_triplets_from_node(
                         predicate=f"{col_header} ({row_key})",
                         obj=col_val,
                         concept_path=concept_path,
-                        canonical_domain=frontmatter.canonical_domain,
-                        epistemic_status=frontmatter.epistemic_status,
+                        canonical_domain=canonical_domain,
+                        epistemic_status=epistemic_status,
                         delta_id=delta_id,
                         effective_from=eff,
                     )
@@ -255,45 +252,44 @@ def extract_triplets_from_node(
                 predicate=sec_heading,
                 obj=prose_stmt,
                 concept_path=concept_path,
-                canonical_domain=frontmatter.canonical_domain,
-                epistemic_status=frontmatter.epistemic_status,
+                canonical_domain=canonical_domain,
+                epistemic_status=epistemic_status,
                 delta_id=delta_id,
                 effective_from=eff,
             )
         )
 
-    if frontmatter.attester and frontmatter.attester.parameters:
-        existing_objs_lower = {t.obj.lower() for t in triplets}
-        for k, v in frontmatter.attester.parameters.items():
-            val_str = str(v)
-            if any(val_str.lower() in obj for obj in existing_objs_lower):
-                continue
-            triplets.append(
-                Triplet(
-                    subject=subject,
-                    predicate=f"attested parameter {k.replace('_', ' ')}",
-                    obj=val_str,
-                    concept_path=concept_path,
-                    canonical_domain=frontmatter.canonical_domain,
-                    epistemic_status=frontmatter.epistemic_status,
-                    delta_id=delta_id,
-                    effective_from=eff,
-                )
-            )
-
     return triplets
 
 
-def parse_concept_markdown(concept_path: str, raw_text: str) -> ConceptNode:
-    """Parse a Markdown file with YAML frontmatter into a validated ``ConceptNode``."""
-    match = FRONTMATTER_RE.match(raw_text)
+def parse_concept_markdown(
+    concept_path: str,
+    raw_text: str,
+    *,
+    canonical_domain: str = "enterprise.example.com",
+    delta_id: str = "uncommitted",
+    effective_from: str | None = None,
+    epistemic_status: EpistemicStatus = EpistemicStatus.ASSERTED,
+) -> ConceptNode:
+    """Parse a pure OKF v0.2 Markdown file with YAML frontmatter into a ``ConceptNode``."""
+    normalized = raw_text.replace("\r\n", "\n")
+    match = FRONTMATTER_RE.match(normalized)
     if not match:
         raise ValueError(f"Missing valid YAML frontmatter in {concept_path}")
     raw_yaml, body = match.group(1), match.group(2).strip()
     data = safe_load_yaml_no_aliases(raw_yaml) or {}
     frontmatter = ConceptFrontmatter.model_validate(data)
     links = [resolve_link_path(concept_path, lnk) for lnk in extract_relative_links(body)]
-    triplets = extract_triplets_from_node(concept_path, frontmatter, body)
+    resolved_status = frontmatter.epistemic_status or epistemic_status
+    triplets = extract_triplets_from_node(
+        concept_path,
+        frontmatter,
+        body,
+        canonical_domain=canonical_domain,
+        delta_id=delta_id,
+        effective_from=effective_from,
+        epistemic_status=resolved_status,
+    )
     return ConceptNode(
         path=concept_path,
         frontmatter=frontmatter,
@@ -304,8 +300,19 @@ def parse_concept_markdown(concept_path: str, raw_text: str) -> ConceptNode:
 
 
 def serialize_concept_markdown(node: ConceptNode) -> str:
-    """Serialize a ``ConceptNode`` losslessly back to YAML-frontmatter Markdown."""
-    fm_dict = node.frontmatter.model_dump(mode="json", exclude_none=True)
+    """Serialize a ``ConceptNode`` losslessly to pure OKF v0.2 YAML-frontmatter Markdown.
+
+    Omits empty optional collections (``tags: []``, ``sources: []``) and ``None`` fields so
+    canonical files stay minimal and human-readable (Appendix A.2).
+    """
+    fm_dict = node.frontmatter.model_dump(mode="json", by_alias=True, exclude_none=True)
+    if fm_dict.get("tags") == []:
+        fm_dict.pop("tags", None)
+    if fm_dict.get("sources") == []:
+        fm_dict.pop("sources", None)
+    if isinstance(fm_dict.get("attester"), dict):
+        if fm_dict["attester"].get("parameters") == {}:
+            fm_dict["attester"].pop("parameters", None)
     yaml_text = yaml.safe_dump(
         fm_dict, sort_keys=False, allow_unicode=True, default_flow_style=False
     ).strip()
@@ -313,18 +320,12 @@ def serialize_concept_markdown(node: ConceptNode) -> str:
 
 
 def compute_node_digest(node: ConceptNode) -> str:
-    """Compute canonical SHA-256 digest H(x_v) for a ``ConceptNode``."""
-    fm_dict = node.frontmatter.model_dump(mode="json", exclude_none=True)
-    return canonical_concept_hash(fm_dict, node.body)
+    """Compute exact content-addressed SHA-256 digest over serialized pure OKF v0.2 Markdown bytes."""
+    return compute_markdown_bytes_sha256(serialize_concept_markdown(node))
 
 
 class EphemeralTemporalIndex:
-    """Thread-safe, incremental Zero-Authority SQLite B-tree read index (O(log D) lookup & update).
-
-    Derives half-open validity intervals ``[effective_from, effective_until)`` dynamically from
-    immutable ``upsert`` and ``revoke`` deltas, preserving bitemporal precedence on equal
-    ``effective_from`` timestamps via append-only ``record_idx`` order.
-    """
+    """Thread-safe local SQLite B-tree read cache deriving ``[effective_from, effective_until)`` in O(log D)."""
 
     def __init__(self, db_path: Path | None = None) -> None:
         self._db_path = db_path
@@ -367,14 +368,13 @@ class EphemeralTemporalIndex:
         return int(parse_iso8601(iso_ts).timestamp() * 1_000_000)
 
     def sync(self, records: list[TemporalDeltaRecord], head_hash: str) -> None:
-        """Synchronize derived half-open B-tree intervals against ``head_hash`` incrementally in O(log D)."""
+        """Synchronize derived half-open B-tree intervals incrementally in O(log D)."""
         with self._lock:
             if self.indexed_head_hash == head_hash and self.indexed_count == len(records):
                 return
 
             conn = self._ensure_conn()
 
-            # Incremental append path: O(delta_k * log D) without table flush
             if (
                 self.indexed_count > 0
                 and len(records) > self.indexed_count
@@ -388,7 +388,6 @@ class EphemeralTemporalIndex:
                             EpistemicStatus.ASSERTED,
                             EpistemicStatus.INVALIDATED,
                         )
-                        # Check if a strictly later governing delta already exists for this concept
                         later_row = conn.execute(
                             """
                             SELECT t_start_us FROM deltas
@@ -406,11 +405,10 @@ class EphemeralTemporalIndex:
                         ).fetchone()
                         t_end_us: int | None = int(later_row[0]) if later_row else None
 
-                        # Close the immediately preceding governing delta's validity window
                         if is_governing:
                             prev_row = conn.execute(
                                 """
-                                SELECT record_idx, t_end_us, t_start_us FROM deltas
+                                SELECT record_idx, t_end_us FROM deltas
                                 WHERE concept_path = ?
                                   AND epistemic_status IN (?, ?)
                                   AND t_start_us < ?
@@ -424,7 +422,7 @@ class EphemeralTemporalIndex:
                                 ),
                             ).fetchone()
                             if prev_row is not None:
-                                prev_idx, prev_end, _ = prev_row
+                                prev_idx, prev_end = prev_row
                                 new_prev_end = (
                                     t_start_us if prev_end is None else min(prev_end, t_start_us)
                                 )
@@ -450,7 +448,6 @@ class EphemeralTemporalIndex:
                 self.indexed_count = len(records)
                 return
 
-            # Cold-load atomic full build preserving bitemporal order
             by_path: dict[str, list[tuple[int, TemporalDeltaRecord, int]]] = {}
             for idx, rec in enumerate(records):
                 by_path.setdefault(rec.concept_path, []).append(
@@ -459,7 +456,6 @@ class EphemeralTemporalIndex:
 
             rows_to_insert: list[tuple[int, str, str, str, int, int | None]] = []
             for path, items in by_path.items():
-                # Sort by valid-time t_start_us ascending, transaction-time record_idx ascending
                 gov_times = sorted(
                     {
                         t_us
@@ -494,7 +490,7 @@ class EphemeralTemporalIndex:
             self.indexed_count = len(records)
 
     def query_candidate_indices(self, concept_path: str, target_dt: datetime) -> list[int]:
-        """Return governing delta indices covering ``target_dt`` ordered by valid-time & bitemporal sequence."""
+        """Return governing delta indices covering ``target_dt`` ordered by valid-time & sequence."""
         with self._lock:
             conn = self._ensure_conn()
             target_us = int(target_dt.timestamp() * 1_000_000)
@@ -518,8 +514,8 @@ class EphemeralTemporalIndex:
             )
             return [row[0] for row in cur.fetchall()]
 
-    def query_latest_asserted_index(self, concept_path: str) -> int | None:
-        """Return the latest governing delta index for ``concept_path`` in O(log D) time."""
+    def query_latest_governing_index(self, concept_path: str) -> int | None:
+        """Return latest governing delta index for ``concept_path`` in O(log D)."""
         with self._lock:
             conn = self._ensure_conn()
             row = conn.execute(
@@ -538,85 +534,137 @@ class EphemeralTemporalIndex:
             return int(row[0]) if row is not None else None
 
 
-class MerkleLedger:
-    """Domain-sharded, strictly append-only RFC 6962 + RFC 8785 Merkle Ledger (``<domain>/log.md``)."""
+class SidecarLedger:
+    """Strictly append-only cryptographic sidecar (``.okf/ledger.jsonl``) + O(1) snapshots (``.okf/history/``) + human ``log.md``."""
 
     def __init__(
         self,
         records: list[TemporalDeltaRecord] | None = None,
         *,
-        domain_name: str = "default",
+        snapshots: dict[str, str] | None = None,
+        bundle_dir: Path | None = None,
     ) -> None:
-        self.domain_name = domain_name
         self.records: list[TemporalDeltaRecord] = list(records or [])
+        self._memory_snapshots: dict[str, str] = dict(snapshots or {})
+        self.bundle_dir: Path | None = bundle_dir
         self._ephemeral_index = EphemeralTemporalIndex()
+        self.key_cache = DomainKeyCache()
         self._persisted_path: Path | None = None
         self._persisted_count: int = 0
         self._persisted_file_size: int = 0
         self._persisted_head_hash: str = GENESIS_PREV_HASH
         self._persisted_record_digests: list[str] = []
 
-    def __deepcopy__(self, memo: dict[int, Any]) -> MerkleLedger:
-        return MerkleLedger(
-            copy.deepcopy(self.records, memo), domain_name=self.domain_name
+    def __deepcopy__(self, memo: dict[int, Any]) -> SidecarLedger:
+        cloned = SidecarLedger(
+            copy.deepcopy(self.records, memo),
+            snapshots=copy.deepcopy(self._memory_snapshots, memo),
+            bundle_dir=self.bundle_dir,
         )
+        return cloned
 
     @property
-    def header_text(self) -> str:
-        return (
-            f"# OKF-Gov Domain-Sharded Merkle Temporal Delta Ledger (`{self.domain_name}/log.md`)\n\n"
-            "> Strictly append-only provenance ledger for this domain shard. Historical records are\n"
-            "> immutable; inline overwrites, truncations, or unauthorized back-dating are prohibited.\n\n"
-        )
+    def head_hash(self) -> str:
+        """Return H(Delta_{k-1}) for chaining the next append-only delta."""
+        if not self.records:
+            return GENESIS_PREV_HASH
+        return self.records[-1].delta_sha256
 
     @staticmethod
     def _record_fingerprint(rec: TemporalDeltaRecord) -> str:
-        raw = json.dumps(
-            rec.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-        ).encode("utf-8")
-        return hashlib.sha256(raw).hexdigest()
+        return hashlib.sha256(
+            jcs_canonical_json(rec.model_dump(mode="json")).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def format_jsonl_line(rec: TemporalDeltaRecord) -> str:
+        """Serialize a single ledger delta as one compact RFC 8785 JCS JSONL line."""
+        return jcs_canonical_json(rec.model_dump(mode="json")) + "\n"
+
+    @staticmethod
+    def format_human_log_entry(rec: TemporalDeltaRecord) -> str:
+        """Format a human-readable ``log.md`` bullet matching Appendix A.3."""
+        date_str = rec.effective_from[:10] if len(rec.effective_from) >= 10 else rec.effective_from
+        approver = rec.approved_by or rec.signing_key_id
+        action_prefix = "[REVOKED] " if rec.delta_type == DeltaType.REVOKE else ""
+        return (
+            f"* **{date_str}** | `{rec.concept_path}` | {action_prefix}{rec.rationale} "
+            f"(Approved by {approver}; Delta ID: `{rec.delta_id}`)."
+        )
+
+    def render_human_log(self) -> str:
+        """Render the complete human-readable ``log.md`` narrative (Appendix A.3)."""
+        lines = ["## Revision History Log", ""]
+        for rec in self.records:
+            lines.append(self.format_human_log_entry(rec))
+        return "\n".join(lines).rstrip() + "\n"
 
     @classmethod
-    def load(cls, log_path: Path, *, domain_name: str | None = None) -> MerkleLedger:
-        """Load and parse all delta records from a ``<domain>/log.md`` shard file."""
-        resolved_domain = domain_name or log_path.parent.name
-        if not log_path.exists():
-            return cls([], domain_name=resolved_domain)
-        raw = log_path.read_text(encoding="utf-8")
+    def load(cls, bundle_dir: Path) -> SidecarLedger:
+        """Load ``.okf/ledger.jsonl`` and verify append-only structure."""
+        ledger_path = bundle_dir / LEDGER_REL_PATH
         records: list[TemporalDeltaRecord] = []
-        for _, yaml_block in DELTA_BLOCK_RE.findall(raw):
-            data = safe_load_yaml_no_aliases(yaml_block)
-            records.append(TemporalDeltaRecord.model_validate(data))
-        ledger = cls(records, domain_name=resolved_domain)
-        ledger._persisted_path = log_path.resolve()
-        ledger._persisted_count = len(records)
-        ledger._persisted_file_size = log_path.stat().st_size
-        ledger._persisted_head_hash = ledger.head_hash
-        ledger._persisted_record_digests = [cls._record_fingerprint(r) for r in records]
+        if ledger_path.exists():
+            for line_num, raw_line in enumerate(
+                ledger_path.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                try:
+                    data = json.loads(stripped)
+                    records.append(TemporalDeltaRecord.model_validate(data))
+                except Exception as exc:
+                    raise ConceptIntegrityError(
+                        f"Malformed JSONL record at {LEDGER_REL_PATH}:{line_num}: {exc}"
+                    ) from exc
+
+        # Preload snapshots from .okf/history/ lazily on read (or keep bundle_dir pointer for O(1) disk lookup)
+        ledger = cls(records, bundle_dir=bundle_dir)
+        if ledger_path.exists():
+            ledger._persisted_path = ledger_path.resolve()
+            ledger._persisted_count = len(records)
+            ledger._persisted_file_size = ledger_path.stat().st_size
+            ledger._persisted_head_hash = ledger.head_hash
+            ledger._persisted_record_digests = [cls._record_fingerprint(r) for r in records]
         return ledger
 
     @staticmethod
-    def _format_delta_block(rec: TemporalDeltaRecord) -> str:
-        rec_dict = rec.model_dump(mode="json", exclude_none=False)
-        yaml_text = yaml.safe_dump(
-            rec_dict, sort_keys=False, allow_unicode=True, default_flow_style=False
-        ).strip()
-        return f"### Delta: {rec.delta_id}\n\n```yaml\n{yaml_text}\n```\n\n"
+    def assert_append_only_extension(
+        previous: list[TemporalDeltaRecord], candidate: list[TemporalDeltaRecord]
+    ) -> None:
+        """Reject any truncation or historical modification."""
+        if len(candidate) < len(previous):
+            raise LedgerImmutabilityError(
+                f"Truncation prohibited: existing ledger has {len(previous)} deltas, got {len(candidate)}"
+            )
+        for idx, old_rec in enumerate(previous):
+            if candidate[idx].model_dump(mode="json") != old_rec.model_dump(mode="json"):
+                raise LedgerImmutabilityError(
+                    f"Historical delta at index {idx} ({old_rec.delta_id}) cannot be modified"
+                )
 
-    def serialize(self) -> str:
-        """Render the complete ``<domain>/log.md`` document from the ordered delta sequence."""
-        chunks = [self.header_text]
-        for rec in self.records:
-            chunks.append(self._format_delta_block(rec))
-        return "".join(chunks)
+    def save(self, bundle_dir: Path | None = None) -> None:
+        """Persist ``.okf/ledger.jsonl`` via O(1) locked incremental append, write snapshots, and sync ``log.md``."""
+        target_dir = bundle_dir or self.bundle_dir
+        if target_dir is None:
+            return
+        self.bundle_dir = target_dir
+        ledger_path = target_dir / LEDGER_REL_PATH
+        history_dir = target_dir / HISTORY_REL_DIR
+        human_log_path = target_dir / HUMAN_LOG_REL_PATH
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        history_dir.mkdir(parents=True, exist_ok=True)
+        resolved = ledger_path.resolve()
 
-    def save(self, log_path: Path) -> None:
-        """Persist ``<domain>/log.md`` via O(1) locked incremental append (with fsync & immutability guard)."""
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        resolved = log_path.resolve()
+        # Persist any in-memory content-addressed snapshots immutably (write-once)
+        for digest, raw_md in self._memory_snapshots.items():
+            snap_path = history_dir / f"{digest}.md"
+            if not snap_path.exists():
+                snap_path.write_bytes(normalize_markdown_bytes(raw_md))
 
-        if log_path.exists():
-            disk_size = log_path.stat().st_size
+        if ledger_path.exists():
+            disk_size = ledger_path.stat().st_size
             if (
                 self._persisted_path == resolved
                 and self._persisted_file_size == disk_size
@@ -633,136 +681,158 @@ class MerkleLedger:
                             f"Historical delta at index {self._persisted_count - 1} cannot be modified"
                         )
                 new_records = self.records[self._persisted_count :]
-                if not new_records:
-                    return
-                with log_path.open("a", encoding="utf-8") as fh:
+                if new_records:
+                    with ledger_path.open("a", encoding="utf-8") as fh:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                        try:
+                            for rec in new_records:
+                                fh.write(self.format_jsonl_line(rec))
+                            fh.flush()
+                            os.fsync(fh.fileno())
+                        finally:
+                            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                    self._persisted_count = len(self.records)
+                    self._persisted_file_size = ledger_path.stat().st_size
+                    self._persisted_head_hash = self.head_hash
+                    self._persisted_record_digests.extend(
+                        self._record_fingerprint(r) for r in new_records
+                    )
+                    self._append_human_log(human_log_path, new_records)
+                return
+
+            existing = self.load(target_dir)
+            self.assert_append_only_extension(existing.records, self.records)
+            new_records = self.records[len(existing.records) :]
+            if new_records:
+                with ledger_path.open("a", encoding="utf-8") as fh:
                     fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
                     try:
                         for rec in new_records:
-                            fh.write(self._format_delta_block(rec))
+                            fh.write(self.format_jsonl_line(rec))
                         fh.flush()
                         os.fsync(fh.fileno())
                     finally:
                         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                self._persisted_count = len(self.records)
-                self._persisted_file_size = log_path.stat().st_size
-                self._persisted_head_hash = self.head_hash
-                self._persisted_record_digests.extend(
-                    self._record_fingerprint(r) for r in new_records
-                )
-                return
-
-            existing = self.load(log_path, domain_name=self.domain_name)
-            self.assert_append_only_extension(existing.records, self.records)
-            new_records = self.records[len(existing.records) :]
-            if not new_records:
-                return
-            with log_path.open("a", encoding="utf-8") as fh:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-                try:
-                    for rec in new_records:
-                        fh.write(self._format_delta_block(rec))
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                finally:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                self._append_human_log(human_log_path, new_records)
             self._persisted_path = resolved
             self._persisted_count = len(self.records)
-            self._persisted_file_size = log_path.stat().st_size
+            self._persisted_file_size = ledger_path.stat().st_size
             self._persisted_head_hash = self.head_hash
             self._persisted_record_digests = [self._record_fingerprint(r) for r in self.records]
             return
 
-        with log_path.open("w", encoding="utf-8") as fh:
+        with ledger_path.open("w", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
             try:
-                fh.write(self.serialize())
+                for rec in self.records:
+                    fh.write(self.format_jsonl_line(rec))
                 fh.flush()
                 os.fsync(fh.fileno())
             finally:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        human_log_path.write_text(self.render_human_log(), encoding="utf-8")
         self._persisted_path = resolved
         self._persisted_count = len(self.records)
-        self._persisted_file_size = log_path.stat().st_size
+        self._persisted_file_size = ledger_path.stat().st_size
         self._persisted_head_hash = self.head_hash
         self._persisted_record_digests = [self._record_fingerprint(r) for r in self.records]
 
-    @staticmethod
-    def assert_append_only_extension(
-        previous: list[TemporalDeltaRecord], candidate: list[TemporalDeltaRecord]
+    def _append_human_log(
+        self, human_log_path: Path, new_records: list[TemporalDeltaRecord]
     ) -> None:
-        """Reject any truncation or historical modification."""
-        if len(candidate) < len(previous):
-            raise LedgerImmutabilityError(
-                f"Truncation prohibited: existing shard log has {len(previous)} deltas, got {len(candidate)}"
+        if not human_log_path.exists():
+            human_log_path.write_text(self.render_human_log(), encoding="utf-8")
+            return
+        with human_log_path.open("a", encoding="utf-8") as fh:
+            for rec in new_records:
+                fh.write(self.format_human_log_entry(rec) + "\n")
+
+    def store_snapshot(self, raw_markdown: str, *, bundle_dir: Path | None = None) -> str:
+        """Store immutable content-addressed snapshot at ``.okf/history/<sha256>.md`` and return digest."""
+        norm_bytes = normalize_markdown_bytes(raw_markdown)
+        digest = hashlib.sha256(norm_bytes).hexdigest()
+        self._memory_snapshots[digest] = norm_bytes.decode("utf-8")
+        target_dir = bundle_dir or self.bundle_dir
+        if target_dir is not None:
+            hist_dir = target_dir / HISTORY_REL_DIR
+            hist_dir.mkdir(parents=True, exist_ok=True)
+            snap_path = hist_dir / f"{digest}.md"
+            if not snap_path.exists():
+                snap_path.write_bytes(norm_bytes)
+        return digest
+
+    def load_verified_snapshot_bytes(
+        self, content_sha256: str, *, bundle_dir: Path | None = None
+    ) -> tuple[str | None, str]:
+        """O(1) lookup & fail-closed SHA-256 verification of ``.okf/history/<content_sha256>.md``."""
+        target_dir = bundle_dir or self.bundle_dir
+        raw_bytes: bytes | None = None
+        if target_dir is not None:
+            snap_path = target_dir / HISTORY_REL_DIR / f"{content_sha256}.md"
+            if snap_path.exists():
+                raw_bytes = normalize_markdown_bytes(snap_path.read_bytes())
+        if raw_bytes is None and content_sha256 in self._memory_snapshots:
+            raw_bytes = normalize_markdown_bytes(self._memory_snapshots[content_sha256])
+
+        if raw_bytes is None:
+            return None, f"Missing immutable snapshot .okf/history/{content_sha256}.md"
+
+        actual = hashlib.sha256(raw_bytes).hexdigest()
+        if actual != content_sha256:
+            return (
+                None,
+                f"Tampered snapshot .okf/history/{content_sha256}.md: "
+                f"computed SHA-256 {actual} != expected {content_sha256}",
             )
-        for idx, old_rec in enumerate(previous):
-            if candidate[idx].model_dump(mode="json") != old_rec.model_dump(mode="json"):
-                raise LedgerImmutabilityError(
-                    f"Historical delta at index {idx} ({old_rec.delta_id}) cannot be modified"
-                )
+        return raw_bytes.decode("utf-8"), "ok"
 
-    @property
-    def head_hash(self) -> str:
-        """Return H(Delta_{k-1}) for chaining the next delta in this shard."""
-        if not self.records:
-            return GENESIS_PREV_HASH
-        return self.records[-1].delta_sha256
-
-    def latest_asserted_record(self, concept_path: str) -> TemporalDeltaRecord | None:
-        """Resolve the latest governing delta for ``concept_path`` in O(log D) via SQLite index."""
+    def latest_governing_record(self, concept_path: str) -> TemporalDeltaRecord | None:
+        """Resolve latest governing delta for ``concept_path`` in O(log D)."""
         self._ephemeral_index.sync(self.records, self.head_hash)
-        idx = self._ephemeral_index.query_latest_asserted_index(concept_path)
+        idx = self._ephemeral_index.query_latest_governing_index(concept_path)
         return self.records[idx] if idx is not None else None
 
     def prepare_unsigned_delta(
         self,
         *,
         delta_id: str,
-        concept_node: ConceptNode,
-        shard_hashes: dict[str, str],
+        concept_path: str,
+        raw_markdown: str | None,
         effective_from: str,
+        recorded_at: str | None = None,
         governance_tier: GovernanceTier,
-        workflow_state: GovernanceState,
         author: str,
         proposed_by: str,
-        approved_by: str,
+        approved_by: str | None,
         rationale: str,
-        diff: list[FieldDiff],
         signing_key_id: str,
         delta_type: DeltaType = DeltaType.UPSERT,
         supersedes_delta_id: str | None = None,
-        domain_index_sha256: str | None = None,
         expected_prev_hash: str | None = None,
         allow_bitemporal_override: bool = False,
     ) -> TemporalDeltaRecord:
-        """Build preimage-complete 16-field Eq. (1a) delta record for this domain shard."""
+        """Build a preimage-complete 15-field Eq. (1a) delta record awaiting out-of-band Ed25519 signature."""
         prev_hash = self.head_hash
         if expected_prev_hash is not None and expected_prev_hash != prev_hash:
             raise ConcurrencyConflictError(
-                f"CAS conflict on {self.domain_name}/log.md head_hash: "
-                f"expected {expected_prev_hash}, got {prev_hash}"
+                f"CAS conflict on .okf/ledger.jsonl head_hash: expected {expected_prev_hash}, got {prev_hash}"
             )
 
-        # Enforce monotonic valid-time by default; back-dating requires explicit Tier B bitemporal override
-        prior_rec = self.latest_asserted_record(concept_node.path)
+        prior_rec = self.latest_governing_record(concept_path)
         if prior_rec is not None:
             new_dt = parse_iso8601(effective_from)
             prior_dt = parse_iso8601(prior_rec.effective_from)
             if new_dt < prior_dt:
-                if not (allow_bitemporal_override and governance_tier == GovernanceTier.TIER_B_STEWARD):
+                if not (allow_bitemporal_override and governance_tier == GovernanceTier.TIER_B):
                     raise LedgerImmutabilityError(
-                        f"Retroactive back-dating prohibited for {concept_node.path}: "
-                        f"effective_from={effective_from} precedes latest governing delta "
-                        f"{prior_rec.delta_id} ({prior_rec.effective_from}). "
-                        "Explicit Tier B bitemporal steward override is required."
+                        f"Retroactive back-dating prohibited for {concept_path}: "
+                        f"effective_from={effective_from} precedes latest delta {prior_rec.delta_id} ({prior_rec.effective_from})"
                     )
             elif new_dt == prior_dt and not (
-                allow_bitemporal_override and governance_tier == GovernanceTier.TIER_B_STEWARD
+                allow_bitemporal_override and governance_tier == GovernanceTier.TIER_B
             ):
                 raise LedgerImmutabilityError(
-                    f"Duplicate effective_from={effective_from} for {concept_node.path} requires "
-                    "explicit Tier B bitemporal steward override."
+                    f"Duplicate effective_from={effective_from} for {concept_path} requires explicit Tier B override"
                 )
 
         resolved_supersedes = (
@@ -770,521 +840,296 @@ class MerkleLedger:
             if supersedes_delta_id is not None
             else (prior_rec.delta_id if prior_rec is not None else None)
         )
-
-        if delta_type == DeltaType.REVOKE:
-            concept_node.frontmatter.epistemic_status = EpistemicStatus.INVALIDATED
-            concept_node.frontmatter.status = "revoked"
-            concept_digest = hashlib.sha256(
-                f"revoked:{concept_node.path}:{effective_from}:{delta_id}".encode("utf-8")
-            ).hexdigest()
-            updated_shard_hashes = {
-                k: v for k, v in shard_hashes.items() if k != concept_node.path
-            }
-        else:
-            concept_digest = compute_node_digest(concept_node)
-            updated_shard_hashes = dict(shard_hashes)
-            updated_shard_hashes[concept_node.path] = concept_digest
-
-        # Bind <domain>/index.md summary digest inside shard_merkle_root (Denial-of-Retrieval defense)
-        if domain_index_sha256 is not None:
-            updated_shard_hashes[f"{self.domain_name}/index.md"] = domain_index_sha256
-
-        shard_root = compute_merkle_root(updated_shard_hashes)
-        delta_hash = compute_delta_hash(
-            prev_delta_sha256=prev_hash,
-            shard_merkle_root=shard_root,
-            concept_content_sha256=concept_digest,
-            effective_from=effective_from,
-            concept_path=concept_node.path,
-            diff_items=diff,
-            delta_id=delta_id,
-            delta_type=delta_type.value,
-            supersedes_delta_id=resolved_supersedes,
-            epistemic_status=concept_node.frontmatter.epistemic_status.value,
-            governance_tier=governance_tier.value,
-            signing_key_id=signing_key_id,
-            author=author,
-            proposed_by=proposed_by,
-            approved_by=approved_by,
-            rationale=rationale,
+        resolved_recorded_at = recorded_at or datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
         )
 
-        concept_node.frontmatter.content_sha256 = concept_digest
-        concept_node.frontmatter.last_delta_id = delta_id
+        if delta_type == DeltaType.REVOKE:
+            epistemic = EpistemicStatus.INVALIDATED
+            content_digest = hashlib.sha256(
+                f"revoked:{concept_path}:{effective_from}:{delta_id}".encode("utf-8")
+            ).hexdigest()
+        else:
+            if raw_markdown is None:
+                raise ValueError("raw_markdown is required for UPSERT deltas")
+            epistemic = EpistemicStatus.ASSERTED
+            content_digest = compute_markdown_bytes_sha256(raw_markdown)
 
-        snapshot = (
-            None
-            if delta_type == DeltaType.REVOKE
-            else {
-                "frontmatter": concept_node.frontmatter.model_dump(mode="json", exclude_none=True),
-                "body": concept_node.body.strip(),
-            }
+        delta_hash = compute_delta_hash(
+            approved_by=approved_by,
+            author=author,
+            concept_path=concept_path,
+            content_sha256=content_digest,
+            delta_id=delta_id,
+            delta_type=delta_type,
+            effective_from=effective_from,
+            epistemic_status=epistemic,
+            governance_tier=governance_tier,
+            prev_delta_sha256=prev_hash,
+            proposed_by=proposed_by,
+            rationale=rationale,
+            recorded_at=resolved_recorded_at,
+            signing_key_id=signing_key_id,
+            supersedes_delta_id=resolved_supersedes,
         )
 
         return TemporalDeltaRecord(
             delta_id=delta_id,
-            concept_path=concept_node.path,
+            concept_path=concept_path,
             delta_type=delta_type,
-            supersedes_delta_id=resolved_supersedes,
             effective_from=effective_from,
+            recorded_at=resolved_recorded_at,
+            supersedes_delta_id=resolved_supersedes,
+            content_sha256=content_digest,
             prev_delta_sha256=prev_hash,
-            shard_merkle_root=shard_root,
-            concept_content_sha256=concept_digest,
-            epistemic_status=concept_node.frontmatter.epistemic_status,
+            epistemic_status=epistemic,
             governance_tier=governance_tier,
-            workflow_state=workflow_state,
             author=author,
             proposed_by=proposed_by,
             approved_by=approved_by,
             rationale=rationale,
-            diff=diff,
-            delta_sha256=delta_hash,
             signing_key_id=signing_key_id,
+            delta_sha256=delta_hash,
             ed25519_signature="",
-            concept_snapshot=snapshot,
         )
+
+    def commit_signed_delta(
+        self,
+        signed_record: TemporalDeltaRecord,
+        manifest: OkfDomainManifest,
+        *,
+        raw_markdown: str | None = None,
+        bundle_dir: Path | None = None,
+    ) -> TemporalDeltaRecord:
+        """Verify Ed25519 signature, store immutable snapshot, and append strictly to ``.okf/ledger.jsonl``."""
+        if signed_record.prev_delta_sha256 != self.head_hash:
+            raise ConcurrencyConflictError(
+                f"CAS conflict on .okf/ledger.jsonl: expected prev_delta_sha256={self.head_hash}, "
+                f"got {signed_record.prev_delta_sha256}"
+            )
+        ver = verify_delta_with_manifest(manifest, signed_record)
+        if not ver.valid:
+            raise ConceptIntegrityError(f"Delta signature verification failed: {ver.reason}")
+
+        if signed_record.delta_type == DeltaType.UPSERT:
+            if raw_markdown is None:
+                raise ConceptIntegrityError("raw_markdown required to store immutable snapshot")
+            digest = self.store_snapshot(raw_markdown, bundle_dir=bundle_dir)
+            if digest != signed_record.content_sha256:
+                raise ConceptIntegrityError(
+                    f"Snapshot SHA-256 mismatch: {digest} != {signed_record.content_sha256}"
+                )
+
+        self.records.append(signed_record)
+        return signed_record
 
     def append_signed_delta(
         self,
         *,
         delta_id: str,
         concept_node: ConceptNode,
-        shard_hashes: dict[str, str],
         effective_from: str,
+        recorded_at: str | None = None,
         governance_tier: GovernanceTier,
-        workflow_state: GovernanceState,
         author: str,
         proposed_by: str,
-        approved_by: str,
+        approved_by: str | None,
         rationale: str,
-        diff: list[FieldDiff],
         signing_key_id: str,
-        private_key: Any | None = None,
-        ed25519_signature: str | None = None,
+        private_key: Any,
+        manifest: OkfDomainManifest | None = None,
         delta_type: DeltaType = DeltaType.UPSERT,
         supersedes_delta_id: str | None = None,
-        domain_index_sha256: str | None = None,
         expected_prev_hash: str | None = None,
         allow_bitemporal_override: bool = False,
+        bundle_dir: Path | None = None,
     ) -> TemporalDeltaRecord:
-        """Compute domain shard Merkle root, 16-field Eq. (1a) JCS digest, sign, and append."""
-        if private_key is None and not ed25519_signature:
-            raise ValueError("Either private_key or out-of-band ed25519_signature must be supplied")
-
-        record = self.prepare_unsigned_delta(
+        """Prepare, sign (Eq. 1b), store immutable snapshot, and append delta."""
+        raw_md = serialize_concept_markdown(concept_node) if delta_type == DeltaType.UPSERT else None
+        rec = self.prepare_unsigned_delta(
             delta_id=delta_id,
-            concept_node=concept_node,
-            shard_hashes=shard_hashes,
+            concept_path=concept_node.path,
+            raw_markdown=raw_md,
             effective_from=effective_from,
+            recorded_at=recorded_at,
             governance_tier=governance_tier,
-            workflow_state=workflow_state,
             author=author,
             proposed_by=proposed_by,
             approved_by=approved_by,
             rationale=rationale,
-            diff=diff,
             signing_key_id=signing_key_id,
             delta_type=delta_type,
             supersedes_delta_id=supersedes_delta_id,
-            domain_index_sha256=domain_index_sha256,
             expected_prev_hash=expected_prev_hash,
             allow_bitemporal_override=allow_bitemporal_override,
         )
-        record.ed25519_signature = (
-            ed25519_signature
-            if ed25519_signature
-            else sign_digest_hex(private_key, record.delta_sha256)
-        )
-        self.records.append(record)
-        self._ephemeral_index.sync(self.records, self.head_hash)
-        return record
-
-    def verify_shard(
-        self,
-        manifest: OkfDomainManifest,
-        dns_txt_record: str | None,
-        domain_nodes: dict[str, ConceptNode],
-        domain_index_text: str | None = None,
-    ) -> tuple[bool, list[str]]:
-        """Verify hash chain, Ed25519 signatures, active concept digests, ``index.md`` digest, and ``shard_merkle_root``."""
-        errors: list[str] = []
-        expected_prev = GENESIS_PREV_HASH
-
-        for idx, rec in enumerate(self.records):
-            if rec.prev_delta_sha256 != expected_prev:
-                errors.append(
-                    f"[{self.domain_name}] Broken hash chain at index {idx} ({rec.delta_id}): "
-                    f"expected prev={expected_prev}, got {rec.prev_delta_sha256}"
-                )
-            node = domain_nodes.get(rec.concept_path)
-            domain = node.frontmatter.canonical_domain if node else manifest.canonical_domain
-            res = verify_delta_with_manifest(manifest, dns_txt_record, rec, domain)
-            if not res.valid:
-                errors.append(f"[{self.domain_name}] Delta {rec.delta_id} failed crypto check: {res.reason}")
-            expected_prev = rec.delta_sha256
-
-        latest_by_path: dict[str, TemporalDeltaRecord] = {}
-        for rec in self.records:
-            if rec.epistemic_status in (EpistemicStatus.ASSERTED, EpistemicStatus.INVALIDATED):
-                latest_by_path[rec.concept_path] = rec
-
-        active_hashes: dict[str, str] = {}
-        for path, node in domain_nodes.items():
-            latest_rec = latest_by_path.get(path)
-            if latest_rec is None:
-                errors.append(
-                    f"[{self.domain_name}] Unlogged concept {path}: no governing delta in {self.domain_name}/log.md"
-                )
-                continue
-            if latest_rec.delta_type == DeltaType.REVOKE:
-                continue
-            actual_digest = compute_node_digest(node)
-            if node.frontmatter.content_sha256 != actual_digest:
-                errors.append(
-                    f"[{self.domain_name}] Inline overwrite detected on {path}: "
-                    f"computed SHA-256 {actual_digest} != frontmatter {node.frontmatter.content_sha256}"
-                )
-            elif latest_rec.concept_content_sha256 != actual_digest:
-                errors.append(
-                    f"[{self.domain_name}] Concept {path} digest mismatch against signed delta {latest_rec.delta_id}"
-                )
-            active_hashes[path] = actual_digest
-
-        if domain_index_text is not None:
-            active_hashes[f"{self.domain_name}/index.md"] = compute_index_digest(domain_index_text)
-
-        if self.records and active_hashes:
-            expected_root = compute_merkle_root(active_hashes)
-            if self.records[-1].shard_merkle_root != expected_root:
-                errors.append(
-                    f"[{self.domain_name}] Final shard_merkle_root mismatch (possible concept or index.md tampering): "
-                    f"expected {expected_root}, got {self.records[-1].shard_merkle_root}"
-                )
-
-        return len(errors) == 0, errors
-
-    def reconstruct_at(
-        self,
-        concept_path: str,
-        tau: str | datetime,
-        manifest: OkfDomainManifest | None = None,
-        dns_txt_record: str | None = None,
-        *,
-        raise_on_tamper: bool = False,
-    ) -> tuple[ConceptNode | None, TemporalDeltaRecord | None]:
-        """Deterministically reconstruct verified concept state at ``tau`` in O(log D) (fail-closed)."""
-        target_dt = (
-            parse_iso8601(tau) if isinstance(tau, str) else tau.astimezone(timezone.utc)
-        )
-        self._ephemeral_index.sync(self.records, self.head_hash)
-        candidate_indices = self._ephemeral_index.query_candidate_indices(concept_path, target_dt)
-        if not candidate_indices:
-            return None, None
-
-        # Fail-closed: NEVER silently downgrade to an older version if governing delta at tau is tampered
-        matched_record = self.records[candidate_indices[0]]
+        rec.ed25519_signature = sign_digest_hex(private_key, rec.delta_sha256)
         if manifest is not None:
-            res = verify_delta_with_manifest(
-                manifest, dns_txt_record, matched_record, manifest.canonical_domain
+            return self.commit_signed_delta(
+                rec, manifest, raw_markdown=raw_md, bundle_dir=bundle_dir
             )
-            if not res.valid:
-                if raise_on_tamper:
-                    raise ConceptIntegrityError(
-                        f"Delta {matched_record.delta_id} failed verification at tau={tau}: {res.reason}"
-                    )
-                return None, None
-
-        # Revoked concepts are inactive at and after the revoke delta's effective_from
-        if matched_record.delta_type == DeltaType.REVOKE:
-            return None, matched_record
-
-        if matched_record.concept_snapshot is None:
-            return None, None
-
-        snap = matched_record.concept_snapshot
-        fm = ConceptFrontmatter.model_validate(snap["frontmatter"])
-        body = snap["body"]
-        reconstructed_node = ConceptNode(
-            path=concept_path,
-            frontmatter=fm,
-            body=body,
-            links=[resolve_link_path(concept_path, lnk) for lnk in extract_relative_links(body)],
-            triplets=extract_triplets_from_node(
-                concept_path, fm, body, effective_from=matched_record.effective_from
-            ),
-        )
-        if compute_node_digest(reconstructed_node) != matched_record.concept_content_sha256:
-            if raise_on_tamper:
-                raise ConceptIntegrityError(
-                    f"Historical snapshot digest mismatch for {matched_record.delta_id}"
-                )
-            return None, None
-
-        return reconstructed_node, matched_record
-
-
-class ShardedLedgerManager:
-    """Manages domain-sharded ``<domain>/log.md`` ledgers and periodic ``root_manifest.md`` reconciliation."""
-
-    ROOT_MANIFEST_HEADER = (
-        "# OKF-Gov Bundle Root Manifest (`root_manifest.md`)\n\n"
-        "> Periodic global RFC 6962 Merkle reconciliation over all domain-sharded ledgers (`<domain>/log.md`).\n\n"
-    )
-
-    def __init__(
-        self,
-        shards: dict[str, MerkleLedger] | None = None,
-        *,
-        key_cache: Tier1KeyCache | None = None,
-    ) -> None:
-        self.shards: dict[str, MerkleLedger] = dict(shards or {})
-        self.key_cache = key_cache or Tier1KeyCache()
-
-    def __deepcopy__(self, memo: dict[int, Any]) -> ShardedLedgerManager:
-        return ShardedLedgerManager(
-            {dom: copy.deepcopy(shard, memo) for dom, shard in self.shards.items()},
-            key_cache=Tier1KeyCache(self.key_cache.default_ttl_seconds),
-        )
-
-    def get_shard(self, domain_name: str, *, create: bool = True) -> MerkleLedger:
-        if domain_name not in self.shards:
-            if not create:
-                return MerkleLedger([], domain_name=domain_name)
-            self.shards[domain_name] = MerkleLedger([], domain_name=domain_name)
-        return self.shards[domain_name]
-
-    def shard_for_path(self, concept_path: str, *, create: bool = True) -> MerkleLedger:
-        return self.get_shard(domain_for_concept_path(concept_path), create=create)
-
-    @property
-    def records(self) -> list[TemporalDeltaRecord]:
-        """Flattened chronological view of all deltas across all domain shards."""
-        all_recs: list[TemporalDeltaRecord] = []
-        for dom in sorted(self.shards.keys()):
-            all_recs.extend(self.shards[dom].records)
-        all_recs.sort(key=lambda r: (r.effective_from, r.delta_id))
-        return all_recs
-
-    @property
-    def head_hash(self) -> str:
-        """Composite SHA-256 over all domain shard head hashes for O(S) cache invalidation."""
-        if not self.shards:
-            return GENESIS_PREV_HASH
-        payload = "|".join(
-            f"{dom}:{self.shards[dom].head_hash}" for dom in sorted(self.shards.keys())
-        ).encode("utf-8")
-        return hashlib.sha256(payload).hexdigest()
-
-    def shard_head_hash(self, domain_name: str) -> str:
-        return self.get_shard(domain_name, create=False).head_hash
-
-    @classmethod
-    def load(cls, bundle_dir: Path) -> ShardedLedgerManager:
-        """Discover and load all domain-sharded ``<domain>/log.md`` ledgers inside ``bundle_dir``."""
-        shards: dict[str, MerkleLedger] = {}
-        if bundle_dir.exists():
-            for log_path in sorted(bundle_dir.glob("*/log.md")):
-                dom = log_path.parent.name
-                if dom.startswith(".") or dom == "attesters":
-                    continue
-                shards[dom] = MerkleLedger.load(log_path, domain_name=dom)
-        return cls(shards)
-
-    def save(self, bundle_dir: Path) -> None:
-        """Persist every domain shard ``<domain>/log.md`` using O(1) locked appends."""
-        for dom, shard in sorted(self.shards.items()):
-            shard.save(bundle_dir / dom / "log.md")
-
-    def latest_asserted_record(self, concept_path: str) -> TemporalDeltaRecord | None:
-        dom = domain_for_concept_path(concept_path)
-        if dom not in self.shards:
-            return None
-        return self.shards[dom].latest_asserted_record(concept_path)
-
-    def reconstruct_at(
-        self,
-        concept_path: str,
-        tau: str | datetime,
-        manifest: OkfDomainManifest | None = None,
-        dns_txt_record: str | None = None,
-        *,
-        raise_on_tamper: bool = False,
-    ) -> tuple[ConceptNode | None, TemporalDeltaRecord | None]:
-        dom = domain_for_concept_path(concept_path)
-        if dom not in self.shards:
-            return None, None
-        eff_manifest = manifest
-        eff_dns = dns_txt_record
-        if manifest is not None:
-            self.key_cache.put(manifest, dns_txt_record)
-            cached = self.key_cache.get(manifest.canonical_domain, allow_stale_airgapped=True)
-            if cached is not None:
-                eff_manifest, eff_dns = cached
-        return self.shards[dom].reconstruct_at(
-            concept_path,
-            tau,
-            manifest=eff_manifest,
-            dns_txt_record=eff_dns,
-            raise_on_tamper=raise_on_tamper,
-        )
-
-    def verify_domain_index(
-        self,
-        domain_name: str,
-        nodes_by_path: dict[str, ConceptNode],
-        domain_index_text: str | None,
-    ) -> tuple[bool, str]:
-        """Verify ``<domain>/index.md`` integrity against the shard's signed ``shard_merkle_root``.
-
-        Defends Stage 1 Level-1 routing against Denial-of-Retrieval poisoning (Scenario S8).
-        """
-        shard = self.shards.get(domain_name)
-        if shard is None or not shard.records:
-            return False, f"no_signed_shard_ledger:{domain_name}"
-        if domain_index_text is None:
-            return False, f"missing_domain_index:{domain_name}/index.md"
-
-        latest_by_path: dict[str, TemporalDeltaRecord] = {}
-        for rec in shard.records:
-            if rec.epistemic_status in (EpistemicStatus.ASSERTED, EpistemicStatus.INVALIDATED):
-                latest_by_path[rec.concept_path] = rec
-
-        active_hashes: dict[str, str] = {}
-        for path, node in nodes_by_path.items():
-            if domain_for_concept_path(path) != domain_name:
-                continue
-            latest_rec = latest_by_path.get(path)
-            if latest_rec is not None and latest_rec.delta_type == DeltaType.REVOKE:
-                continue
-            active_hashes[path] = compute_node_digest(node)
-
-        active_hashes[f"{domain_name}/index.md"] = compute_index_digest(domain_index_text)
-        expected_root = compute_merkle_root(active_hashes)
-        if shard.records[-1].shard_merkle_root != expected_root:
-            return False, f"denial_of_retrieval_index_tampered:{domain_name}/index.md"
-        return True, "verified_domain_index"
-
-    def build_root_manifest(
-        self,
-        *,
-        canonical_domain: str,
-        index_summaries: dict[str, str],
-        signing_key_id: str,
-        private_key: Any,
-        generated_at: str | None = None,
-        manifest_id: str | None = None,
-        external_anchor: dict[str, Any] | None = None,
-    ) -> RootManifestRecord:
-        """Build and sign periodic ``root_manifest.md`` aggregating all domain shard heads."""
-        ts = generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        mid = manifest_id or f"root-manifest-{ts[:10]}-{sum(len(s.records) for s in self.shards.values()):04d}"
-        shard_heads: dict[str, ShardHeadSummary] = {}
-        for dom, shard in sorted(self.shards.items()):
-            if not shard.records:
-                continue
-            head = shard.records[-1]
-            idx_text = index_summaries.get(f"{dom}/index.md", "")
-            shard_heads[dom] = ShardHeadSummary(
-                domain=dom,
-                head_delta_id=head.delta_id,
-                head_delta_sha256=head.delta_sha256,
-                shard_merkle_root=head.shard_merkle_root,
-                index_sha256=compute_index_digest(idx_text) if idx_text else "",
-                delta_count=len(shard.records),
-            )
-
-        bundle_root = compute_merkle_root(
-            {
-                f"{dom}/log.md": f"{head.head_delta_sha256}:{head.shard_merkle_root}"
-                for dom, head in shard_heads.items()
-            }
-        )
-        rec = RootManifestRecord(
-            manifest_id=mid,
-            generated_at=ts,
-            canonical_domain=canonical_domain,
-            bundle_merkle_root=bundle_root,
-            shard_heads=shard_heads,
-            external_anchor=external_anchor,
-            signing_key_id=signing_key_id,
-        )
-        rec.manifest_sha256 = compute_root_manifest_hash(rec)
-        rec.ed25519_signature = sign_digest_hex(private_key, rec.manifest_sha256)
+        if raw_md is not None:
+            self.store_snapshot(raw_md, bundle_dir=bundle_dir)
+        self.records.append(rec)
         return rec
 
-    @classmethod
-    def save_root_manifest(cls, bundle_dir: Path, root_manifest: RootManifestRecord) -> Path:
-        out_path = bundle_dir / "root_manifest.md"
-        yaml_text = yaml.safe_dump(
-            root_manifest.model_dump(mode="json", exclude_none=False),
-            sort_keys=False,
-            allow_unicode=True,
-            default_flow_style=False,
-        ).strip()
-        content = f"{cls.ROOT_MANIFEST_HEADER}```yaml\n{yaml_text}\n```\n"
-        out_path.write_text(content, encoding="utf-8")
-        return out_path
+    def resolve_governing_delta(
+        self, concept_path: str, tau: str
+    ) -> TemporalDeltaRecord | None:
+        """Resolve the governing delta Δ_k for ``concept_path`` at timestamp ``tau`` in O(log D)."""
+        self._ephemeral_index.sync(self.records, self.head_hash)
+        target_dt = parse_iso8601(tau)
+        indices = self._ephemeral_index.query_candidate_indices(concept_path, target_dt)
+        if not indices:
+            return None
+        return self.records[indices[0]]
 
-    @classmethod
-    def load_root_manifest(cls, bundle_dir: Path) -> RootManifestRecord | None:
-        manifest_path = bundle_dir / "root_manifest.md"
-        if not manifest_path.exists():
-            return None
-        raw = manifest_path.read_text(encoding="utf-8")
-        m = ROOT_MANIFEST_BLOCK_RE.search(raw)
-        if not m:
-            return None
-        data = safe_load_yaml_no_aliases(m.group(1))
-        return RootManifestRecord.model_validate(data)
+    def reconstruct_concept_at(
+        self,
+        concept_path: str,
+        tau: str,
+        manifest: OkfDomainManifest,
+        *,
+        bundle_dir: Path | None = None,
+        current_disk_bytes: bytes | str | None = None,
+    ) -> tuple[ConceptNode | None, TemporalDeltaRecord | None, str]:
+        """Execute Stage 2 fail-closed 5-condition gate I_valid(v, tau) in O(log D) + O(1) snapshot read.
+
+        Conditions (Section 3.2):
+          (i)   Governing delta Δ_k with effective_from <= tau < effective_until and delta_type != revoke;
+          (ii)  Ed25519 signature σ_k verifies against manifest key valid at recorded_at;
+          (iii) Content-addressed snapshot .okf/history/<content_sha256>.md matches SHA-256(bytes);
+                (and if evaluating the latest active version with current_disk_bytes supplied, verifies
+                the working .md file has not been tampered inline);
+          (iv)  YAML metadata satisfies status == 'active' and tau < stale_after;
+          (v)   epistemic_status == 'asserted'.
+        """
+        delta = self.resolve_governing_delta(concept_path, tau)
+        if delta is None:
+            return None, None, f"no_governing_delta_at_tau:{tau}"
+
+        if delta.delta_type == DeltaType.REVOKE:
+            return None, delta, f"revoked_at_tau:{delta.delta_id}"
+
+        if delta.epistemic_status != EpistemicStatus.ASSERTED:
+            return None, delta, f"epistemic_status_not_asserted:{delta.epistemic_status.value}"
+
+        ver = verify_delta_with_manifest(manifest, delta)
+        if not ver.valid:
+            return None, delta, f"crypto_verification_failed:{ver.reason}"
+
+        raw_md, snap_reason = self.load_verified_snapshot_bytes(
+            delta.content_sha256, bundle_dir=bundle_dir
+        )
+        if raw_md is None:
+            return None, delta, f"snapshot_integrity_failed:{snap_reason}"
+
+        # Detect inline working-tree tampering when querying the currently active head delta
+        if current_disk_bytes is not None:
+            latest = self.latest_governing_record(concept_path)
+            if latest is not None and latest.delta_id == delta.delta_id:
+                disk_sha = compute_markdown_bytes_sha256(current_disk_bytes)
+                if disk_sha != delta.content_sha256:
+                    return (
+                        None,
+                        delta,
+                        f"inline_tamper_detected:working_md_sha256={disk_sha[:12]}!=ledger={delta.content_sha256[:12]}",
+                    )
+
+        try:
+            node = parse_concept_markdown(
+                concept_path,
+                raw_md,
+                canonical_domain=manifest.canonical_domain,
+                delta_id=delta.delta_id,
+                effective_from=delta.effective_from,
+                epistemic_status=delta.epistemic_status,
+            )
+        except Exception as exc:
+            return None, delta, f"snapshot_parse_failed:{exc}"
+
+        if node.frontmatter.status.strip().lower() != "active":
+            return None, delta, f"inactive_status:{node.frontmatter.status}"
+
+        if node.frontmatter.stale_after:
+            target_dt = parse_iso8601(tau)
+            stale_dt = parse_iso8601(node.frontmatter.stale_after)
+            if target_dt >= stale_dt:
+                return (
+                    None,
+                    delta,
+                    f"stale_after_expired:tau={tau}>=stale_after={node.frontmatter.stale_after}",
+                )
+
+        return node, delta, "verified"
 
     def verify_bundle(
         self,
         manifest: OkfDomainManifest,
-        dns_txt_record: str | None,
-        nodes_by_path: dict[str, ConceptNode],
-        index_summaries: dict[str, str] | None = None,
-        root_manifest: RootManifestRecord | None = None,
+        *,
+        bundle_dir: Path | None = None,
+        nodes_on_disk: dict[str, ConceptNode] | None = None,
     ) -> tuple[bool, list[str]]:
-        """Verify every domain shard ledger, concept digest, ``<domain>/index.md``, and ``root_manifest.md``."""
+        """Verify complete hash chain, Ed25519 signatures, .okf/history/ snapshots, and working .md integrity."""
         errors: list[str] = []
-        domains = set(self.shards.keys()) | {
-            domain_for_concept_path(p) for p in nodes_by_path.keys()
-        }
+        target_dir = bundle_dir or self.bundle_dir
+        expected_prev = GENESIS_PREV_HASH
+        latest_by_path: dict[str, TemporalDeltaRecord] = {}
 
-        for dom in sorted(domains):
-            shard = self.shards.get(dom)
-            dom_nodes = {
-                p: n for p, n in nodes_by_path.items() if domain_for_concept_path(p) == dom
-            }
-            if shard is None:
-                errors.append(f"[{dom}] Missing domain shard ledger {dom}/log.md")
-                continue
-            dom_index_text = (
-                index_summaries.get(f"{dom}/index.md") if index_summaries is not None else None
-            )
-            ok_shard, shard_errs = shard.verify_shard(
-                manifest, dns_txt_record, dom_nodes, domain_index_text=dom_index_text
-            )
-            if not ok_shard:
-                errors.extend(shard_errs)
+        for idx, rec in enumerate(self.records):
+            if rec.prev_delta_sha256 != expected_prev:
+                errors.append(
+                    f"Chain break at record {idx} ({rec.delta_id}): "
+                    f"prev_delta_sha256={rec.prev_delta_sha256} != expected {expected_prev}"
+                )
+            ver = verify_delta_with_manifest(manifest, rec)
+            if not ver.valid:
+                errors.append(f"Record {rec.delta_id} failed crypto check: {ver.reason}")
 
-        if root_manifest is not None:
-            rm_res = verify_root_manifest(manifest, dns_txt_record, root_manifest)
-            if not rm_res.valid:
-                errors.append(f"root_manifest.md failed verification: {rm_res.reason}")
-            else:
-                for dom, shard in sorted(self.shards.items()):
-                    if not shard.records:
-                        continue
-                    head_entry = root_manifest.shard_heads.get(dom)
-                    if head_entry is None:
-                        errors.append(f"root_manifest.md missing shard head for domain {dom!r}")
-                    elif (
-                        head_entry.head_delta_sha256 != shard.head_hash
-                        or head_entry.shard_merkle_root != shard.records[-1].shard_merkle_root
-                    ):
-                        errors.append(
-                            f"root_manifest.md out of sync with {dom}/log.md head {shard.head_hash}"
-                        )
+            if rec.delta_type == DeltaType.UPSERT:
+                snap_text, snap_reason = self.load_verified_snapshot_bytes(
+                    rec.content_sha256, bundle_dir=target_dir
+                )
+                if snap_text is None:
+                    errors.append(f"Record {rec.delta_id}: {snap_reason}")
 
-        return len(errors) == 0, errors
+            latest_by_path[rec.concept_path] = rec
+            expected_prev = rec.delta_sha256
+
+        # Verify every working concept file on disk matches its latest signed ledger entry
+        if target_dir is not None and target_dir.exists():
+            for md_path in sorted(target_dir.rglob("*.md")):
+                rel_path = md_path.relative_to(target_dir)
+                if any(part.startswith(".") for part in rel_path.parts):
+                    continue
+                if md_path.name in ("log.md", "index.md"):
+                    continue
+                rel = rel_path.as_posix()
+                latest = latest_by_path.get(rel)
+                if latest is None:
+                    errors.append(f"Unregistered concept file on disk (missing ledger delta): {rel}")
+                    continue
+                if latest.delta_type == DeltaType.REVOKE:
+                    continue
+                actual_sha = compute_markdown_bytes_sha256(md_path.read_bytes())
+                if actual_sha != latest.content_sha256:
+                    errors.append(
+                        f"Inline tamper detected on {rel}: disk SHA-256 {actual_sha} != "
+                        f"signed ledger {latest.content_sha256} ({latest.delta_id})"
+                    )
+        elif nodes_on_disk is not None:
+            for rel, node in sorted(nodes_on_disk.items()):
+                latest = latest_by_path.get(rel)
+                if latest is None:
+                    errors.append(f"Unregistered concept node in memory: {rel}")
+                    continue
+                if latest.delta_type == DeltaType.REVOKE:
+                    continue
+                actual_sha = compute_node_digest(node)
+                if actual_sha != latest.content_sha256:
+                    errors.append(
+                        f"Inline tamper detected on {rel}: node SHA-256 {actual_sha} != "
+                        f"signed ledger {latest.content_sha256} ({latest.delta_id})"
+                    )
+
+        return (len(errors) == 0), errors

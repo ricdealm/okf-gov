@@ -1,25 +1,28 @@
-"""Two-Tier Portable Attested Computation: official cel-python (CEL default) + optional hermetic wasmtime."""
+"""Native OKF v0.2 Declarative Attested Computation: Common Expression Language (CEL) & JSON/YAML Schema."""
 
 from __future__ import annotations
 
 import math
+import re
 import threading
 from collections import OrderedDict
-from pathlib import Path
 from typing import Any
 
 import celpy
 from celpy import celtypes
 
 from okf_gov.core.models import ConceptNode
-from okf_gov.core.wasm_attester import ALLOWED_WASM_RUNTIMES, execute_wasm_attester
 
 ALLOWED_CEL_RUNTIMES = {"cel"}
+ALLOWED_SCHEMA_RUNTIMES = {"json-schema", "yaml-schema"}
 MAX_CEL_PROGRAM_CACHE = 256
 
 _CEL_LOCK = threading.RLock()
 _CEL_ENV: celpy.Environment | None = None
 _CEL_PROGRAM_CACHE: OrderedDict[str, celpy.Runner] = OrderedDict()
+
+_BULLET_KV_RE = re.compile(r"^\s*[-*+]\s+\*\*([^*:]+):?\*\*:?\s*(.+)$")
+_NUMBER_RE = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
 def _get_cel_env() -> celpy.Environment:
@@ -46,7 +49,6 @@ def _get_or_compile_cel(expression: str) -> celpy.Runner:
 
 
 def _validate_finite_values(obj: Any, path: str = "parameters") -> str | None:
-    """Fail closed if any numeric parameter contains NaN or +/-Infinity."""
     if isinstance(obj, bool):
         return None
     if isinstance(obj, float):
@@ -67,7 +69,6 @@ def _validate_finite_values(obj: Any, path: str = "parameters") -> str | None:
 
 
 def _normalize_numeric_for_cel(obj: Any) -> Any:
-    """Normalize ints/floats consistently so mixed CEL comparisons (e.g. 250000 >= 250000.0) work smoothly."""
     if isinstance(obj, bool) or obj is None or isinstance(obj, str):
         return obj
     if isinstance(obj, int):
@@ -81,8 +82,49 @@ def _normalize_numeric_for_cel(obj: Any) -> Any:
     return obj
 
 
+def _slugify_key(label: str) -> str:
+    cleaned = re.sub(r"\([^)]*\)", "", label).strip().lower()
+    return re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
+
+
+def extract_body_policy_parameters(node: ConceptNode) -> dict[str, Any]:
+    """Deterministically extract structured key-value policy fields from a concept Markdown body.
+
+    Enables concise OKF v0.2 Appendix A.2 concepts (where ``attester.expression`` references
+    ``policy.min_liquidity_ratio`` without repeating ``attester.parameters`` in YAML).
+    """
+    params: dict[str, Any] = {}
+    for line in node.body.splitlines():
+        m = _BULLET_KV_RE.match(line)
+        if not m:
+            continue
+        raw_key = m.group(1).strip().rstrip(":")
+        raw_val = m.group(2).strip().replace("`", "")
+        slug = _slugify_key(raw_key)
+        if not slug:
+            continue
+
+        nums = _NUMBER_RE.findall(raw_val)
+        if len(nums) == 1:
+            num_val = float(nums[0].replace(",", ""))
+            params[slug] = num_val
+            # Common deterministic short-prefix alias (minimum_ -> min_, maximum_ -> max_)
+            if slug.startswith("minimum_"):
+                params["min_" + slug.removeprefix("minimum_")] = num_val
+            elif slug.startswith("maximum_"):
+                params["max_" + slug.removeprefix("maximum_")] = num_val
+        elif len(nums) >= 2:
+            lo = float(nums[0].replace(",", ""))
+            hi = float(nums[1].replace(",", ""))
+            params[f"min_{slug}"] = lo
+            params[f"max_{slug}"] = hi
+            params[slug] = raw_val
+        else:
+            params[slug] = raw_val
+    return params
+
+
 def _to_cel_activation(parameters: dict[str, Any]) -> dict[str, Any]:
-    """Build CEL activation exposing both ``policy.<key>`` and top-level ``<key>`` bindings."""
     normalized = _normalize_numeric_for_cel(parameters)
     policy_map = celpy.json_to_cel(normalized)
     activation: dict[str, Any] = {"policy": policy_map}
@@ -96,7 +138,7 @@ def evaluate_cel_expression(
     expression: str,
     parameters: dict[str, Any],
 ) -> tuple[bool, str]:
-    """Evaluate a Common Expression Language (CEL) boolean policy rule via official ``cel-python``."""
+    """Evaluate a Common Expression Language (CEL) boolean policy rule via ``cel-python``."""
     expr = (expression or "").strip()
     if not expr:
         return False, "CEL attester expression is empty (fail-closed)"
@@ -114,7 +156,7 @@ def evaluate_cel_expression(
 
     if isinstance(result, (celtypes.BoolType, bool)):
         if bool(result):
-            return True, "All attested policy bounds verified by Common Expression Language (CEL)"
+            return True, "Declarative CEL policy bounds verified"
         return False, f"CEL policy constraint evaluated to false: {expr}"
 
     return (
@@ -123,47 +165,64 @@ def evaluate_cel_expression(
     )
 
 
-def execute_cel_attester(node: ConceptNode) -> tuple[bool, str]:
-    """Execute the default terminating CEL Attested Computation contract on ``node``."""
-    contract = node.frontmatter.attester
-    if contract is None:
-        return True, "No attester contract configured"
-
-    if contract.runtime.strip().lower() not in ALLOWED_CEL_RUNTIMES:
-        return (
-            False,
-            f"Expected CEL runtime, got {contract.runtime!r}",
-        )
-
-    if not contract.expression or not contract.expression.strip():
-        return False, "Mandatory CEL attester.expression is missing (fail-closed)"
-
-    return evaluate_cel_expression(contract.expression, contract.parameters or {})
-
-
-def execute_attester_contract(
+def evaluate_declarative_schema(
     node: ConceptNode,
-    bundle_dir: Path | None = None,
+    schema_rules: dict[str, Any],
+    parameters: dict[str, Any],
 ) -> tuple[bool, str]:
-    """Unified Two-Tier Attested Computation dispatcher (CEL default + optional Wasmtime sandbox).
+    """Evaluate lightweight deterministic JSON/YAML Schema checks over frontmatter and parameters."""
+    if not isinstance(schema_rules, dict) or not schema_rules:
+        return False, "Declarative schema attester is missing 'schema' rules (fail-closed)"
 
-    - ``runtime == 'cel'``: evaluates declarative terminating CEL expression via ``cel-python``.
-    - ``runtime in {'wasm32', 'wasm32-wasi'}``: executes hash-pinned ``.wasm`` inside hermetic ``wasmtime``.
-    - Any other runtime (e.g., ``python3.11``, ``bash``) fails closed.
+    fm_data = node.frontmatter.model_dump(mode="json", exclude_none=True)
+    merged = {**fm_data, **parameters}
+
+    required_fields = schema_rules.get("required", [])
+    for field in required_fields:
+        if field not in merged or merged[field] in (None, ""):
+            return False, f"Schema attester failed: missing required field {field!r}"
+
+    properties = schema_rules.get("properties", {})
+    for prop, rule in properties.items():
+        if prop not in merged:
+            continue
+        val = merged[prop]
+        if isinstance(rule, dict):
+            if "minimum" in rule and isinstance(val, (int, float)) and val < rule["minimum"]:
+                return False, f"Schema attester failed: {prop}={val} < minimum {rule['minimum']}"
+            if "maximum" in rule and isinstance(val, (int, float)) and val > rule["maximum"]:
+                return False, f"Schema attester failed: {prop}={val} > maximum {rule['maximum']}"
+            if "enum" in rule and val not in rule["enum"]:
+                return False, f"Schema attester failed: {prop}={val!r} not in {rule['enum']}"
+
+    return True, "Declarative JSON/YAML Schema bounds verified"
+
+
+def execute_attester_contract(node: ConceptNode) -> tuple[bool, str]:
+    """Execute native OKF v0.2 declarative Attested Computation (``cel`` or ``json-schema``/``yaml-schema``).
+
+    Any non-declarative or arbitrary-code runtime fails closed (OPA/Rego, SHACL, and Wasm are
+    explicitly scoped as Future Work in Section 6.3).
     """
     contract = node.frontmatter.attester
     if contract is None:
-        return True, "No external attester contract required"
+        return True, "No declarative attester contract configured"
 
     rt = contract.runtime.strip().lower()
-    if rt in ALLOWED_CEL_RUNTIMES:
-        return execute_cel_attester(node)
-    if rt in ALLOWED_WASM_RUNTIMES:
-        return execute_wasm_attester(node, bundle_dir)
+    extracted = extract_body_policy_parameters(node)
+    merged_params = {**extracted, **(contract.parameters or {})}
 
-    allowed = sorted(ALLOWED_CEL_RUNTIMES | ALLOWED_WASM_RUNTIMES)
+    if rt in ALLOWED_CEL_RUNTIMES:
+        if not contract.expression or not contract.expression.strip():
+            return False, "Mandatory CEL attester.expression is missing (fail-closed)"
+        return evaluate_cel_expression(contract.expression, merged_params)
+
+    if rt in ALLOWED_SCHEMA_RUNTIMES:
+        return evaluate_declarative_schema(node, contract.schema_rules or {}, merged_params)
+
+    allowed = sorted(ALLOWED_CEL_RUNTIMES | ALLOWED_SCHEMA_RUNTIMES)
     return (
         False,
-        f"Unsupported or non-hermetic attester runtime {contract.runtime!r}; "
-        f"only {allowed} are permitted (OPA/Rego and SHACL reserved for future extensions)",
+        f"Unsupported attester runtime {contract.runtime!r} in Alpha base profile; "
+        f"only declarative runtimes {allowed} are permitted (fail-closed)",
     )

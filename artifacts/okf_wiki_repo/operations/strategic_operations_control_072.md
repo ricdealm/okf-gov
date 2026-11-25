@@ -1,0 +1,39 @@
+---
+type: Operational Runbook Standard
+title: Strategic Operations Control OPE-072
+status: active
+stale_after: '2027-06-01T00:00:00Z'
+generated: ingestion-skill-v1.2
+verified: risk-governance-committee@enterprise.example.com
+sources:
+- author: Operations Governance Board
+  last_modified: '2026-04-19T08:00:00Z'
+attester:
+  runtime: cel
+  expression: policy.escalation_minutes >= 1 && policy.escalation_minutes <= 365
+  parameters:
+    escalation_minutes: 76
+  attester: k2026-risk-board
+tags:
+- operations
+- runbook
+- escalation
+- sla
+- strategic
+- ope-072
+---
+
+## Strategic Operations Control OPE-072
+
+Official governance specification for control `OPE-072` in the `operations` domain.
+
+### Canonical Parameters
+
+* **Control Code:** `OPE-072`
+* **Incident Escalation SLA:** 76 minutes
+* **Review Cadence:** Quarterly steward attestation
+
+### Related References
+
+* [Credit Evaluation Process](../processes/credit_evaluation.md)
+* [Regional Operations Control OPE-064](./regional_operations_control_064.md)

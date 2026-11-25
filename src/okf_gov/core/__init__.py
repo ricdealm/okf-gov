@@ -1,14 +1,15 @@
-"""Core OKF-Gov models, two-tier cryptography, and append-only Merkle ledger."""
+"""Core OKF-Gov Alpha models, cryptography, sidecar ledger, declarative attesters, and index templates."""
 
 from okf_gov.core.models import (
     AttesterContract,
     ConceptFrontmatter,
     ConceptNode,
-    DidWebKeyEntry,
+    DeltaType,
     EpistemicStatus,
-    FieldDiff,
     GovernanceState,
     GovernanceTier,
+    LoadedOkfBundle,
+    ManifestKeyEntry,
     OkfDomainManifest,
     SourceRecord,
     TemporalDeltaRecord,
@@ -19,11 +20,12 @@ __all__ = [
     "AttesterContract",
     "ConceptFrontmatter",
     "ConceptNode",
-    "DidWebKeyEntry",
+    "DeltaType",
     "EpistemicStatus",
-    "FieldDiff",
     "GovernanceState",
     "GovernanceTier",
+    "LoadedOkfBundle",
+    "ManifestKeyEntry",
     "OkfDomainManifest",
     "SourceRecord",
     "TemporalDeltaRecord",

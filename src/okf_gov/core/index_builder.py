@@ -1,129 +1,411 @@
-"""Deterministic template-only ``index.md`` hierarchy generator & AST verifier."""
+"""Generalizable, schema-driven deterministic ``index.md`` template renderer & Tier A AST verifier."""
 
 from __future__ import annotations
 
+import string
 from pathlib import Path
+from typing import Any
 
-from okf_gov.core.crypto import compute_index_digest
+from pydantic import BaseModel, Field, field_validator
+
 from okf_gov.core.models import ConceptNode
+from okf_gov.core.security import safe_load_yaml_no_aliases
+
+INDEX_TEMPLATE_REL_PATH = ".okf/index_template.yaml"
+
+ALLOWED_ROOT_FIELDS = {
+    "canonical_domain",
+    "directory_count",
+    "concept_count",
+    "entries",
+}
+ALLOWED_ROOT_ENTRY_FIELDS = {
+    "dir_name",
+    "concept_count",
+    "preview_titles",
+    "unique_types",
+    "unique_tags",
+    "tags_suffix",
+}
+ALLOWED_DIR_FIELDS = {
+    "canonical_domain",
+    "dir_name",
+    "concept_count",
+    "entries",
+}
+ALLOWED_CONCEPT_ENTRY_FIELDS = {
+    "path",
+    "filename",
+    "dir_name",
+    "title",
+    "type",
+    "status",
+    "stale_after",
+    "tags",
+    "tags_suffix",
+}
+
+ALLOWED_SORT_KEYS = {"path", "title", "type", "status", "filename"}
 
 
-def render_domain_index(domain_name: str, nodes: list[ConceptNode]) -> str:
-    """Deterministically render ``<domain>/index.md`` strictly from signed concept titles, types, and tags."""
-    ordered = sorted(nodes, key=lambda n: n.path)
-    seg_lines = [
-        f"# `{domain_name}/` Domain Index (`{domain_name}/index.md`)",
-        "",
-        f"Deterministic template-generated domain summary for `{domain_name}/`.",
-        "",
-        "## Concepts",
-    ]
-    for node in ordered:
-        tag_str = ", ".join(sorted(node.frontmatter.tags))
-        title = node.frontmatter.title or Path(node.path).stem
-        desc = f"{title} ({node.frontmatter.type}) — tags: [{tag_str}]"
-        rel_name = Path(node.path).name
-        seg_lines.append(f"- [{title}]({rel_name}) — {desc}")
-    return "\n".join(seg_lines) + "\n"
+class UnsafeTemplateError(ValueError):
+    """Raised when an index template attempts arbitrary attribute/index traversal or disallowed fields."""
+
+
+class _SafePlaceholderFormatter(string.Formatter):
+    """Restricted string formatter permitting only explicit flat placeholder keys (zero code execution)."""
+
+    def __init__(self, allowed_fields: set[str], *, allow_fm_prefix: bool = False) -> None:
+        super().__init__()
+        self._allowed_fields = allowed_fields
+        self._allow_fm_prefix = allow_fm_prefix
+
+    def get_field(self, field_name: str, args: Any, kwargs: Any) -> tuple[Any, str]:
+        if "[" in field_name or "]" in field_name or "!" in field_name:
+            raise UnsafeTemplateError(f"Disallowed template expression: {field_name!r}")
+        if field_name in self._allowed_fields:
+            return kwargs[field_name], field_name
+        if self._allow_fm_prefix and field_name.startswith("fm."):
+            subkey = field_name[3:]
+            if "." in subkey or subkey.startswith("_") or not subkey:
+                raise UnsafeTemplateError(f"Disallowed frontmatter placeholder: {field_name!r}")
+            fm_map = kwargs.get("_fm_scalars", {})
+            return fm_map.get(subkey, ""), field_name
+        raise UnsafeTemplateError(
+            f"Template placeholder {field_name!r} is not in the verified metadata whitelist"
+        )
+
+    def convert_field(self, value: Any, conversion: str | None) -> Any:
+        if conversion is not None:
+            raise UnsafeTemplateError("Format conversions (!r/!s/!a) are disabled in index templates")
+        return value
+
+
+def _validate_template_placeholders(
+    template: str, allowed_fields: set[str], *, allow_fm_prefix: bool = False
+) -> str:
+    formatter = _SafePlaceholderFormatter(allowed_fields, allow_fm_prefix=allow_fm_prefix)
+    for _, field_name, _, conversion in formatter.parse(template):
+        if conversion is not None:
+            raise UnsafeTemplateError("Format conversions are disabled in index templates")
+        if field_name is None:
+            continue
+        if "[" in field_name or "]" in field_name:
+            raise UnsafeTemplateError(f"Disallowed template syntax in {field_name!r}")
+        if field_name in allowed_fields:
+            continue
+        if allow_fm_prefix and field_name.startswith("fm."):
+            subkey = field_name[3:]
+            if "." not in subkey and subkey and not subkey.startswith("_"):
+                continue
+        raise UnsafeTemplateError(
+            f"Template placeholder {field_name!r} is not allowed; permitted: {sorted(allowed_fields)}"
+        )
+    return template
+
+
+class IndexTemplateSpec(BaseModel):
+    """Repository-configurable declarative specification for deterministic ``index.md`` generation.
+
+    Any OKF-Gov repository may supply ``.okf/index_template.yaml`` to customize layout, language,
+    or visible frontmatter fields without hardcoding domain-specific strings in tooling.
+    Modifying ``.okf/index_template.yaml`` itself always escalates to Tier B Steward review.
+    """
+
+    version: int = 1
+    sort_by: list[str] = Field(default_factory=lambda: ["path"])
+    max_root_preview_items: int = Field(default=12, ge=1, le=200)
+    max_root_tags: int = Field(default=20, ge=0, le=200)
+    root_template: str = (
+        "# {canonical_domain} — Knowledge Index\n\n"
+        "Progressive-disclosure index ({concept_count} verified concepts across {directory_count} directories).\n\n"
+        "## Directories\n"
+        "{entries}\n"
+    )
+    root_entry_template: str = (
+        "- [{dir_name}/index.md]({dir_name}/index.md) — "
+        "{concept_count} concepts ({preview_titles}){tags_suffix}"
+    )
+    directory_template: str = (
+        "# `{dir_name}/` Directory Index\n\n"
+        "## Concepts ({concept_count})\n"
+        "{entries}\n"
+    )
+    concept_entry_template: str = (
+        "- [{title}]({filename}) — {type} | status: {status}{tags_suffix}"
+    )
+
+    @field_validator("sort_by")
+    @classmethod
+    def _validate_sort_by(cls, value: list[str]) -> list[str]:
+        if not value:
+            return ["path"]
+        for key in value:
+            if key not in ALLOWED_SORT_KEYS:
+                raise UnsafeTemplateError(
+                    f"Unsupported sort_by key {key!r}; allowed: {sorted(ALLOWED_SORT_KEYS)}"
+                )
+        return value
+
+    @field_validator("root_template")
+    @classmethod
+    def _validate_root_tpl(cls, value: str) -> str:
+        return _validate_template_placeholders(value, ALLOWED_ROOT_FIELDS)
+
+    @field_validator("root_entry_template")
+    @classmethod
+    def _validate_root_entry_tpl(cls, value: str) -> str:
+        return _validate_template_placeholders(value, ALLOWED_ROOT_ENTRY_FIELDS)
+
+    @field_validator("directory_template")
+    @classmethod
+    def _validate_dir_tpl(cls, value: str) -> str:
+        return _validate_template_placeholders(value, ALLOWED_DIR_FIELDS)
+
+    @field_validator("concept_entry_template")
+    @classmethod
+    def _validate_concept_entry_tpl(cls, value: str) -> str:
+        return _validate_template_placeholders(
+            value, ALLOWED_CONCEPT_ENTRY_FIELDS, allow_fm_prefix=True
+        )
+
+
+def load_index_template_spec(bundle_dir: Path | None = None) -> IndexTemplateSpec:
+    """Load repository-specific ``.okf/index_template.yaml`` if present, else neutral OKF v0.2 default."""
+    if bundle_dir is not None:
+        tpl_path = bundle_dir / INDEX_TEMPLATE_REL_PATH
+        if tpl_path.exists():
+            raw = safe_load_yaml_no_aliases(tpl_path.read_text(encoding="utf-8")) or {}
+            return IndexTemplateSpec.model_validate(raw)
+    return IndexTemplateSpec()
+
+
+def _extract_scalar_frontmatter(node: ConceptNode) -> dict[str, str]:
+    dumped = node.frontmatter.model_dump(mode="json", exclude_none=True)
+    scalars: dict[str, str] = {}
+    for k, v in dumped.items():
+        if isinstance(v, (str, int, float, bool)):
+            scalars[k] = str(v)
+    return scalars
+
+
+def _sort_nodes(nodes: list[ConceptNode], sort_by: list[str]) -> list[ConceptNode]:
+    def _key(node: ConceptNode) -> tuple[str, ...]:
+        parts: list[str] = []
+        for field_name in sort_by:
+            if field_name == "path":
+                parts.append(node.path)
+            elif field_name == "filename":
+                parts.append(Path(node.path).name)
+            elif field_name == "title":
+                parts.append((node.frontmatter.title or Path(node.path).stem).lower())
+            elif field_name == "type":
+                parts.append(node.frontmatter.type.lower())
+            elif field_name == "status":
+                parts.append(node.frontmatter.status.lower())
+        parts.append(node.path)
+        return tuple(parts)
+
+    return sorted(nodes, key=_key)
+
+
+def _format_concept_entry(node: ConceptNode, spec: IndexTemplateSpec) -> str:
+    formatter = _SafePlaceholderFormatter(ALLOWED_CONCEPT_ENTRY_FIELDS, allow_fm_prefix=True)
+    tags_sorted = sorted(node.frontmatter.tags)
+    tags_str = ", ".join(tags_sorted)
+    tags_suffix = f" | tags: [{tags_str}]" if tags_sorted else ""
+    dir_name = Path(node.path).parts[0] if len(Path(node.path).parts) > 1 else "root"
+    title = node.frontmatter.title or Path(node.path).stem.replace("_", " ").title()
+    return formatter.format(
+        spec.concept_entry_template,
+        path=node.path,
+        filename=Path(node.path).name,
+        dir_name=dir_name,
+        title=title,
+        type=node.frontmatter.type,
+        status=node.frontmatter.status,
+        stale_after=node.frontmatter.stale_after or "",
+        tags=tags_str,
+        tags_suffix=tags_suffix,
+        _fm_scalars=_extract_scalar_frontmatter(node),
+    )
+
+
+def render_directory_index(
+    dir_name: str,
+    nodes: list[ConceptNode],
+    *,
+    canonical_domain: str = "enterprise.example.com",
+    template_spec: IndexTemplateSpec | None = None,
+) -> str:
+    """Deterministically render ``<dir_name>/index.md`` strictly from verified concept metadata."""
+    spec = template_spec or IndexTemplateSpec()
+    ordered = _sort_nodes(nodes, spec.sort_by)
+    entries = "\n".join(_format_concept_entry(node, spec) for node in ordered)
+    formatter = _SafePlaceholderFormatter(ALLOWED_DIR_FIELDS)
+    rendered = formatter.format(
+        spec.directory_template,
+        canonical_domain=canonical_domain,
+        dir_name=dir_name,
+        concept_count=len(ordered),
+        entries=entries,
+    )
+    return rendered.replace("\r\n", "\n").rstrip() + "\n"
 
 
 def render_root_index(
     segment_map: dict[str, list[ConceptNode]],
     *,
-    domain: str = "enterprise.example.com",
+    canonical_domain: str = "enterprise.example.com",
+    template_spec: IndexTemplateSpec | None = None,
 ) -> str:
-    """Deterministically render root ``index.md`` across all top-level domains."""
-    root_lines = [
-        "# Enterprise OKF-Gov Knowledge Index (`index.md`)",
-        "",
-        f"Canonical progressive-disclosure index for `{domain}`.",
-        "Agents route via verified domain summaries before reading full concept bodies.",
-        "",
-        "## Domains",
-    ]
-    for seg, seg_nodes in sorted(segment_map.items()):
-        ordered = sorted(seg_nodes, key=lambda n: n.path)
-        titles = ", ".join((n.frontmatter.title or n.path) for n in ordered[:12])
-        if len(ordered) > 12:
-            titles += f", ... (+{len(ordered) - 12} more)"
-        tags = sorted({tag for n in ordered for tag in n.frontmatter.tags})[:20]
-        seg_summary = (
-            f"Domain `{seg}/` ({len(ordered)} concepts): {titles}. "
-            f"Topics: {', '.join(tags)}."
+    """Deterministically render root ``index.md`` strictly from verified concept metadata."""
+    spec = template_spec or IndexTemplateSpec()
+    entry_formatter = _SafePlaceholderFormatter(ALLOWED_ROOT_ENTRY_FIELDS)
+    root_formatter = _SafePlaceholderFormatter(ALLOWED_ROOT_FIELDS)
+
+    entry_lines: list[str] = []
+    total_concepts = 0
+    for dir_name, dir_nodes in sorted(segment_map.items()):
+        ordered = _sort_nodes(dir_nodes, spec.sort_by)
+        total_concepts += len(ordered)
+        titles_list = [
+            (n.frontmatter.title or Path(n.path).stem.replace("_", " ").title())
+            for n in ordered[: spec.max_root_preview_items]
+        ]
+        preview_titles = ", ".join(titles_list)
+        if len(ordered) > spec.max_root_preview_items:
+            preview_titles += f", ... (+{len(ordered) - spec.max_root_preview_items} more)"
+        unique_types = ", ".join(sorted({n.frontmatter.type for n in ordered}))
+        tags_sorted = sorted({tag for n in ordered for tag in n.frontmatter.tags})
+        if spec.max_root_tags > 0:
+            tags_sorted = tags_sorted[: spec.max_root_tags]
+        else:
+            tags_sorted = []
+        unique_tags = ", ".join(tags_sorted)
+        tags_suffix = f" | topics: [{unique_tags}]" if unique_tags else ""
+        entry_lines.append(
+            entry_formatter.format(
+                spec.root_entry_template,
+                dir_name=dir_name,
+                concept_count=len(ordered),
+                preview_titles=preview_titles,
+                unique_types=unique_types,
+                unique_tags=unique_tags,
+                tags_suffix=tags_suffix,
+            )
         )
-        root_lines.append(f"- [{seg}/index.md]({seg}/index.md) — {seg_summary}")
-    return "\n".join(root_lines) + "\n"
 
-
-def is_template_only_index_update(
-    domain_name: str,
-    signed_nodes: dict[str, ConceptNode],
-    candidate_index_text: str,
-) -> bool:
-    """Verify via deterministic template comparison that ``<domain>/index.md`` has zero free-text edits.
-
-    Per Section 3.3 of the preprint: Skill Plugins may only trigger deterministic, template-driven
-    regeneration of ``index.md`` derived directly from already-signed concept titles and tags.
-    Any free-text semantic modification returns ``False`` and escalates strictly to Tier B.
-    """
-    domain_nodes = [
-        node
-        for path, node in sorted(signed_nodes.items())
-        if Path(path).parts and Path(path).parts[0] == domain_name
-    ]
-    expected = render_domain_index(domain_name, domain_nodes)
-    norm_expected = "\n".join(line.rstrip() for line in expected.replace("\r\n", "\n").strip().splitlines())
-    norm_candidate = "\n".join(
-        line.rstrip() for line in candidate_index_text.replace("\r\n", "\n").strip().splitlines()
+    rendered = root_formatter.format(
+        spec.root_template,
+        canonical_domain=canonical_domain,
+        directory_count=len(segment_map),
+        concept_count=total_concepts,
+        entries="\n".join(entry_lines),
     )
-    return norm_expected == norm_candidate
+    return rendered.replace("\r\n", "\n").rstrip() + "\n"
 
 
-def build_domain_index_texts(
-    nodes: dict[str, ConceptNode],
-    *,
-    domain: str = "enterprise.example.com",
-) -> dict[str, str]:
-    """Compute root and per-domain ``index.md`` markdown strings purely in memory."""
+def _group_by_directory(nodes: dict[str, ConceptNode]) -> dict[str, list[ConceptNode]]:
     segment_map: dict[str, list[ConceptNode]] = {}
     for path, node in sorted(nodes.items()):
-        segment = Path(path).parts[0]
-        segment_map.setdefault(segment, []).append(node)
+        parts = Path(path).parts
+        dir_name = parts[0] if len(parts) > 1 else "root"
+        segment_map.setdefault(dir_name, []).append(node)
+    return segment_map
+
+
+def build_index_texts(
+    nodes: dict[str, ConceptNode],
+    *,
+    canonical_domain: str = "enterprise.example.com",
+    template_spec: IndexTemplateSpec | None = None,
+) -> dict[str, str]:
+    """Build deterministic root ``index.md``, per-directory ``<dir>/index.md``, and per-node summaries."""
+    spec = template_spec or IndexTemplateSpec()
+    segment_map = _group_by_directory(nodes)
 
     summaries: dict[str, str] = {}
-    for seg, seg_nodes in sorted(segment_map.items()):
-        seg_text = render_domain_index(seg, seg_nodes)
-        summaries[f"{seg}/index.md"] = seg_text
-        for node in sorted(seg_nodes, key=lambda n: n.path):
-            tag_str = ", ".join(sorted(node.frontmatter.tags))
-            title = node.frontmatter.title or Path(node.path).stem
-            summaries[node.path] = f"{title} ({node.frontmatter.type}) — tags: [{tag_str}]"
+    for dir_name, dir_nodes in sorted(segment_map.items()):
+        summaries[f"{dir_name}/index.md"] = render_directory_index(
+            dir_name,
+            dir_nodes,
+            canonical_domain=canonical_domain,
+            template_spec=spec,
+        )
+        for node in _sort_nodes(dir_nodes, spec.sort_by):
+            summaries[node.path] = _format_concept_entry(node, spec)
 
-    summaries["index.md"] = render_root_index(segment_map, domain=domain)
+    summaries["index.md"] = render_root_index(
+        segment_map,
+        canonical_domain=canonical_domain,
+        template_spec=spec,
+    )
     return summaries
-
-
-def compute_domain_index_digest(domain_name: str, nodes: dict[str, ConceptNode]) -> str:
-    """Compute the canonical SHA-256 digest of ``<domain>/index.md`` for ``shard_merkle_root``."""
-    domain_nodes = [
-        node
-        for path, node in sorted(nodes.items())
-        if Path(path).parts and Path(path).parts[0] == domain_name
-    ]
-    return compute_index_digest(render_domain_index(domain_name, domain_nodes))
 
 
 def write_progressive_indexes(
     bundle_dir: Path,
     nodes: dict[str, ConceptNode],
     *,
-    domain: str = "enterprise.example.com",
+    canonical_domain: str = "enterprise.example.com",
+    template_spec: IndexTemplateSpec | None = None,
 ) -> dict[str, str]:
-    """Generate and persist deterministic template-only ``index.md`` summaries on disk."""
-    summaries = build_domain_index_texts(nodes, domain=domain)
+    """Render and persist deterministic ``index.md`` files on disk using ``template_spec``."""
+    spec = template_spec or load_index_template_spec(bundle_dir)
+    summaries = build_index_texts(
+        nodes, canonical_domain=canonical_domain, template_spec=spec
+    )
     for key, text in summaries.items():
         if key == "index.md" or key.endswith("/index.md"):
             out_path = bundle_dir / key
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(text, encoding="utf-8")
     return summaries
+
+
+def _normalize_index_lines(text: str) -> str:
+    return "\n".join(
+        line.rstrip() for line in text.replace("\r\n", "\n").strip().splitlines()
+    )
+
+
+def is_template_only_index_update(
+    index_rel_path: str,
+    verified_nodes: dict[str, ConceptNode],
+    candidate_index_text: str,
+    *,
+    canonical_domain: str = "enterprise.example.com",
+    template_spec: IndexTemplateSpec | None = None,
+) -> bool:
+    """Verify deterministically that a proposed ``index.md`` matches the repository template verbatim.
+
+    - Supports both root ``index.md`` and ``<dir>/index.md``.
+    - Returns ``True`` iff ``candidate_index_text`` equals the exact deterministic projection of
+      already-verified concepts under ``template_spec`` (zero free-text edits, zero unsigned links).
+    """
+    spec = template_spec or IndexTemplateSpec()
+    cleaned = index_rel_path.strip().lstrip("/")
+    if cleaned == "index.md":
+        expected = render_root_index(
+            _group_by_directory(verified_nodes),
+            canonical_domain=canonical_domain,
+            template_spec=spec,
+        )
+    elif cleaned.endswith("/index.md"):
+        dir_name = cleaned.removesuffix("/index.md")
+        dir_nodes = [
+            node
+            for path, node in sorted(verified_nodes.items())
+            if Path(path).parts and Path(path).parts[0] == dir_name
+        ]
+        expected = render_directory_index(
+            dir_name,
+            dir_nodes,
+            canonical_domain=canonical_domain,
+            template_spec=spec,
+        )
+    else:
+        return False
+
+    return _normalize_index_lines(expected) == _normalize_index_lines(candidate_index_text)

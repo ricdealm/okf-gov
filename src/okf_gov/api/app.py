@@ -1,4 +1,4 @@
-"""FastAPI application for the OKF-Gov v0.3 Dual-Index Simulator, Domain-Sharded Merkle Auditor, and Ingestion Console."""
+"""FastAPI application for the OKF-Gov Alpha Simulation & Governance Console."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ import copy
 import hmac
 import json
 import os
-import subprocess
-import sys
 import threading
 import time
 from dataclasses import asdict
@@ -22,16 +20,22 @@ from pydantic import BaseModel, Field
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
-from okf_gov.artifacts.builder import load_noisy_corpus, load_okf_bundle
+from okf_gov.artifacts.builder import (
+    DEFAULT_ALPHA_CONCEPTS,
+    DEFAULT_ALPHA_QUERIES,
+    build_all_artifacts,
+    load_noisy_corpus,
+    load_okf_bundle,
+)
 from okf_gov.core.config import load_llm_config
 from okf_gov.core.ledger import ConceptIntegrityError, ConcurrencyConflictError
 from okf_gov.core.security import is_production_security_profile
-from okf_gov.evaluation.benchmark import run_full_benchmark
+from okf_gov.evaluation.benchmark import run_alpha_evaluation
 from okf_gov.governance.gateway import (
-    DifferentialGovernanceGateway,
+    GovernanceGateway,
     NegativeAuthorityViolation,
 )
-from okf_gov.routing.selective_router import SelectiveMemoryRouter
+from okf_gov.routing.selective_router import ThreeStageDeterministicRetriever
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
@@ -40,12 +44,8 @@ DEFAULT_UI_DIR = PROJECT_ROOT / "ui"
 
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=4_000)
-    mode: SearchMode = SearchMode.DISENTANGLED_GEO
+    mode: SearchMode = SearchMode.OKF_GOV
     tau: str = Field(default="2026-11-16T12:00:00Z", max_length=64)
-    noise_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
-    enable_mmr: bool = True
-    enable_temporal_gate: bool = True
-    enable_neighbor_crypto_gate: bool = True
     prefer_live: bool | None = None
     model_name: str | None = Field(default=None, max_length=160)
     embedding_model: str | None = Field(default=None, max_length=160)
@@ -64,15 +64,13 @@ class IngestRequest(BaseModel):
 
 
 class StewardApprovalRequest(BaseModel):
-    """Out-of-band Steward signature submission (Zero-Trust policy is strictly server-controlled)."""
-
     proposal_id: str = Field(..., min_length=1, max_length=128)
     steward_id: str = Field(
         default="risk-governance-committee@enterprise.example.com",
         min_length=1,
         max_length=256,
     )
-    attempted_key_id: str | None = Field(default=None, max_length=256)
+    signing_key_id: str = Field(default="k2026-risk-board", min_length=1, max_length=128)
     ed25519_signature: str | None = Field(default=None, max_length=256)
     expected_prev_hash: str | None = Field(default=None, max_length=128)
 
@@ -81,10 +79,8 @@ class BenchmarkRunRequest(BaseModel):
     prefer_live: bool = True
     model_name: str | None = Field(default=None, max_length=160)
     embedding_model: str | None = Field(default=None, max_length=160)
-    include_scale_s11_s13: bool = True
-    scale_concepts: int = Field(default=1200, ge=100, le=2500)
-    scale_domains: int = Field(default=12, ge=4, le=15)
-    scale_queries: int = Field(default=300, ge=20, le=500)
+    concepts: int = Field(default=DEFAULT_ALPHA_CONCEPTS, ge=50, le=100)
+    queries: int = Field(default=DEFAULT_ALPHA_QUERIES, ge=50, le=100)
 
 
 def _require_api_token(request: Request) -> None:
@@ -106,11 +102,11 @@ def create_app(
     *,
     strict_zero_trust_steward: bool | None = None,
 ) -> FastAPI:
-    """Create and configure the OKF-Gov v0.3 FastAPI application."""
+    """Create and configure the OKF-Gov Alpha FastAPI application."""
     application = FastAPI(
-        title="OKF-Gov v0.3 Simulation & Governance Console",
-        version="0.3.0",
-        description="Dual-Index GenAI Search (5 Modes), Two-Level Governed Routing, Domain-Sharded Merkle Ledgers, CEL/Wasmtime Attesters, and Multi-Model ADK.",
+        title="OKF-Gov Alpha Simulation & Governance Console",
+        version="0.4.0",
+        description="Pure OKF v0.2 Profile + Append-Only .okf/ledger.jsonl Sidecar + Three-Stage Deterministic Retrieval (3 Baselines) + Fail-Closed Tier A/B Gate + 4-Suite Evaluation.",
     )
 
     @application.middleware("http")
@@ -130,21 +126,36 @@ def create_app(
     )
 
     def _reset_state() -> None:
-        base_bundle = load_okf_bundle(artifacts_dir / "okf_wiki_repo")
-        index_a = load_noisy_corpus(artifacts_dir / "noisy_web_corpus")
+        wiki_dir = artifacts_dir / "okf_wiki_repo"
+        corpus_dir = artifacts_dir / "noisy_web_corpus"
+        if not (wiki_dir / ".okf" / "ledger.jsonl").exists() or not (corpus_dir / "corpus.json").exists():
+            base_bundle, index_a = build_all_artifacts(artifacts_dir)
+        else:
+            base_bundle = load_okf_bundle(wiki_dir)
+            index_a = load_noisy_corpus(corpus_dir)
+
         working_bundle = copy.deepcopy(base_bundle)
-        gateway = DifferentialGovernanceGateway(
+        # Preload immutable snapshots from disk into memory so sandbox mutations remain isolated from disk
+        if base_bundle.bundle_dir is not None:
+            hist_dir = base_bundle.bundle_dir / ".okf" / "history"
+            if hist_dir.exists():
+                for snap in hist_dir.glob("*.md"):
+                    working_bundle.ledger._memory_snapshots[snap.stem] = snap.read_text(encoding="utf-8")
+        working_bundle.bundle_dir = None
+        working_bundle.ledger.bundle_dir = None
+        gateway = GovernanceGateway(
             bundle_dir=None,
             manifest=working_bundle.manifest,
             ledger=working_bundle.ledger,
             nodes_by_path=working_bundle.nodes,
             index_summaries=working_bundle.index_summaries,
+            template_spec=working_bundle.template_spec,
             strict_zero_trust_steward=effective_strict_zt,
         )
         state["bundle"] = working_bundle
         state["index_a"] = index_a
         state["gateway"] = gateway
-        state["router"] = SelectiveMemoryRouter()
+        state["retriever"] = ThreeStageDeterministicRetriever()
         state["verify_cache"] = None
 
     def _verify_bundle_cached() -> tuple[bool, list[str]]:
@@ -155,10 +166,8 @@ def create_app(
             return cached[1], cached[2]
         ok, errs = bundle.ledger.verify_bundle(
             bundle.manifest,
-            bundle.dns_txt_record,
-            bundle.nodes,
-            index_summaries=bundle.index_summaries,
-            root_manifest=bundle.root_manifest,
+            bundle_dir=bundle.bundle_dir,
+            nodes_on_disk=bundle.nodes,
         )
         state["verify_cache"] = (cache_key, ok, errs)
         return ok, errs
@@ -168,23 +177,21 @@ def create_app(
     @application.get("/api/health")
     def health() -> dict[str, Any]:
         bundle = state["bundle"]
-        gateway: DifferentialGovernanceGateway = state["gateway"]
+        gateway: GovernanceGateway = state["gateway"]
         ok, errs = _verify_bundle_cached()
         llm_cfg = load_llm_config()
         return {
             "status": "ok",
-            "version": "0.3.0",
+            "version": "0.4.0-alpha",
+            "profile": "OKF v0.2 + .okf/ledger.jsonl + .okf/history/",
             "framework": "google-adk",
             "security_profile": "production" if is_production_security_profile() else "sandbox",
             "strict_zero_trust_steward": gateway.strict_zero_trust_steward,
-            "attester_runtime": "cel (cel-python default) + wasm32-wasi (wasmtime optional)",
+            "attester_runtime": "declarative native OKF v0.2 (cel + json-schema/yaml-schema)",
             "concepts_count": len(bundle.nodes),
-            "shards_count": len(bundle.ledger.shards),
             "deltas_count": len(bundle.ledger.records),
-            "index_a_count": len(state["index_a"]),
+            "auxiliary_docs_count": len(state["index_a"]),
             "cryptographically_verified": ok,
-            "root_manifest_id": bundle.root_manifest.manifest_id if bundle.root_manifest else None,
-            "key_cache": bundle.ledger.key_cache.stats(),
             "verification_errors": errs,
             "llm_config": {
                 "default_mode": llm_cfg.default_mode.value,
@@ -197,13 +204,7 @@ def create_app(
                 "agents_platform": {
                     "enabled": llm_cfg.agents_platform.enabled,
                     "project_id": llm_cfg.agents_platform.project_id,
-                    "project_number": llm_cfg.agents_platform.project_number,
                     "region": llm_cfg.agents_platform.region,
-                    "location": llm_cfg.agents_platform.normalized_location,
-                },
-                "local_endpoint": {
-                    "enabled": llm_cfg.local_endpoint.enabled,
-                    "base_url": llm_cfg.local_endpoint.base_url,
                 },
             },
         }
@@ -224,11 +225,7 @@ def create_app(
             query=req.query,
             mode=req.mode,
             tau=req.tau,
-            noise_ratio=req.noise_ratio,
-            enable_mmr=req.enable_mmr,
-            enable_temporal_gate=req.enable_temporal_gate,
-            enable_neighbor_crypto_gate=req.enable_neighbor_crypto_gate,
-            router=state["router"],
+            retriever=state["retriever"],
             prefer_live=req.prefer_live,
             model_name=req.model_name,
             embedding_model=req.embedding_model,
@@ -238,90 +235,59 @@ def create_app(
             routing_diag = {
                 "selected_segments": res.routing_result.selected_segments,
                 "candidate_domains": res.routing_result.candidate_domains,
+                "seed_concepts": res.routing_result.seed_concepts,
                 "candidate_nodes_checked": res.routing_result.candidate_nodes_checked,
                 "neighbors_verified": res.routing_result.neighbors_verified,
                 "reranker_name": res.routing_result.reranker_name,
                 "rejected_segments": res.routing_result.rejected_segments,
                 "point_in_time_latency_ms": res.routing_result.point_in_time_latency_ms,
                 "embedding_rpc_latency_ms": res.routing_result.embedding_rpc_latency_ms,
-                "segment_diagnostics": [
-                    asdict(d) for d in res.routing_result.segment_diagnostics
-                ],
-                "assertions": [
-                    {
-                        "provenance_text": a.provenance_text,
-                        "grm_weight": a.grm_weight,
-                        "mmr_score": a.mmr_score,
-                        "cross_encoder_score": a.cross_encoder_score,
-                        "concept_path": a.triplet.concept_path,
-                        "delta_id": a.triplet.delta_id,
-                    }
-                    for a in res.routing_result.assertions
-                ],
+                "reranker_latency_ms": res.routing_result.reranker_latency_ms,
             }
         return {
             "mode": res.mode.value,
             "query": res.query,
             "tau": res.tau,
             "answer": res.answer,
-            "canonical_claims": res.canonical_claims,
-            "public_counterpoints": res.public_counterpoints,
-            "refuted_counterfactuals": res.refuted_counterfactuals,
+            "compartment_a_canonical": res.compartment_a_canonical,
+            "compartment_b_auxiliary": res.compartment_b_auxiliary,
+            "refuted_conflicts": res.refuted_conflicts,
             "quarantined_injections": res.quarantined_injections,
             "retrieved_sources": res.retrieved_sources,
             "abstained": res.abstained,
-            "guardrail_passed": res.guardrail_passed,
             "prompt_tokens": res.prompt_tokens,
             "baseline_full_tokens": res.baseline_full_tokens,
             "token_reduction_pct": res.token_reduction_pct,
             "latency_ms": res.latency_ms,
+            "point_in_time_latency_ms": res.point_in_time_latency_ms,
             "embedding_rpc_latency_ms": res.embedding_rpc_latency_ms,
+            "reranker_latency_ms": res.reranker_latency_ms,
             "adk_events_count": res.adk_events_count,
             "llm_backend": res.llm_backend,
             "embedding_backend": res.embedding_backend,
+            "reranker_name": res.reranker_name,
             "routing": routing_diag,
         }
 
     @application.get("/api/ledger")
     def get_ledger() -> dict[str, Any]:
         bundle = state["bundle"]
-        gateway: DifferentialGovernanceGateway = state["gateway"]
+        gateway: GovernanceGateway = state["gateway"]
         ok, errs = _verify_bundle_cached()
-        shards_payload = {
-            dom: {
-                "domain": dom,
-                "head_hash": shard.head_hash,
-                "deltas_count": len(shard.records),
-                "deltas": [
-                    r.model_dump(mode="json", exclude={"concept_snapshot"})
-                    for r in shard.records
-                ],
-            }
-            for dom, shard in sorted(bundle.ledger.shards.items())
-        }
         return {
             "manifest": bundle.manifest.model_dump(mode="json"),
-            "root_manifest": (
-                bundle.root_manifest.model_dump(mode="json")
-                if bundle.root_manifest is not None
-                else None
-            ),
-            "dns_txt_record": bundle.dns_txt_record,
             "verified": ok,
             "verification_errors": errs,
             "concepts": sorted(bundle.nodes.keys()),
-            "shards": shards_payload,
-            "deltas": [
-                r.model_dump(mode="json", exclude={"concept_snapshot"})
-                for r in bundle.ledger.records
-            ],
+            "human_log_md": bundle.ledger.render_human_log(),
+            "deltas": [r.model_dump(mode="json") for r in bundle.ledger.records],
             "pending_proposals": [
                 {
                     "proposal_id": pid,
                     "concept_path": prop.concept_node.path,
                     "rationale": prop.rationale,
                     "effective_from": prop.effective_from,
-                    "nli_relation": assess.nli_relation,
+                    "classification": assess.classification,
                     "reasons": assess.reasons,
                     "impacted_neighbors": assess.impacted_neighbors,
                 }
@@ -336,48 +302,42 @@ def create_app(
     ) -> dict[str, Any]:
         bundle = state["bundle"]
         t0 = time.perf_counter()
-        try:
-            node, delta = bundle.ledger.reconstruct_at(
-                concept_path,
-                tau,
-                manifest=bundle.manifest,
-                dns_txt_record=bundle.dns_txt_record,
-                raise_on_tamper=True,
-            )
-        except ConceptIntegrityError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        node, delta, reason = bundle.ledger.reconstruct_concept_at(
+            concept_path,
+            tau,
+            bundle.manifest,
+            bundle_dir=bundle.bundle_dir,
+        )
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         if node is None or delta is None:
             return {
                 "found": False,
+                "reason": reason,
                 "concept_path": concept_path,
                 "tau": tau,
                 "latency_ms": elapsed_ms,
                 "node": None,
-                "delta": (
-                    delta.model_dump(mode="json", exclude={"concept_snapshot"})
-                    if delta is not None
-                    else None
-                ),
+                "delta": delta.model_dump(mode="json") if delta is not None else None,
             }
         return {
             "found": True,
+            "reason": reason,
             "concept_path": concept_path,
             "tau": tau,
             "latency_ms": elapsed_ms,
             "node": {
-                "frontmatter": node.frontmatter.model_dump(mode="json", exclude_none=True),
+                "frontmatter": node.frontmatter.model_dump(mode="json", by_alias=True, exclude_none=True),
                 "body": node.body,
                 "links": node.links,
             },
-            "delta": delta.model_dump(mode="json", exclude={"concept_snapshot"}),
+            "delta": delta.model_dump(mode="json"),
         }
 
     @application.post("/api/ingest")
     async def ingest(req: IngestRequest, request: Request) -> dict[str, Any]:
         _require_api_token(request)
         async with mutation_lock:
-            gateway: DifferentialGovernanceGateway = state["gateway"]
+            gateway: GovernanceGateway = state["gateway"]
             bundle = state["bundle"]
             try:
                 res = await run_ingestion_via_adk(
@@ -405,8 +365,9 @@ def create_app(
                 "workflow_state": out.workflow_state.value,
                 "governance_tier": out.governance_tier.value,
                 "epistemic_status": out.epistemic_status.value,
-                "nli_relation": out.nli_relation,
+                "classification": out.classification,
                 "auto_approved": out.auto_approved,
+                "attester_passed": out.attester_passed,
                 "reasons": out.reasons,
                 "quarantined_injections": res.quarantined_injections,
                 "discovered_links": res.discovered_links,
@@ -415,44 +376,23 @@ def create_app(
                 "delta_id": out.delta_record.delta_id if out.delta_record else None,
             }
 
-    @application.get("/api/steward/challenge/{proposal_id}")
-    async def steward_signing_challenge(
-        proposal_id: str,
-        steward_id: str = "risk-governance-committee@enterprise.example.com",
-        signing_key_id: str | None = None,
-    ) -> dict[str, Any]:
-        async with mutation_lock:
-            gateway: DifferentialGovernanceGateway = state["gateway"]
-            try:
-                return gateway.prepare_tier_b_signing_challenge(
-                    proposal_id,
-                    steward_id=steward_id,
-                    signing_key_id=signing_key_id,
-                )
-            except NegativeAuthorityViolation as exc:
-                raise HTTPException(status_code=403, detail=str(exc)) from exc
-            except KeyError as exc:
-                raise HTTPException(status_code=404, detail=str(exc)) from exc
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-
     @application.post("/api/steward/approve")
     async def approve_steward(req: StewardApprovalRequest, request: Request) -> dict[str, Any]:
         _require_api_token(request)
         async with mutation_lock:
-            gateway: DifferentialGovernanceGateway = state["gateway"]
+            gateway: GovernanceGateway = state["gateway"]
             bundle = state["bundle"]
             try:
                 out = gateway.approve_tier_b_proposal(
                     req.proposal_id,
                     steward_id=req.steward_id,
-                    attempted_key_id=req.attempted_key_id,
+                    signing_key_id=req.signing_key_id,
                     ed25519_signature=req.ed25519_signature,
                     expected_prev_hash=req.expected_prev_hash,
                 )
             except NegativeAuthorityViolation as exc:
                 raise HTTPException(status_code=403, detail=str(exc)) from exc
-            except ConcurrencyConflictError as exc:
+            except (ConcurrencyConflictError, ConceptIntegrityError) as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
             except KeyError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -476,7 +416,7 @@ def create_app(
         report_json = artifacts_dir / "benchmark_report.json"
         if report_json.exists():
             return json.loads(report_json.read_text(encoding="utf-8"))
-        rep = run_full_benchmark(artifacts_dir, write_reports=False, include_scale_s11_s13=False)
+        rep = run_alpha_evaluation(artifacts_dir, prefer_live=False, save_report=False)
         return asdict(rep)
 
     @application.post("/api/benchmarks/run")
@@ -484,82 +424,19 @@ def create_app(
         _require_api_token(request)
         if not eval_lock.acquire(blocking=False):
             raise HTTPException(
-                status_code=429,
-                detail="Another evaluation run is currently in progress.",
+                status_code=429, detail="Another evaluation run is currently in progress."
             )
         try:
-            rep = run_full_benchmark(
+            rep = run_alpha_evaluation(
                 artifacts_dir,
-                write_reports=False,
+                num_concepts=req.concepts,
+                num_queries=req.queries,
                 prefer_live=req.prefer_live,
                 model_name=req.model_name,
                 embedding_model=req.embedding_model,
-                scale_concepts=req.scale_concepts,
-                scale_domains=req.scale_domains,
-                scale_queries=req.scale_queries,
-                include_scale_s11_s13=req.include_scale_s11_s13,
+                save_report=True,
             )
             return asdict(rep)
-        finally:
-            eval_lock.release()
-
-    @application.post("/api/pytest/run")
-    def run_pytest_endpoint(req: BenchmarkRunRequest, request: Request) -> dict[str, Any]:
-        _require_api_token(request)
-        client_host = request.client.host if request.client else "127.0.0.1"
-        has_proxy_hdr = bool(
-            request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded")
-        )
-        if (
-            os.getenv("OKF_GOV_ENABLE_DEV_ENDPOINTS", "0") != "1"
-            or has_proxy_hdr
-            or client_host not in ("127.0.0.1", "::1", "localhost", "testclient")
-        ):
-            raise HTTPException(
-                status_code=403,
-                detail=(
-                    "Diagnostic pytest endpoint is disabled by default; set "
-                    "OKF_GOV_ENABLE_DEV_ENDPOINTS=1 on direct local loopback only."
-                ),
-            )
-        if not eval_lock.acquire(blocking=False):
-            raise HTTPException(
-                status_code=429,
-                detail="Another evaluation run is currently in progress.",
-            )
-        try:
-            cmd = [sys.executable, "-m", "pytest", "-vv", "--durations=0"]
-            if not req.prefer_live:
-                cmd.extend(["-k", "not live"])
-            t0 = time.perf_counter()
-            proc = subprocess.run(
-                cmd,
-                cwd=str(PROJECT_ROOT),
-                capture_output=True,
-                text=True,
-                timeout=240,
-                check=False,
-                env={
-                    "PATH": os.environ.get("PATH", ""),
-                    "HOME": os.environ.get("HOME", ""),
-                    "GOOGLE_CLOUD_PROJECT": os.environ.get("GOOGLE_CLOUD_PROJECT", ""),
-                    "PYTHONIOENCODING": "utf-8",
-                },
-            )
-            elapsed_s = round(time.perf_counter() - t0, 2)
-            passed_lines = [
-                line.strip()
-                for line in proc.stdout.splitlines()
-                if "::test_" in line and (" PASSED" in line or " FAILED" in line)
-            ]
-            return {
-                "passed": proc.returncode == 0,
-                "returncode": proc.returncode,
-                "elapsed_seconds": elapsed_s,
-                "include_live_gemini": req.prefer_live,
-                "test_lines": passed_lines,
-                "raw_output": proc.stdout[-6000:],
-            }
         finally:
             eval_lock.release()
 

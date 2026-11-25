@@ -1,0 +1,39 @@
+---
+type: Enterprise Operational Process
+title: Regional Processes Control PRO-060
+status: active
+stale_after: '2027-06-01T00:00:00Z'
+generated: ingestion-skill-v1.2
+verified: risk-governance-committee@enterprise.example.com
+sources:
+- author: Processes Governance Board
+  last_modified: '2026-04-16T08:00:00Z'
+attester:
+  runtime: cel
+  expression: policy.max_review_days >= 1 && policy.max_review_days <= 365
+  parameters:
+    max_review_days: 124
+  attester: k2026-risk-board
+tags:
+- process
+- underwriting
+- workflow
+- governance
+- regional
+- pro-060
+---
+
+## Regional Processes Control PRO-060
+
+Official governance specification for control `PRO-060` in the `processes` domain.
+
+### Canonical Parameters
+
+* **Control Code:** `PRO-060`
+* **Maximum Review Window:** 124 days
+* **Review Cadence:** Quarterly steward attestation
+
+### Related References
+
+* [Underwriting Risk Matrix](../risk/underwriting_matrix.md)
+* [Syndicated Processes Control PRO-052](./syndicated_processes_control_052.md)

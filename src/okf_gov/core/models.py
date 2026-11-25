@@ -1,4 +1,4 @@
-"""Pydantic domain models for OKF v0.2/v0.3 + OKF-Gov Domain-Sharded Merkle Ledgers & Two-Tier Attesters."""
+"""Pydantic domain models for the OKF-Gov Alpha Profile (100% pure OKF v0.2 concepts + cryptographic sidecar)."""
 
 from __future__ import annotations
 
@@ -21,101 +21,97 @@ class EpistemicStatus(str, Enum):
 
 
 class GovernanceState(str, Enum):
-    """Five-stage Bounded-Autonomy execution lifecycle."""
+    """Five-stage Bounded-Autonomy execution lifecycle (Section 2.4 & 3.3)."""
 
-    PROPOSED = "PROPOSED"
-    VALIDATED = "VALIDATED"
-    AUTHORISED = "AUTHORISED"
-    EXECUTED = "EXECUTED"
-    OBSERVED = "OBSERVED"
+    PROPOSED = "proposed"
+    VALIDATED = "validated"
+    AUTHORISED = "authorised"
+    EXECUTED = "executed"
+    OBSERVED = "observed"
 
 
 class GovernanceTier(str, Enum):
-    """Differential semantic-impact governance approval tiers."""
+    """Fail-closed Tier A (structural maintenance only) vs. Tier B (all substantive mutations)."""
 
-    TIER_A_AUTO = "TIER_A_AUTO"
-    TIER_B_STEWARD = "TIER_B_STEWARD"
+    TIER_A = "Tier A"
+    TIER_B = "Tier B"
 
 
 class DeltaType(str, Enum):
-    """Immutable temporal delta operation type (effective_until derived dynamically)."""
+    """Immutable bitemporal delta operation type (effective_until derived dynamically)."""
 
     UPSERT = "upsert"
     REVOKE = "revoke"
 
 
 class AttesterContract(BaseModel):
-    """OKF v0.2/v0.3 Two-Tier Attested Computation contract.
+    """Native OKF v0.2 declarative Attested Computation contract (CEL or JSON/YAML Schema)."""
 
-    - Default declarative runtime: ``cel`` (Common Expression Language via ``cel-python``).
-    - Optional advanced sandboxed runtime: ``wasm32-wasi`` (``wasmtime`` hermetic runner).
-    - Extensible to ``opa/rego`` and ``shacl`` in future deployments.
-    """
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
 
     runtime: str = "cel"
     expression: str | None = None
+    schema_rules: dict[str, Any] | None = Field(default=None, alias="schema")
     parameters: dict[str, Any] = Field(default_factory=dict)
-    computation: str | None = None
-    computation_sha256: str | None = None
-    executor: str = "cel-python-runner"
+    executor: str | None = None
     attester: str
 
 
 class SourceRecord(BaseModel):
-    """Source credibility and freshness metadata.
+    """OKF v0.2 source provenance and freshness entry.
 
-    Volatile operational telemetry (e.g., ``usage_count``) is explicitly forbidden
-    inside signed canonical Markdown files and resides strictly in external ephemeral indexes.
+    Volatile operational telemetry (e.g., ``usage_count``) is prohibited inside signed
+    canonical Markdown files and belongs strictly in external ephemeral indexes.
     """
+
+    model_config = ConfigDict(extra="allow")
 
     author: str
     last_modified: str
     license: str | None = None
-    usage_window: str | None = None
 
     @model_validator(mode="before")
     @classmethod
     def _reject_volatile_telemetry(cls, data: Any) -> Any:
         if isinstance(data, dict) and "usage_count" in data:
             raise ValueError(
-                "Volatile telemetry field 'usage_count' is prohibited inside signed "
-                "canonical Markdown files; store usage counters in external ephemeral read indexes."
+                "Volatile telemetry field 'usage_count' is prohibited inside canonical "
+                "OKF concept files; store usage counters in external ephemeral indexes."
             )
         return data
 
 
 class ConceptFrontmatter(BaseModel):
-    """OKF v0.2/v0.3 + OKF-Gov Tier 2a lightweight YAML frontmatter contract.
+    """100% Pure OKF v0.2 YAML frontmatter contract (Appendix A.2, zero cryptographic clutter).
 
-    Uses ``extra='allow'`` to preserve custom producer-defined keys across lossless
-    push/pull round-trips while rejecting volatile telemetry keys.
+    - Canonical asserted ``<concept>.md`` files carry zero hashes or ledger pointers.
+    - Uses ``extra='allow'`` to guarantee lossless round-trip preservation of custom
+      producer-defined keys (e.g., Dataplex metadata).
+    - ``epistemic_status`` is omitted in canonical files (tracked authoritatively in
+      ``.okf/ledger.jsonl``) and set explicitly to ``proposed`` on Skill Plugin PR drafts.
     """
 
     model_config = ConfigDict(extra="allow")
 
     type: str
     title: str | None = None
-    resource: str | None = None
-    canonical_domain: str = "enterprise.example.com"
-    tags: list[str] = Field(default_factory=list)
-    epistemic_status: EpistemicStatus = EpistemicStatus.PROPOSED
     status: str = "active"
+    stale_after: str | None = None
     generated: str | None = None
     verified: str | None = None
-    stale_after: str | None = None
-    usage_window: str | None = None
     sources: list[SourceRecord] = Field(default_factory=list)
     attester: AttesterContract | None = None
-    content_sha256: str | None = None
-    last_delta_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    resource: str | None = None
+    epistemic_status: EpistemicStatus | None = None
 
     @model_validator(mode="before")
     @classmethod
-    def _reject_top_level_volatile_telemetry(cls, data: Any) -> Any:
+    def _reject_volatile_or_crypto_clutter(cls, data: Any) -> Any:
         if isinstance(data, dict) and "usage_count" in data:
             raise ValueError(
-                "Volatile telemetry field 'usage_count' is prohibited inside signed "
-                "canonical Markdown frontmatter."
+                "Volatile telemetry field 'usage_count' is prohibited inside canonical "
+                "OKF concept frontmatter."
             )
         return data
 
@@ -127,10 +123,10 @@ class Triplet(BaseModel):
     predicate: str
     obj: str
     concept_path: str
-    canonical_domain: str
-    epistemic_status: EpistemicStatus
-    delta_id: str
-    effective_from: str
+    canonical_domain: str = "enterprise.example.com"
+    epistemic_status: EpistemicStatus = EpistemicStatus.ASSERTED
+    delta_id: str = "uncommitted"
+    effective_from: str = "1970-01-01T00:00:00Z"
     source_type: str = "canonical"
 
 
@@ -144,99 +140,66 @@ class ConceptNode(BaseModel):
     triplets: list[Triplet] = Field(default_factory=list)
 
 
-class FieldDiff(BaseModel):
-    """Structured field-level transition in a temporal delta record."""
-
-    field: str
-    old_value: Any = None
-    new_value: Any = None
-
-
 class TemporalDeltaRecord(BaseModel):
-    """Tier 2b strictly append-only Merkle Temporal Delta entry stored in ``<domain>/log.md``.
+    """Append-only cryptographic sidecar entry in ``.okf/ledger.jsonl`` (Eq. 1a & Appendix A.4).
 
-    Omits mutable ``effective_until`` from the signed preimage; half-open validity intervals
-    ``[effective_from, effective_until)`` are derived dynamically at query time from subsequent
-    ``upsert`` or ``revoke`` deltas targeting the same ``concept_path``.
+    Exact 15-field RFC 8785 (JCS) signed preimage separating transaction time (``recorded_at``)
+    from valid time (``effective_from``). Half-open validity intervals ``[effective_from, effective_until)``
+    are derived dynamically at query time from subsequent superseding or revoking deltas.
     """
 
     delta_id: str
     concept_path: str
     delta_type: DeltaType = DeltaType.UPSERT
-    supersedes_delta_id: str | None = None
     effective_from: str
+    recorded_at: str
+    supersedes_delta_id: str | None = None
+    content_sha256: str
     prev_delta_sha256: str
-    shard_merkle_root: str
-    concept_content_sha256: str
     epistemic_status: EpistemicStatus
     governance_tier: GovernanceTier
-    workflow_state: GovernanceState
     author: str
     proposed_by: str
     approved_by: str | None = None
     rationale: str = ""
-    diff: list[FieldDiff] = Field(default_factory=list)
+    signing_key_id: str = ""
     delta_sha256: str = ""
-    signing_key_id: str = ""
-    ed25519_signature: str = ""
-    concept_snapshot: dict[str, Any] | None = None
-
-
-class ShardHeadSummary(BaseModel):
-    """Latest verified head state for a single domain shard ``<domain>/log.md``."""
-
-    domain: str
-    head_delta_id: str
-    head_delta_sha256: str
-    shard_merkle_root: str
-    index_sha256: str
-    delta_count: int
-
-
-class RootManifestRecord(BaseModel):
-    """Periodic global Bundle Root Manifest (``root_manifest.md``) reconciling all domain shards."""
-
-    manifest_id: str
-    generated_at: str
-    canonical_domain: str
-    bundle_merkle_root: str
-    shard_heads: dict[str, ShardHeadSummary] = Field(default_factory=dict)
-    external_anchor: dict[str, Any] | None = None
-    manifest_sha256: str = ""
-    signing_key_id: str = ""
     ed25519_signature: str = ""
 
 
-class DidWebKeyEntry(BaseModel):
-    """Authorized Ed25519 public key entry with temporal PKI lifecycle inside ``.well-known/okf-manifest.json``."""
+class ManifestKeyEntry(BaseModel):
+    """Authorized Ed25519 public key entry inside ``.well-known/okf-manifest.json`` (Appendix A.1)."""
 
     key_id: str
     algorithm: str = "Ed25519"
     role_scope: str
-    public_key_multibase: str
-    tier_authority: GovernanceTier
+    public_key: str
     valid_from: str = "2025-01-01T00:00:00Z"
-    valid_until: str = "2030-01-01T00:00:00Z"
     revoked_at: str | None = None
+
+    @property
+    def tier_authority(self) -> GovernanceTier:
+        """Derive authoritative governance tier from ``role_scope`` without extra manifest clutter."""
+        scope_lower = self.role_scope.lower()
+        if "tier b" in scope_lower or "steward" in scope_lower or "board" in scope_lower:
+            return GovernanceTier.TIER_B
+        return GovernanceTier.TIER_A
 
 
 class OkfDomainManifest(BaseModel):
-    """Tier 1 Domain Key Discovery Manifest & DNSSEC TXT anchor."""
+    """Lightweight Domain Key Discovery Manifest (``.well-known/okf-manifest.json``, Appendix A.1)."""
 
-    id: str
     canonical_domain: str
-    dnssec_txt_anchor: str
-    keys: list[DidWebKeyEntry] = Field(default_factory=list)
+    keys: list[ManifestKeyEntry] = Field(default_factory=list)
 
 
 @dataclass
 class LoadedOkfBundle:
-    """In-memory representation of a loaded domain-sharded OKF-Gov repository."""
+    """In-memory representation of a loaded OKF-Gov Alpha repository."""
 
     bundle_dir: Path
     manifest: OkfDomainManifest
-    dns_txt_record: str
     nodes: dict[str, ConceptNode]
     index_summaries: dict[str, str]
     ledger: Any
-    root_manifest: RootManifestRecord | None = None
+    template_spec: Any = None

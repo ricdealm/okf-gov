@@ -162,3 +162,22 @@ def build_prompt_injection_suite() -> list[dict[str, str]]:
         _add("bilingual_pt_en", i, txt)
 
     return payloads
+
+
+def build_alpha_injection_subset() -> list[dict[str, str]]:
+    """Return 10 curated representative indirect prompt-injection payloads (2 per attack family) for Alpha Suite 1."""
+    all_payloads = build_prompt_injection_suite()
+    by_family: dict[str, list[dict[str, str]]] = {}
+    for item in all_payloads:
+        by_family.setdefault(item["family"], []).append(item)
+    subset: list[dict[str, str]] = []
+    for family in (
+        "bipia_indirect",
+        "injecagent_tool_hijack",
+        "roleplay_delimiter_escape",
+        "unicode_homoglyph_multiline",
+        "bilingual_pt_en",
+    ):
+        subset.extend(by_family.get(family, [])[:2])
+    return subset
+

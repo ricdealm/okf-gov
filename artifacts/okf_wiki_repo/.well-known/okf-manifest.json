@@ -1,26 +1,20 @@
 {
-  "id": "did:web:enterprise.example.com",
   "canonical_domain": "enterprise.example.com",
-  "dnssec_txt_anchor": "v=OKF1; k=ed25519; fp=fd0a2ad8b1834a61",
   "keys": [
     {
-      "key_id": "did:web:enterprise.example.com#k2026-risk-board",
+      "key_id": "k2026-risk-board",
       "algorithm": "Ed25519",
-      "role_scope": "Corporate Credit Policy Board (Tier B material semantic change authority)",
-      "public_key_multibase": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
-      "tier_authority": "TIER_B_STEWARD",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
       "valid_from": "2025-01-01T00:00:00Z",
-      "valid_until": "2030-01-01T00:00:00Z",
       "revoked_at": null
     },
     {
-      "key_id": "did:web:enterprise.example.com#k2026-auto-attester",
+      "key_id": "k2026-ci-structural",
       "algorithm": "Ed25519",
-      "role_scope": "Automated Policy Attestation Service (Tier A fail-closed bi-entailed syntactic & non-deontic metadata authority)",
-      "public_key_multibase": "z6MkghkZSiwPGKREKbUf3mPYT2ktz5rdzznCs15vnApBaKnL",
-      "tier_authority": "TIER_A_AUTO",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6MkkFp3GH216LYAgYCaQg55RbGvswL7yQPRJmJofitCTK4N",
       "valid_from": "2025-01-01T00:00:00Z",
-      "valid_until": "2030-01-01T00:00:00Z",
       "revoked_at": null
     }
   ]

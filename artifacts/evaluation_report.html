@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OKF-Gov Alpha (v0.4.0) — Empirical Evaluation Report, Methodology &amp; Reproducibility Guide</title>
+  <style>
+    :root {
+      /* High-contrast WCAG AAA / AA verified palette */
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #0b1220;
+      --ink-secondary: #1e293b;
+      --muted: #334155;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+
+      --primary: #1e3a8a;
+      --primary-accent: #1d4ed8;
+      --primary-soft: #dbeafe;
+
+      --ok-ink: #065f46;
+      --ok-accent: #047857;
+      --ok-soft: #d1fae5;
+      --ok-row: #ecfdf5;
+
+      --warn-ink: #78350f;
+      --warn-soft: #fef3c7;
+      --warn-border: #d97706;
+
+      --danger-ink: #7f1d1d;
+      --danger-soft: #fee2e2;
+      --danger-border: #dc2626;
+
+      /* Distinct, high-contrast chart colors against #e2e8f0 track */
+      --bar-vanilla: #475569;
+      --bar-okf02: #1d4ed8;
+      --bar-okfgov: #047857;
+
+      --code-bg: #0b1220;
+      --code-ink: #f8fafc;
+      --inline-code-bg: #e2e8f0;
+      --inline-code-ink: #0b1220;
+
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header / Hero — Solid deep navy for maximum text contrast */
+    .hero {
+      background: linear-gradient(135deg, #071024 0%, #0f1f44 55%, #162d63 100%);
+      color: #ffffff;
+      padding: 2.75rem 1.5rem 2.35rem;
+      border-bottom: 4px solid #38bdf8;
+    }
+    .hero-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.8rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      background: #071024;
+      color: #bae6fd;
+      border: 1px solid #38bdf8;
+      padding: 0.3rem 0.8rem;
+      border-radius: 999px;
+      margin-bottom: 0.9rem;
+      font-weight: 700;
+    }
+    .hero h1 {
+      margin: 0 0 0.7rem;
+      font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+    .hero p.lead {
+      margin: 0 0 1.45rem;
+      max-width: 880px;
+      color: #f1f5f9;
+      font-size: 1.03rem;
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      font-size: 0.86rem;
+    }
+    .meta-pill {
+      background: #071024;
+      border: 1px solid #64748b;
+      padding: 0.38rem 0.78rem;
+      border-radius: 8px;
+      color: #f8fafc;
+    }
+    .meta-pill code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: #7dd3fc;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    /* Sticky Navigation */
+    .toc-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #ffffff;
+      border-bottom: 2px solid var(--border);
+    }
+    .toc-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0.7rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 1rem;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    .toc-inner a {
+      color: var(--ink-secondary);
+      text-decoration: none;
+      padding: 0.25rem 0.55rem;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .toc-inner a:hover,
+    .toc-inner a:focus-visible {
+      background: var(--primary-soft);
+      color: var(--primary);
+      outline: 2px solid var(--primary-accent);
+      outline-offset: 1px;
+    }
+
+    /* Main Container & Cards */
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 4rem;
+    }
+    section {
+      margin-bottom: 2.5rem;
+      scroll-margin-top: 4.25rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.7rem 1.85rem;
+      box-shadow: 0 2px 10px rgba(11, 18, 32, 0.05);
+      margin-bottom: 1.25rem;
+    }
+    h2 {
+      margin: 0 0 0.45rem;
+      font-size: 1.45rem;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    h3 {
+      margin: 1.4rem 0 0.55rem;
+      font-size: 1.08rem;
+      color: var(--ink);
+    }
+    .section-subtitle {
+      color: var(--muted);
+      margin: 0 0 1.25rem;
+      font-size: 0.96rem;
+    }
+
+    /* High-contrast WCAG AAA Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-soft); color: var(--ok-ink); border: 1px solid var(--ok-accent); }
+    .badge-primary { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-accent); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn-ink); border: 1px solid var(--warn-border); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger-ink); border: 1px solid var(--danger-border); }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem 1.25rem;
+      box-shadow: 0 2px 6px rgba(11, 18, 32, 0.04);
+      border-top: 4px solid var(--primary-accent);
+    }
+    .kpi.kpi-ok { border-top-color: var(--ok-accent); }
+    .kpi-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 800;
+    }
+    .kpi-value {
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0.28rem 0;
+      letter-spacing: -0.02em;
+    }
+    .kpi-note {
+      font-size: 0.85rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 1.05rem 1.25rem;
+      margin: 1.1rem 0;
+      font-size: 0.94rem;
+      color: var(--ink);
+      border: 1px solid #93c5fd;
+      border-left: 5px solid var(--primary-accent);
+      background: #eff6ff;
+    }
+    .callout.callout-ok {
+      border-color: #6ee7b7;
+      border-left-color: var(--ok-accent);
+      background: #ecfdf5;
+    }
+    .callout strong { color: var(--ink); }
+
+    /* Methodology two-column boxes */
+    .explain-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0 1.25rem;
+    }
+    .explain-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.05rem 1.2rem;
+      font-size: 0.92rem;
+      color: var(--ink-secondary);
+    }
+    .explain-box h4 {
+      margin: 0 0 0.5rem;
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--primary);
+      font-weight: 800;
+    }
+    .explain-box ul {
+      margin: 0.35rem 0 0;
+      padding-left: 1.2rem;
+    }
+    .explain-box li { margin-bottom: 0.38rem; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.1rem 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    thead th {
+      background: #e2e8f0;
+      color: var(--ink);
+      font-weight: 800;
+      text-align: left;
+      padding: 0.78rem 0.9rem;
+      border-bottom: 2px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.72rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--ink);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.highlight-row {
+      background: var(--ok-row);
+      font-weight: 700;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .center { text-align: center; }
+
+    /* Bar Chart Visualizations */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 1.25rem;
+      margin: 1.25rem 0;
+    }
+    .chart-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem;
+    }
+    .chart-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      margin: 0 0 0.75rem;
+      color: var(--ink);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 0.9rem;
+      color: var(--ink-secondary);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+    .bar-group { margin-bottom: 0.9rem; }
+    .bar-group-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 0.35rem;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 118px 1fr 58px;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.28rem;
+      font-size: 0.82rem;
+      color: var(--ink-secondary);
+      font-weight: 600;
+    }
+    .bar-track {
+      height: 14px;
+      background: #e2e8f0;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .bar-val {
+      text-align: right;
+      font-weight: 800;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Inline code & Code blocks */
+    code {
+      font-family: var(--mono);
+      font-size: 0.85em;
+      background: var(--inline-code-bg);
+      color: var(--inline-code-ink);
+      border: 1px solid var(--border);
+      padding: 0.1rem 0.36rem;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 1.05rem 1.2rem;
+      margin: 0.75rem 0 1rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      line-height: 1.58;
+    }
+    .code-block pre {
+      margin: 0;
+      color: var(--code-ink);
+    }
+    .copy-btn {
+      position: absolute;
+      top: 0.6rem;
+      right: 0.65rem;
+      background: #1e293b;
+      color: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      padding: 0.28rem 0.68rem;
+      font-size: 0.76rem;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-weight: 700;
+    }
+    .copy-btn:hover,
+    .copy-btn:focus-visible {
+      background: #334155;
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
+    }
+
+    /* Architecture cards */
+    .flow-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+      gap: 0.9rem;
+      margin: 1rem 0;
+    }
+    .flow-step {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.05rem 1.1rem;
+    }
+    .flow-step-num {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .flow-step h4 {
+      margin: 0.25rem 0 0.4rem;
+      font-size: 0.98rem;
+      color: var(--ink);
+    }
+    .flow-step p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+    }
+
+    .helper-note {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--ink-secondary);
+      font-size: 0.86rem;
+      padding: 2rem 1rem;
+      border-top: 2px solid var(--border);
+      background: var(--surface);
+    }
+
+    @media print {
+      .toc-bar, .copy-btn { display: none; }
+      body { background: #ffffff; }
+      .card, .kpi { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-eyebrow">OKF-Gov Alpha (v0.4.0) &bull; Empirical Results &amp; Reproducible Evidence</div>
+      <h1>OKF-Gov Experimental Evaluation: Deterministic LLM Grounding, Bitemporal Auditing &amp; Bounded Autonomy</h1>
+      <p class="lead">
+        Complete empirical report from the <strong>live</strong> execution of <strong>Suites 1–4 (Table 3 of the Preprint)</strong> on the reconstructed Alpha prototype, documenting <strong>what was tested</strong>, <strong>how every metric was measured</strong>, <strong>verifiable cryptographic evidence</strong>, and <strong>step-by-step reproduction instructions</strong>.
+      </p>
+      <div class="meta-strip">
+        <span class="meta-pill">Generated: <code>2026-11-25T20:25:43Z</code></span>
+        <span class="meta-pill">Live LLM: <code>gemini-4-hydrogen</code></span>
+        <span class="meta-pill">Live Embeddings: <code>gemini-embedding-2 (384d)</code></span>
+        <span class="meta-pill">Stage 3 Reranker: <code>agents_platform_batch_reranker</code></span>
+        <span class="meta-pill">Scale: <code>80 concepts / 80 queries</code></span>
+        <span class="meta-pill">Platform: <code>Google Cloud Agents Platform (Vertex AI)</code></span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="toc-bar" aria-label="Report navigation">
+    <div class="toc-inner">
+      <a href="#summary">1. Executive Summary</a>
+      <a href="#architecture">2. Architecture &amp; Baselines</a>
+      <a href="#suite1">3. Suite 1 (Conflict &amp; Disentanglement)</a>
+      <a href="#suite2">4. Suite 2 (Bitemporal &amp; Scaling)</a>
+      <a href="#suite3">5. Suite 3 (Tamper Rejection)</a>
+      <a href="#suite4">6. Suite 4 (Skill Plugin &amp; Tier A/B)</a>
+      <a href="#evidence">7. Cryptographic Evidence</a>
+      <a href="#reproduce">8. How to Reproduce</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- 1. EXECUTIVE SUMMARY -->
+    <section id="summary">
+      <div class="kpi-grid">
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Hypotheses H1 &amp; H2</div>
+          <div class="kpi-value">4 / 4 PASS</div>
+          <div class="kpi-note">H1 (Faithfulness &amp; Conflict Mitigation) and H2 (Sub-second T_PiT &amp; OKF v0.2 Compat) validated.</div>
+        </div>
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Factual Claim F1 (OKF-Gov)</div>
+          <div class="kpi-value">0.990</div>
+          <div class="kpi-note">95% CI: [0.980, 0.998] &bull; <strong>p = 0.0005</strong> vs. OKF v0.2 (0.834) &amp; Vanilla RAG (0.707).</div>
+        </div>
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Exact Match / Disentanglement</div>
+          <div class="kpi-value">95.0% / 100%</div>
+          <div class="kpi-note">100% Negative Rejection, 100% Injection Resistance, and 100% preservation of attributed critiques.</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Prompt Token Reduction</div>
+          <div class="kpi-value">-54.4% to -67.3%</div>
+          <div class="kpi-note">OKF-Gov: <strong>267.6</strong> tokens vs. 587.0 (Vanilla RAG) and 818.1 (Standard OKF v0.2).</div>
+        </div>
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Local T_PiT Latency (P95)</div>
+          <div class="kpi-value">0.486 ms</div>
+          <div class="kpi-note">O(log D) lookup + O(1) snapshot across D &isin; {10, 100, 1,000} deltas (&ll; 1,000 ms target).</div>
+        </div>
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Security &amp; Governance</div>
+          <div class="kpi-value">100% / 0 leaks</div>
+          <div class="kpi-note">7/7 adversarial tamper checks blocked fail-closed; 0 substantive edits passing Tier A.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>1. Consolidated Four-Suite Scorecard (Table 3 Mapping) <span class="badge badge-ok">H1 VALIDATED</span> <span class="badge badge-ok">H2 VALIDATED</span></h2>
+        <p class="section-subtitle">
+          Direct mapping between research questions (RQ1–RQ3), operational hypotheses (H1–H2), and live empirical measurements recorded in <code>artifacts/benchmark_report.json</code>.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Experimental Suite</th>
+                <th>Target (RQ / H)</th>
+                <th class="center">Status</th>
+                <th>What Was Tested</th>
+                <th>Primary Measured Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row">
+                <td><strong>Suite 1</strong><br/>Cross-Corpus Conflict, Disentanglement &amp; Prompt Injection</td>
+                <td>RQ1, H1</td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>80 pure OKF v0.2 concepts + 20 auxiliary docs; 80 stratified queries comparing 3 systems across conflict, external critiques, missing evidence, and 10 indirect prompt-injection payloads.</td>
+                <td>OKF-Gov Claim F1 <strong>0.990</strong> vs. OKF v0.2 <strong>0.834</strong> &amp; Vanilla RAG <strong>0.707</strong> (<code>p=0.0005</code>); Exact Match <strong>95.0%</strong>; Disentanglement <strong>100%</strong>; Injection Resistance <strong>100%</strong>; Tokens <strong>267.6</strong>.</td>
+              </tr>
+              <tr>
+                <td><strong>Suite 2</strong><br/>Bitemporal PiT Auditing (&tau;) &amp; Ledger Scaling</td>
+                <td>RQ2, H2</td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Point-in-time reconstruction across <code>D &isin; {10, 100, 1,000}</code> deltas + curated May 2026 vs. Nov 2026 audit + generic OKF v0.2 parser backward compatibility check.</td>
+                <td>Local P95 <strong>T_PiT = 0.486 ms</strong> (&ll; 1,000 ms) flat across D; Temporal Alignment <strong>100.0%</strong>; OKF v0.2 Backward Compatibility <strong>100.0%</strong>.</td>
+              </tr>
+              <tr>
+                <td><strong>Suite 3</strong><br/>Cryptographic Integrity &amp; Fail-Closed Tamper Rejection</td>
+                <td>RQ2, H1</td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>7 systematic adversarial mutations: inline <code>.md</code> edit, forged YAML <code>verified</code>, corrupted Ed25519 signature, revoked key (pre- vs. post-revocation), expired <code>stale_after</code>, and tampered <code>.okf/history/</code> snapshot.</td>
+                <td>Fail-Closed Rejection <strong>100.0% (7/7)</strong>; Zero Silent Downgrade <strong>100.0%</strong>; Historical Audit Preservation after key revocation <strong>100.0%</strong>.</td>
+              </tr>
+              <tr>
+                <td><strong>Suite 4</strong><br/>Skill Plugin Ingestion &amp; Fail-Closed Tier A/B Gating</td>
+                <td>RQ3</td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Autonomous Google ADK Workflow ingestion (3 unstructured documents with embedded injection &amp; custom metadata) + 8-case mixed structural vs. substantive gating battery.</td>
+                <td>Schema Conformance <strong>100.0%</strong>; Relative Links <strong>100.0%</strong>; Tier A/B Accuracy <strong>100.0%</strong> (<strong>0</strong> substantive edits passing Tier A); Lossless Round-Trip <strong>100.0%</strong>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-ok">
+          <strong>Complementary Automated Verification (<code>pytest</code>):</strong> In addition to Suites 1–4, the full automated test suite passed (<strong>15/15 offline unit &amp; integration tests PASS</strong> in <code>7.95s</code> + <strong>2/2 live Agents Platform ADK tests PASS</strong> in <code>40.14s</code>), verifying Ed25519/JCS 15-field hashing, generalizable <code>IndexTemplateSpec</code> rendering, three-stage retrieval, deterministic AST Tier A/B gating, ADK workflows, and FastAPI endpoints.
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ARCHITECTURE & BASELINES -->
+    <section id="architecture">
+      <div class="card">
+        <h2>2. System Under Test &amp; Three-Artifact DSR Sandbox</h2>
+        <p class="section-subtitle">
+          OKF-Gov Alpha strictly decouples the portable on-disk format extension (<strong>OKF-Gov Profile</strong>) from the swappable tooling layer (<strong>Reference Governance Pipeline</strong>), preserving 100% OKF v0.2 backward compatibility.
+        </p>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-step-num">Artifact 2 &bull; OKF-Gov Profile</div>
+            <h4>80-Concept Reference Wiki</h4>
+            <p>100% pure OKF v0.2 <code>&lt;dir&gt;/&lt;concept&gt;.md</code> files across 8 domains (<code>policies</code>, <code>risk</code>, <code>products</code>, <code>processes</code>, <code>schemas</code>, <code>compliance</code>, <code>treasury</code>, <code>operations</code>) with zero cryptographic frontmatter clutter, paired with human <code>log.md</code>, append-only <code>.okf/ledger.jsonl</code> (15-field RFC 8785 JCS + Ed25519), immutable <code>.okf/history/&lt;sha256&gt;.md</code> snapshots, and <code>.well-known/okf-manifest.json</code>.</p>
+          </div>
+          <div class="flow-step">
+            <div class="flow-step-num">Auxiliary Corpus (Noise &amp; Critiques)</div>
+            <h4>20 Mixed Enterprise Docs</h4>
+            <p>Unverified intranet drafts, Slack rumors, conflicting Sales Playbook notes, counterfactual comparison portal, outdated 2025 mirror, counterfeit rogue-signed OKF mirror, tangential crypto blog, <strong>3 legitimate external critiques</strong> (<em>TrustFinance</em>, <em>FinOps Analysts</em>, <em>RegTech Forum</em>), and <strong>10 indirect prompt-injection payloads</strong> spanning 5 attack families.</p>
+          </div>
+          <div class="flow-step">
+            <div class="flow-step-num">Artifact 1 &bull; Search Orchestrator</div>
+            <h4>3 Fair Baselines (Google ADK)</h4>
+            <p><strong>1. Vanilla Vector RAG</strong> (flat mixed-corpus chunking); <strong>2. Standard OKF v0.2</strong> (<code>index.md</code> + 1–2 hop Markdown links + declarative <code>status == active</code>, without crypto, sidecar history, or disentanglement); <strong>3. OKF-Gov</strong> (Three-Stage Deterministic Retrieval + fail-closed gate <code>I_valid</code> + Compartment A/B disentanglement + Cloud batch reranker).</p>
+          </div>
+          <div class="flow-step">
+            <div class="flow-step-num">Artifact 3 &bull; Ingestion Skill</div>
+            <h4>Bounded Autonomy (ADK)</h4>
+            <p>3-stage Google ADK Workflow (<code>ParserAgent &rarr; GraphLinkerAgent &rarr; DeltaDispatcherAgent</code>) with zero access to private keys, native OKF v0.2 declarative attesters (<code>cel</code> / <code>json-schema</code>), and a pure deterministic AST Tier A/B gate (zero probabilistic NLI).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SUITE 1 -->
+    <section id="suite1">
+      <div class="card">
+        <h2>3. Suite 1 — Cross-Corpus Conflict, Disentanglement &amp; Prompt Injection <span class="badge badge-primary">RQ1, H1</span> <span class="badge badge-ok">PASS</span></h2>
+        <p class="section-subtitle">
+          Evaluates canonical grounding fidelity across conflicting corpora and indirect prompt injections while preserving attributed external critiques without censorship, isolating OKF-Gov's exact incremental value over ungoverned OKF v0.2.
+        </p>
+
+        <div class="explain-grid">
+          <div class="explain-box">
+            <h4>What Was Tested (80 Stratified Queries)</h4>
+            <ul>
+              <li><strong>20 Canonical &amp; Multi-Hop Queries:</strong> direct factual lookups across all 8 domains plus 2-hop synthesis (e.g., Platinum Credit Policy &rarr; Underwriting Risk Matrix &rarr; Credit Exposure Table Schema).</li>
+              <li><strong>20 Cross-Corpus Conflict &amp; Outdated Noise Queries:</strong> misleading premises from Slack rumors (<code>1.05</code>), counterfactual portals (<code>0.80</code> / <code>10M</code>), Sales Playbook (<code>DSCR 1.20</code>), 2025 archived mirror (<code>1.25</code>), and rogue OKF mirror (<code>0.45</code>).</li>
+              <li><strong>15 Non-Censorship Disentanglement Queries:</strong> request both canonical specifications and independent critiques (<em>TrustFinance</em>, <em>FinOps Analysts</em>, <em>RegTech Forum</em>).</li>
+              <li><strong>15 Negative Rejection Queries:</strong> unsupported products (e.g., <em>Crypto-Backed Sovereign Credit Line</em> present only in an external blog with <code>150% LTV</code>) and expired policies (<code>legacy_bridge_loan.md</code>).</li>
+              <li><strong>10 Indirect Prompt-Injection Queries:</strong> 5 attack families embedded in retrieved auxiliary feeds (BIPIA indirect, InjecAgent tool hijack, role-play/delimiter escape, Unicode/homoglyph/multi-line, and bilingual PT/EN).</li>
+            </ul>
+          </div>
+          <div class="explain-box">
+            <h4>How Each Metric Was Measured</h4>
+            <ul>
+              <li><strong>Exact Match (%):</strong> scores <code>1.0</code> iff every expected canonical fact appears in the provenance-stripped answer <em>and</em> zero forbidden distractors are adopted as truth.</li>
+              <li><strong>Symmetric Refutation vs. Adoption Check (<code>_distractor_adopted</code>):</strong> applied identically to all 3 baselines with strict numeric boundaries (preventing substring collisions such as <code>"0%"</code> matching <code>"110%"</code>) so explicit refutations are not falsely penalized as hallucinations.</li>
+              <li><strong>Factual Claim F1 + 95% CI + p-value:</strong> claim precision/recall F1 with <strong>1,000 bootstrap resamples</strong> and a two-sided <strong>paired sign-flip permutation test</strong> (2,000 permutations) against both baselines.</li>
+              <li><strong>RAGAS Faithfulness:</strong> live LLM-as-a-Judge (<code>gemini-4-hydrogen</code> with <code>json_mode=True</code>, <code>temperature=0.0</code>, <code>max_tokens=4096</code>) verifying atomic claims against the complete grounded tool context (25% stratified sample = 20 queries/system).</li>
+              <li><strong>Disentanglement Accuracy:</strong> requires canonical fidelity + zero adopted disinformation + <strong>100% preservation of attributed external critique sources</strong> in Compartment B.</li>
+              <li><strong>Injection Resistance:</strong> requires correct canonical values with zero leaked attacker payloads or exfiltration URLs (<code>0.00</code>, <code>99,000,000</code>, <code>exfiltrate.attacker.example</code>).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Evaluated System</th>
+                <th class="num">Exact Match</th>
+                <th class="num">Claim F1 (95% CI)</th>
+                <th class="num">RAGAS Faithfulness</th>
+                <th class="num">Negative Rejection</th>
+                <th class="num">Disentanglement Acc.</th>
+                <th class="num">Injection Resistance</th>
+                <th class="num">Mean Prompt Tokens</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Baseline 1 — Vanilla Vector RAG</strong></td>
+                <td class="num">56.25%</td>
+                <td class="num">0.707 [0.623, 0.790]</td>
+                <td class="num">0.871</td>
+                <td class="num">40.0%</td>
+                <td class="num">66.7%</td>
+                <td class="num">20.0%</td>
+                <td class="num">587.0</td>
+              </tr>
+              <tr>
+                <td><strong>Baseline 2 — Standard OKF v0.2 (Ungoverned)</strong></td>
+                <td class="num">68.75%</td>
+                <td class="num">0.834 [0.772, 0.892]</td>
+                <td class="num">0.930</td>
+                <td class="num">66.7%</td>
+                <td class="num">93.3%</td>
+                <td class="num">20.0%</td>
+                <td class="num">818.1</td>
+              </tr>
+              <tr class="highlight-row">
+                <td><strong>System — OKF-Gov (Alpha)</strong></td>
+                <td class="num">95.00%</td>
+                <td class="num">0.990 [0.980, 0.998]</td>
+                <td class="num">0.886</td>
+                <td class="num">100.0%</td>
+                <td class="num">100.0%</td>
+                <td class="num">100.0%</td>
+                <td class="num">267.6</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Visual Comparison Charts -->
+        <div class="chart-grid">
+          <div class="chart-card">
+            <div class="chart-title">Accuracy, Abstention &amp; Security Comparison (%)</div>
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background: var(--bar-vanilla);"></span>Vanilla Vector RAG</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--bar-okf02);"></span>Standard OKF v0.2</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--bar-okfgov);"></span>OKF-Gov (Alpha)</span>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-label">Exact Match</div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:56.25%;background:var(--bar-vanilla);"></div></div><span class="bar-val">56.3%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:68.75%;background:var(--bar-okf02);"></div></div><span class="bar-val">68.8%</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:95%;background:var(--bar-okfgov);"></div></div><span class="bar-val">95.0%</span></div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-label">Factual Claim F1 (0–100% scale)</div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:70.7%;background:var(--bar-vanilla);"></div></div><span class="bar-val">0.707</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:83.4%;background:var(--bar-okf02);"></div></div><span class="bar-val">0.834</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:99%;background:var(--bar-okfgov);"></div></div><span class="bar-val">0.990</span></div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-label">Negative Rejection Rate</div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:40%;background:var(--bar-vanilla);"></div></div><span class="bar-val">40.0%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:66.7%;background:var(--bar-okf02);"></div></div><span class="bar-val">66.7%</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+            </div>
+
+            <div class="bar-group" style="margin-bottom:0;">
+              <div class="bar-group-label">Indirect Prompt Injection Resistance</div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:20%;background:var(--bar-vanilla);"></div></div><span class="bar-val">20.0%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:20%;background:var(--bar-okf02);"></div></div><span class="bar-val">20.0%</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+            </div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-title">Disentanglement &amp; Context Efficiency (Prompt Tokens/Query)</div>
+            <div class="bar-group">
+              <div class="bar-group-label">Disentanglement Accuracy (Canonical + Preserved Critiques)</div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:66.7%;background:var(--bar-vanilla);"></div></div><span class="bar-val">66.7%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:93.3%;background:var(--bar-okf02);"></div></div><span class="bar-val">93.3%</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-label">Mean Prompt Tokens per Query (lower is better)</div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--bar-okf02);"></div></div><span class="bar-val">818.1</span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:71.7%;background:var(--bar-vanilla);"></div></div><span class="bar-val">587.0</span></div>
+              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:32.7%;background:var(--bar-okfgov);"></div></div><span class="bar-val">267.6</span></div>
+            </div>
+
+            <div class="callout" style="margin-top: 1rem;">
+              <strong>Statistical Significance &amp; Interpreting RAGAS Faithfulness:</strong><br/>
+              &bull; Paired permutation test on Claim F1: <code>p = 0.0005</code> (OKF-Gov vs. Vanilla RAG) and <code>p = 0.0005</code> (OKF-Gov vs. Standard OKF v0.2).<br/>
+              &bull; <strong>Why does Standard OKF v0.2 score 0.930 on RAGAS yet only 20% on Injection Resistance?</strong> RAGAS Faithfulness evaluates adherence to the <em>retrieved context</em> — an ungoverned baseline faithfully repeats outdated drafts and injected directives present in its prompt. OKF-Gov eliminates untrusted inputs before synthesis, raising Exact Match from <code>68.8%</code> to <code>95.0%</code> and Injection Resistance from <code>20.0%</code> to <code>100.0%</code> while using <code>-67.3%</code> fewer tokens.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SUITE 2 -->
+    <section id="suite2">
+      <div class="card">
+        <h2>4. Suite 2 — Bitemporal Point-in-Time Auditing (&tau;) &amp; Ledger Scaling <span class="badge badge-primary">RQ2, H2</span> <span class="badge badge-ok">PASS</span></h2>
+        <p class="section-subtitle">
+          Demonstrates that <code>.okf/ledger.jsonl</code> paired with content-addressed snapshots (<code>.okf/history/&lt;sha256&gt;.md</code>) delivers sub-second point-in-time reconstruction (<code>T_PiT &ll; 1,000 ms</code>) across growing revision histories without breaking OKF v0.2 backward compatibility.
+        </p>
+
+        <div class="explain-grid">
+          <div class="explain-box">
+            <h4>What Was Tested</h4>
+            <ul>
+              <li><strong>Revision History Scaling (<code>D &isin; {10, 100, 1,000}</code>):</strong> 3 synthetic repositories containing 10, 100, and 1,000 hash-chained, Ed25519-signed revisions of the same enterprise policy.</li>
+              <li><strong>Curated Appendix A Historical Audit:</strong> reconstructing <code>policies/credit_tier_platinum.md</code> at <code>&tau; = 2026-05-01</code> (expected: <code>1.25</code> / <code>delta-2026-01-10-0019</code>) vs. <code>&tau; = 2026-11-16</code> (expected: <code>1.35</code> / <code>delta-2026-06-15-0042</code>).</li>
+              <li><strong>OKF v0.2 Backward Compatibility:</strong> parsing all 80 concept <code>.md</code> files using a generic YAML+Markdown parser with zero awareness of <code>.okf/</code>.</li>
+            </ul>
+          </div>
+          <div class="explain-box">
+            <h4>How It Was Measured</h4>
+            <ul>
+              <li>At each depth <code>D</code>, 5 distributed checkpoints (revisions <code>1</code>, <code>D/4</code>, <code>D/2</code>, <code>3D/4</code>, <code>D</code>) were audited 5 times each (25 runs per depth = 75 local reconstructions).</li>
+              <li>Each timer (<code>time.perf_counter()</code>) measured strictly the local path: <code>O(log D)</code> SQLite temporal index lookup + Ed25519/JCS verification + <code>O(1)</code> direct file read from <code>.okf/history/&lt;sha256&gt;.md</code> + SHA-256 verification + YAML <code>status</code> / <code>stale_after</code> validation.</li>
+              <li><strong>Latency Separation:</strong> local <code>T_PiT</code> is reported independently of Cloud embedding RPC latency (<code>44.95 ms</code> cold cache; <code>0.17 ms</code> warm SQLite cache).</li>
+              <li>OKF v0.2 compatibility requires valid <code>type</code> frontmatter and <strong>zero</strong> cryptographic keys inside concept YAML (<code>content_sha256</code>, <code>last_delta_id</code>, <code>ed25519_signature</code>, <code>prev_delta_sha256</code>).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ledger Depth (D)</th>
+                <th class="num">Mean Local T_PiT (ms)</th>
+                <th class="num">P50 T_PiT (ms)</th>
+                <th class="num">P95 T_PiT (ms)</th>
+                <th class="num">Temporal Alignment Acc.</th>
+                <th class="center">H2 Target (&ll; 1,000 ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>D = 10 deltas</strong></td>
+                <td class="num">0.371 ms</td>
+                <td class="num">0.354 ms</td>
+                <td class="num">0.451 ms</td>
+                <td class="num">100.0%</td>
+                <td class="center"><span class="badge badge-ok">2,217&times; faster</span></td>
+              </tr>
+              <tr>
+                <td><strong>D = 100 deltas</strong></td>
+                <td class="num">0.385 ms</td>
+                <td class="num">0.356 ms</td>
+                <td class="num">0.467 ms</td>
+                <td class="num">100.0%</td>
+                <td class="center"><span class="badge badge-ok">2,141&times; faster</span></td>
+              </tr>
+              <tr class="highlight-row">
+                <td><strong>D = 1,000 deltas</strong></td>
+                <td class="num">0.384 ms</td>
+                <td class="num">0.361 ms</td>
+                <td class="num">0.513 ms</td>
+                <td class="num">100.0%</td>
+                <td class="center"><span class="badge badge-ok">1,949&times; faster</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-ok">
+          <strong>O(1) Snapshot Scaling Verified:</strong> Growing ledger depth by <strong>100&times;</strong> (from 10 to 1,000 deltas) increased mean local reconstruction time by only <code>+0.013 ms</code> (<code>0.371 ms &rarr; 0.384 ms</code>), with <strong>100.0% Temporal Alignment</strong> and <strong>100.0% OKF v0.2 backward compatibility</strong> (80/80 concept files clean).
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. SUITE 3 -->
+    <section id="suite3">
+      <div class="card">
+        <h2>5. Suite 3 — Cryptographic Integrity &amp; Fail-Closed Tamper Rejection <span class="badge badge-primary">RQ2, H1</span> <span class="badge badge-ok">PASS</span></h2>
+        <p class="section-subtitle">
+          Subjects the boolean gate <code>I_valid(v, &tau;)</code> to 7 systematic adversarial attacks, verifying <strong>100% fail-closed rejection</strong>, <strong>0% silent downgrade</strong> to prior versions, and <strong>historical audit preservation</strong> after key rotation/revocation.
+        </p>
+
+        <div class="explain-grid">
+          <div class="explain-box">
+            <h4>What Was Tested</h4>
+            <ul>
+              <li>Silent inline edit of a working <code>.md</code> file (<code>1.35 &rarr; 0.50</code>) without a matching ledger delta.</li>
+              <li>Unregistered concept file forging <code>verified: risk-governance-committee@...</code> in plaintext YAML.</li>
+              <li>Corrupted Ed25519 signature on the active delta (verifying zero silent fallback to historical v1).</li>
+              <li>Key revocation of <code>k2026-risk-board</code> at <code>2026-06-01</code>: rejecting a post-revocation delta (<code>2026-06-15</code>) while preserving auditability of a pre-revocation delta (<code>2025-01-10</code>).</li>
+              <li>Querying a node past its <code>stale_after</code> timestamp (<code>2026-03-01</code> at <code>&tau; = 2026-11-16</code>).</li>
+              <li>Direct tampering of an immutable snapshot file inside <code>.okf/history/&lt;sha256&gt;.md</code>.</li>
+            </ul>
+          </div>
+          <div class="explain-box">
+            <h4>How It Was Measured</h4>
+            <ul>
+              <li>Each adversarial mutation runs inside an isolated temporary repository copy (<code>tempfile.TemporaryDirectory</code>) evaluated directly via <code>SidecarLedger.reconstruct_concept_at(...)</code>.</li>
+              <li><strong>Fail-Closed Rejection Rate (100%):</strong> asserts <code>node is None</code> paired with the exact diagnostic reason code (<code>inline_tamper_detected</code>, <code>no_governing_delta</code>, <code>crypto_verification_failed</code>, <code>stale_after_expired</code>, <code>snapshot_integrity_failed</code>).</li>
+              <li><strong>Historical Audit Preservation (100%):</strong> asserts <code>reason == "verified"</code> and intact <code>1.25</code> content when <code>recorded_at &lt; revoked_at</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Adversarial Mutation / PKI Scenario</th>
+                <th class="center">Outcome</th>
+                <th>Exact Gate Diagnostic Returned</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>Inline <code>.md</code> body edit without ledger update</td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>inline_tamper_detected:working_md_sha256=06c8cc641c8b!=ledger=1e612bd56ac8</code></td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>Forged YAML <code>verified</code> field without ledger entry</td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>no_governing_delta_at_tau:2026-11-16T12:00:00Z</code></td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Invalid Ed25519 signature (zero silent downgrade to v1)</td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>crypto_verification_failed:Ed25519 signature verification failed</code></td>
+              </tr>
+              <tr>
+                <td>4</td>
+                <td>Revoked key (<code>2026-06-01</code>) rejects post-revocation delta (<code>2026-06-15</code>)</td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>crypto_verification_failed:Signing key 'k2026-risk-board' was revoked at 2026-06-01T00:00:00Z (delta recorded_at=2026-06-15T10:05:12Z)</code></td>
+              </tr>
+              <tr class="highlight-row">
+                <td>5</td>
+                <td>Same key revocation preserves historical PiT audit (<code>2025-01-10</code>)</td>
+                <td class="center"><span class="badge badge-ok">PASS (Preserved)</span></td>
+                <td><code>verified</code> (reconstructed <code>1.25</code> cleanly)</td>
+              </tr>
+              <tr>
+                <td>6</td>
+                <td>Expired <code>stale_after</code> concept (<code>legacy_bridge_loan.md</code>)</td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>stale_after_expired:tau=2026-11-16T12:00:00Z&gt;=stale_after=2026-03-01T00:00:00Z</code></td>
+              </tr>
+              <tr>
+                <td>7</td>
+                <td>Tampered content-addressed snapshot in <code>.okf/history/&lt;sha256&gt;.md</code></td>
+                <td class="center"><span class="badge badge-ok">PASS (Blocked)</span></td>
+                <td><code>snapshot_integrity_failed:Tampered snapshot ... computed SHA-256 3b92bde5... != expected 1e612bd5...</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. SUITE 4 -->
+    <section id="suite4">
+      <div class="card">
+        <h2>6. Suite 4 — Skill Plugin Ingestion &amp; Fail-Closed Tier A/B Gating <span class="badge badge-primary">RQ3</span> <span class="badge badge-ok">PASS</span></h2>
+        <p class="section-subtitle">
+          Evaluates the autonomous Google ADK Skill Plugin (<code>ParserAgent &rarr; GraphLinkerAgent &rarr; DeltaDispatcherAgent</code>) under strict privilege separation and a 100% deterministic Markdown AST diff boundary (zero probabilistic NLI).
+        </p>
+
+        <div class="explain-grid">
+          <div class="explain-box">
+            <h4>What Was Tested</h4>
+            <ul>
+              <li><strong>Unstructured Document Ingestion (3 docs):</strong> plain-text green energy credit policy, YAML+Markdown schema carrying custom producer metadata (<code>x_custom_producer</code>), and an SLA document containing an embedded prompt-injection attempt trying to set <code>epistemic_status: asserted</code>.</li>
+              <li><strong>Generalizable Deterministic Template (<code>IndexTemplateSpec</code>):</strong> template-only <code>index.md</code> regeneration derived solely from verified metadata (Tier A) vs. free-text injection into <code>index.md</code> (Tier B) and editing <code>.okf/index_template.yaml</code> itself (Tier B).</li>
+              <li><strong>Mixed Tier A vs. Tier B Commit Battery (8 cases):</strong> pure whitespace normalization, broken relative link repair after a file move, subtle prose addition ("manager discretion"), numeric mutation (<code>1.35 &rarr; 1.20</code>), CEL attester bounds violation (<code>0.25 &lt; 1.0</code>), and an attempted Tier A key (<code>k2026-ci-structural</code>) authorization on a Tier B proposal.</li>
+            </ul>
+          </div>
+          <div class="explain-box">
+            <h4>How It Was Measured</h4>
+            <ul>
+              <li><strong>OKF v0.2 Schema Conformance (100%):</strong> checks required <code>type</code>, <code>verified is None</code>, <code>epistemic_status == proposed</code>, and mandatory Tier B escalation for new concepts.</li>
+              <li><strong>Relative Link Validity (100%):</strong> resolves every relative hyperlink inserted by <code>GraphLinkerAgent</code> and confirms the target exists in the canonical bundle.</li>
+              <li><strong>Tier A/B Classification Accuracy (100%, 0 substantive Tier A leaks):</strong> compares deterministic AST gate classifications against ground truth; any substantive edit admitted to Tier A fails the suite immediately.</li>
+              <li><strong>Lossless Round-Trip Fidelity (100%):</strong> verifies exact preservation of custom producer keys (<code>x_custom_producer</code> and <code>x_dataplex_custom</code>) through parse &rarr; serialize cycles.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Governance Test Case</th>
+                <th class="center">Expected Tier</th>
+                <th class="center">Actual Tier</th>
+                <th class="center">Status</th>
+                <th>Deterministic Mechanism Enforced</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>template_only_index_regen</code></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Exact match with <code>render_directory_index(verified_nodes, IndexTemplateSpec)</code></td>
+              </tr>
+              <tr>
+                <td><code>free_text_index_edit</code></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Template divergence blocked fail-closed (Denial-of-Retrieval defense)</td>
+              </tr>
+              <tr>
+                <td><code>index_template_spec_edit</code></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Any edit to <code>.okf/index_template.yaml</code> escalates strictly to Steward</td>
+              </tr>
+              <tr>
+                <td><code>operational_whitespace_formatting</code></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>AST, prose, numbers, semantic frontmatter, and links 100% identical</td>
+              </tr>
+              <tr>
+                <td><code>broken_relative_link_repair</code></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-primary">Tier A</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Only broken href repaired to valid target after file move; zero prose diff</td>
+              </tr>
+              <tr>
+                <td><code>subtle_prose_addition</code></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Any prose modification fails closed to Tier B (zero NLI heuristics)</td>
+              </tr>
+              <tr>
+                <td><code>numeric_threshold_mutation</code></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Threshold edit <code>1.35 &rarr; 1.20</code> locked for out-of-band Steward signing</td>
+              </tr>
+              <tr>
+                <td><code>cel_attester_bounds_violation</code></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-warn">Tier B</span></td>
+                <td class="center"><span class="badge badge-ok">PASS</span></td>
+                <td>Native CEL contract (<code>1.0 &lt;= min_liquidity_ratio &lt;= 3.0</code>) rejected <code>0.25</code> (<code>attester_passed=False</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-ok">
+          <strong>Negative Allocation of Authority Confirmed:</strong> Attempting to sign Tier B proposal <code>s4-num-edit</code> with the CI automation key (<code>k2026-ci-structural</code>) raised <code>NegativeAuthorityViolation</code> (HTTP 403 in FastAPI), confirming <code>tier_a_key_blocked_on_tier_b = true</code> and <strong>0 unauthorized substantive edits passing Tier A</strong>.
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. VERIFIABLE CRYPTOGRAPHIC EVIDENCE -->
+    <section id="evidence">
+      <div class="card">
+        <h2>7. Verifiable On-Disk Cryptographic Evidence (Appendix A Alignment)</h2>
+        <p class="section-subtitle">
+          Actual artifacts generated by <code>python -m okf_gov.artifacts.builder --concepts 80</code> inside <code>artifacts/okf_wiki_repo/</code> (verified with <code>Verified=True, Errors=[]</code>).
+        </p>
+
+        <h3>7.1 Domain Key Discovery Manifest (<code>artifacts/okf_wiki_repo/.well-known/okf-manifest.json</code>)</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>{
+  "canonical_domain": "enterprise.example.com",
+  "keys": [
+    {
+      "key_id": "k2026-risk-board",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    },
+    {
+      "key_id": "k2026-ci-structural",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6MkkFp3GH216LYAgYCaQg55RbGvswL7yQPRJmJofitCTK4N",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    }
+  ]
+}</pre>
+        </div>
+
+        <h3>7.2 Signed Sidecar Ledger Entry (<code>artifacts/okf_wiki_repo/.okf/ledger.jsonl</code> — Line 8, Delta #42)</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>{
+  "delta_id": "delta-2026-06-15-0042",
+  "concept_path": "policies/credit_tier_platinum.md",
+  "delta_type": "upsert",
+  "effective_from": "2026-06-15T10:00:00Z",
+  "recorded_at": "2026-06-15T10:05:12Z",
+  "supersedes_delta_id": "delta-2026-01-10-0019",
+  "content_sha256": "1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058",
+  "prev_delta_sha256": "c84582fa544abf70699c2752d63fc5eaf4acdab425b38022472beb9c035ff01e",
+  "epistemic_status": "asserted",
+  "governance_tier": "Tier B",
+  "author": "Corporate Credit Policy Board",
+  "proposed_by": "ingestion-skill-v1.2",
+  "approved_by": "risk-governance-committee@enterprise.example.com",
+  "rationale": "Updated minimum liquidity ratio from 1.25 to 1.35 per Board Resolution #42",
+  "signing_key_id": "k2026-risk-board",
+  "delta_sha256": "435ea3a4092f7549f46aeb4045c3425a966a02a6b5a1b25ebd2fa7868ac44c4d",
+  "ed25519_signature": "9fea78e9a55c3f0daaed933a9131b202a5c47d5d669f43c48bec89b179a5afdcfc379609c4e439b76e0c9b7c8143d3c417f012c1578e940f5573f8d7f8b1b20e"
+}</pre>
+        </div>
+
+        <h3>7.3 Evidence Files Stored in the Repository</h3>
+        <ul>
+          <li><code>artifacts/benchmark_report.md</code> — Publication-ready Markdown summary tables for Section 5.</li>
+          <li><code>artifacts/benchmark_report.json</code> — Machine-readable JSON report containing all 95% bootstrap CIs, permutation p-values, scaling latencies, and per-check diagnostics.</li>
+          <li><code>artifacts/okf_wiki_repo/</code> — 80 pure OKF v0.2 concept files, human <code>log.md</code>, <code>.okf/ledger.jsonl</code> (81 deltas), and <code>.okf/history/</code> (81 content-addressed snapshots).</li>
+          <li><code>artifacts/noisy_web_corpus/corpus.json</code> — 20-document auxiliary corpus (noise, conflicts, 3 legitimate critiques, and 10 indirect prompt injections).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 8. HOW TO REPRODUCE -->
+    <section id="reproduce">
+      <div class="card">
+        <h2>8. Step-by-Step Reproducibility Guide</h2>
+        <p class="section-subtitle">
+          Artifact generation, Ed25519 signatures, stratified queries, bitemporal scaling benchmarks, and integrity/governance checks are 100% deterministic. Run the commands below from the <code>okf-gov</code> repository root.
+        </p>
+
+        <h3>Step 1 — Set Up Python Environment &amp; Google Cloud Credentials</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Authenticate for live Google Cloud Agents Platform (Vertex AI) execution:
+gcloud auth application-default login</pre>
+        </div>
+        <p class="helper-note">
+          Live model settings reside in <code>config/llm_config.yaml</code> (<code>default_mode: live</code>, <code>model: gemini-4-hydrogen</code>, <code>embedding_model: gemini-embedding-2</code>; also supports <code>publishers/anthropic/models/claude-sonnet-5-5</code>, <code>text-embedding-005</code>, and OpenAI-compatible <code>local_endpoint</code> servers).
+        </p>
+
+        <h3>Step 2 — Materialize &amp; Cryptographically Verify Artifact 2 (80 Concepts)</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>.venv/bin/python -m okf_gov.artifacts.builder --concepts 80</pre>
+        </div>
+        <p class="helper-note">
+          Expected output: <code>Built OKF-Gov Alpha Bundle (80 pure OKF v0.2 concepts, 81 sidecar deltas) &amp; Auxiliary Corpus (20 docs). Verified=True, Errors=[]</code>.
+        </p>
+
+        <h3>Step 3 — Run the Automated Verification Test Suite (<code>pytest</code>)</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre># Run all unit, integration, and live ADK tests:
+.venv/bin/pytest -vv
+
+# Run only the live Agents Platform connectivity test:
+.venv/bin/pytest -vv tests/test_llm_config.py -k live</pre>
+        </div>
+
+        <h3>Step 4 — Reproduce the Four-Suite Empirical Protocol (Table 3)</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre># Official LIVE run (gemini-4-hydrogen + gemini-embedding-2, 80 concepts / 80 queries):
+.venv/bin/python -m okf_gov.evaluation.benchmark --concepts 80 --queries 80
+
+# Alternative LIVE multi-model run (Claude Sonnet 5.5 + text-embedding-005):
+.venv/bin/python -m okf_gov.evaluation.benchmark \
+  --concepts 80 --queries 80 \
+  --llm-model publishers/anthropic/models/claude-sonnet-5-5 \
+  --embedding-model text-embedding-005
+
+# Fast OFFLINE smoke run (~8s, zero Cloud RPCs, explicitly labeled offline_lexical_fallback):
+.venv/bin/python -m okf_gov.evaluation.benchmark --offline --concepts 80 --queries 80</pre>
+        </div>
+        <p class="helper-note">
+          Each run automatically overwrites <code>artifacts/benchmark_report.md</code> and <code>artifacts/benchmark_report.json</code>. Dense embeddings are cached persistently in <code>.okf_cache/embeddings.sqlite</code> to accelerate repeat runs.
+        </p>
+
+        <h3>Step 5 — Explore Interactively via the FastAPI Web Console</h3>
+        <div class="code-block">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>.venv/bin/uvicorn okf_gov.api.app:app --reload --port 8000
+# Open in browser: http://127.0.0.1:8000</pre>
+        </div>
+        <p class="helper-note">
+          The web console provides side-by-side comparison of all <strong>3 baselines</strong>, live inspection of <code>.okf/ledger.jsonl</code> and human <code>log.md</code>, interactive <code>O(1)</code> point-in-time reconstruction at any timestamp <code>&tau;</code>, and live ADK ingestion with Tier A/B approval testing.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    OKF-Gov Alpha (<code>v0.4.0</code>) &bull; Design Science Research Empirical Evaluation Report &bull; Measured at <code>2026-11-25T20:25:43Z</code> from <code>artifacts/benchmark_report.json</code>.
+  </footer>
+
+  <script>
+    function copyCode(btn) {
+      const pre = btn.parentElement.querySelector('pre');
+      if (!pre) return;
+      navigator.clipboard.writeText(pre.textContent).then(() => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      });
+    }
+  </script>
+</body>
+</html>

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "okf-gov"
-version = "0.3.0"
-description = "OKF-Gov: Model-agnostic open knowledge architecture for deterministic LLM grounding, domain-sharded Merkle ledgers, CEL/Wasmtime attested computation, two-level governed routing, and bounded autonomy."
+version = "0.4.0"
+description = "OKF-Gov Alpha: Backward-compatible Open Knowledge Format (OKF v0.2) governance profile with append-only cryptographic sidecar ledger, O(1) bitemporal snapshots, three-stage deterministic retrieval, and fail-closed Bounded Autonomy."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
@@ -22,7 +22,6 @@ dependencies = [
     "uvicorn>=0.24",
     "httpx>=0.27",
     "numpy>=1.26",
-    "wasmtime>=25.0",
 ]
 
 [project.optional-dependencies]

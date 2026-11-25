@@ -368,6 +368,7 @@ def generate_live_text(
     temperature: float = 0.0,
     max_tokens: int = 1024,
     config_path: Path | None = None,
+    json_mode: bool = False,
 ) -> str:
     """Invoke the configured live LLM (Gemini, Vertex Claude, or Local Endpoint) for direct inference.
 
@@ -415,14 +416,30 @@ def generate_live_text(
         )
         kwargs: dict[str, Any] = {
             "model": bare_model,
-            "max_tokens": max(256, max_tokens),
+            "max_tokens": max(1024, max_tokens),
             "messages": [{"role": "user", "content": prompt}],
         }
         if system_instruction:
             kwargs["system"] = system_instruction
-        msg = client.messages.create(**kwargs)
-        texts = [getattr(block, "text", "") for block in msg.content if getattr(block, "text", None)]
-        return "\n".join(texts).strip()
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                msg = client.messages.create(**kwargs)
+                texts = [
+                    getattr(block, "text", "")
+                    for block in msg.content
+                    if getattr(block, "text", None)
+                ]
+                return "\n".join(texts).strip()
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 2:
+                    import time as _time
+                    _time.sleep(1.0 * (attempt + 1))
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     if cfg.live_provider == LiveLlmProvider.GEMINI_API:
         api_key = os.environ.get(cfg.gemini_api.api_key_env)
@@ -445,17 +462,34 @@ def generate_live_text(
             credentials=creds,
         )
 
-    gen_cfg = types.GenerateContentConfig(
-        temperature=temperature,
-        max_output_tokens=max(512, max_tokens),
-        system_instruction=system_instruction,
-    )
-    resp = gclient.models.generate_content(
-        model=target_model,
-        contents=prompt,
-        config=gen_cfg,
-    )
-    return (resp.text or "").strip()
+    # Reasoning/thinking models (e.g., gemini-4-hydrogen) share max_output_tokens with internal
+    # thinking tokens; enforce a >=4096 floor so JSON judge/reranker outputs never truncate.
+    cfg_kwargs: dict[str, Any] = {
+        "temperature": temperature,
+        "max_output_tokens": max(4096, max_tokens),
+        "system_instruction": system_instruction,
+    }
+    if json_mode:
+        cfg_kwargs["response_mime_type"] = "application/json"
+    gen_cfg = types.GenerateContentConfig(**cfg_kwargs)
+    last_g_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            resp = gclient.models.generate_content(
+                model=target_model,
+                contents=prompt,
+                config=gen_cfg,
+            )
+            return (resp.text or "").strip()
+        except Exception as exc:
+            last_g_exc = exc
+            if attempt < 2:
+                import time as _time
+                _time.sleep(1.0 * (attempt + 1))
+                continue
+            raise
+    assert last_g_exc is not None
+    raise last_g_exc
 
 
 def describe_adk_model(model_obj: BaseLlm | str) -> str:
