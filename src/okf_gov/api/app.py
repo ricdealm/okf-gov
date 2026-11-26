@@ -31,6 +31,7 @@ from okf_gov.core.config import load_llm_config
 from okf_gov.core.ledger import ConceptIntegrityError, ConcurrencyConflictError
 from okf_gov.core.security import is_production_security_profile
 from okf_gov.evaluation.benchmark import run_alpha_evaluation
+from okf_gov.evaluation.html_report import write_evaluation_html_report
 from okf_gov.governance.gateway import (
     GovernanceGateway,
     NegativeAuthorityViolation,
@@ -439,6 +440,13 @@ def create_app(
             return asdict(rep)
         finally:
             eval_lock.release()
+
+    @application.get("/api/report/html")
+    def get_evaluation_report_html() -> FileResponse:
+        report_html = artifacts_dir / "evaluation_report.html"
+        if not report_html.exists():
+            write_evaluation_html_report(artifacts_dir)
+        return FileResponse(report_html, media_type="text/html")
 
     if ui_dir.exists():
         application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")

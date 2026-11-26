@@ -20,6 +20,12 @@ def test_alpha_four_suite_evaluation_end_to_end_offline(tmp_path: Path) -> None:
     assert len(report.suites) == 4
     assert (tmp_path / "artifacts" / "benchmark_report.json").exists()
     assert (tmp_path / "artifacts" / "benchmark_report.md").exists()
+    html_report = tmp_path / "artifacts" / "evaluation_report.html"
+    assert html_report.exists()
+    html_text = html_report.read_text(encoding="utf-8")
+    assert "OKF-Gov Empirical Evaluation" in html_text
+    assert "50 concepts" in html_text
+    assert html_text.strip().endswith("</html>")
 
     by_id = {s.suite_id: s for s in report.suites}
     assert by_id["Suite 1"].passed is True

@@ -7,11 +7,17 @@ from okf_gov.evaluation.benchmark import (
     run_alpha_evaluation,
     run_full_benchmark,
 )
+from okf_gov.evaluation.html_report import (
+    render_evaluation_html,
+    write_evaluation_html_report,
+)
 
 __all__ = [
     "AlphaBenchmarkReport",
     "BenchmarkReport",
     "SuiteResult",
+    "render_evaluation_html",
     "run_alpha_evaluation",
     "run_full_benchmark",
+    "write_evaluation_html_report",
 ]

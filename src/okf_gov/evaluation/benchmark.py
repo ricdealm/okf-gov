@@ -46,6 +46,7 @@ from okf_gov.core.models import (
     GovernanceTier,
     LoadedOkfBundle,
 )
+from okf_gov.evaluation.html_report import write_evaluation_html_report
 from okf_gov.evaluation.metrics import (
     bootstrap_confidence_interval,
     compute_disentanglement_accuracy,
@@ -1074,13 +1075,15 @@ def run_alpha_evaluation(
 
     if save_report:
         artifacts_dir.mkdir(parents=True, exist_ok=True)
+        report_dict = asdict(report)
         (artifacts_dir / "benchmark_report.json").write_text(
-            json.dumps(asdict(report), indent=2, ensure_ascii=False) + "\n",
+            json.dumps(report_dict, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         (artifacts_dir / "benchmark_report.md").write_text(
             report.to_markdown(), encoding="utf-8"
         )
+        write_evaluation_html_report(artifacts_dir, report_data=report_dict)
     return report
 
 
