@@ -235,7 +235,7 @@ def render_directory_index(
     dir_name: str,
     nodes: list[ConceptNode],
     *,
-    canonical_domain: str = "enterprise.example.com",
+    canonical_domain: str = "local.okf",
     template_spec: IndexTemplateSpec | None = None,
 ) -> str:
     """Deterministically render ``<dir_name>/index.md`` strictly from verified concept metadata."""
@@ -256,7 +256,7 @@ def render_directory_index(
 def render_root_index(
     segment_map: dict[str, list[ConceptNode]],
     *,
-    canonical_domain: str = "enterprise.example.com",
+    canonical_domain: str = "local.okf",
     template_spec: IndexTemplateSpec | None = None,
 ) -> str:
     """Deterministically render root ``index.md`` strictly from verified concept metadata."""
@@ -318,7 +318,7 @@ def _group_by_directory(nodes: dict[str, ConceptNode]) -> dict[str, list[Concept
 def build_index_texts(
     nodes: dict[str, ConceptNode],
     *,
-    canonical_domain: str = "enterprise.example.com",
+    canonical_domain: str = "local.okf",
     template_spec: IndexTemplateSpec | None = None,
 ) -> dict[str, str]:
     """Build deterministic root ``index.md``, per-directory ``<dir>/index.md``, and per-node summaries."""
@@ -348,7 +348,7 @@ def write_progressive_indexes(
     bundle_dir: Path,
     nodes: dict[str, ConceptNode],
     *,
-    canonical_domain: str = "enterprise.example.com",
+    canonical_domain: str = "local.okf",
     template_spec: IndexTemplateSpec | None = None,
 ) -> dict[str, str]:
     """Render and persist deterministic ``index.md`` files on disk using ``template_spec``."""
@@ -375,7 +375,7 @@ def is_template_only_index_update(
     verified_nodes: dict[str, ConceptNode],
     candidate_index_text: str,
     *,
-    canonical_domain: str = "enterprise.example.com",
+    canonical_domain: str = "local.okf",
     template_spec: IndexTemplateSpec | None = None,
 ) -> bool:
     """Verify deterministically that a proposed ``index.md`` matches the repository template verbatim.

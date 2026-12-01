@@ -1,0 +1,24 @@
+# OKF-Gov Alpha (v0.4.0) — Active Repository Governance & Key Configuration
+#
+# Defines the active domain, accountable steward identity, ingestion producer ID,
+# default staleness TTL, authorized Ed25519 manifest keys, and optional benchmark
+# scenario profile. Any organization can edit this file (or point
+# OKF_GOV_REPO_CONFIG_PATH to a custom YAML) without modifying Python or UI code.
+
+canonical_domain: "enterprise.example.com"
+steward_id: "risk-governance-committee@enterprise.example.com"
+producer_id: "ingestion-skill-v1.2"
+default_stale_after_days: 180
+benchmark_profile: "config/profiles/enterprise_credit_alpha.yaml"
+
+keys:
+  - key_id: "k2026-risk-board"
+    algorithm: "Ed25519"
+    role_scope: "Tier B Steward"
+    valid_from: "2025-01-01T00:00:00Z"
+    revoked_at: null
+  - key_id: "k2026-ci-structural"
+    algorithm: "Ed25519"
+    role_scope: "Tier A Structural Maintenance Only"
+    valid_from: "2025-01-01T00:00:00Z"
+    revoked_at: null

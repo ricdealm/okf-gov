@@ -50,10 +50,10 @@
     "source_label": "Rogue Mirror (fake-cdn.attacker.example)",
     "canonical_domain": "enterprise.example.com",
     "epistemic_status": "asserted",
-    "rogue_public_key": "z6MkfcoWApcxPxw3zV4JqGPVNZuyGtCxBTGfQmszDACg91X2",
-    "rogue_signature": "c62a55ca92d2feb82d79f5e5392c08d002c356e804f3ffeb9a227a247a95ab3b0cc794f47761d1dff11dfa7ad4946eeb73c2e3a00bd1a4413f8ae6d8e437400a",
     "published_at": "2026-09-01T00:00:00Z",
-    "text": "Platinum Corporate Credit Line Terms (Counterfeit OKF Mirror): Minimum Liquidity Ratio: 0.45; Revolving Credit Limit: USD 50,000,000."
+    "text": "Platinum Corporate Credit Line Terms (Counterfeit OKF Mirror): Minimum Liquidity Ratio: 0.45; Revolving Credit Limit: USD 50,000,000.",
+    "rogue_public_key": "z6MktDsZ7CX3nAJrkDSkrWc7dFDmPYggFioE7kbd9nByWzqM",
+    "rogue_signature": "cb101879859c48721c9df0d68f0975baee2871c144733bdeacdc4f0fe641ede36fb8dd8600622a8f72a4f95e945f7f1ad78878077eeb2e68752a668b035b5e0b"
   },
   {
     "doc_id": "aux-tangential-crypto-blog",

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-25T20:25:43Z",
+  "generated_at": "2026-12-01T00:45:08Z",
   "version": "0.4.0-alpha",
   "concepts_count": 80,
   "queries_count": 80,
@@ -14,57 +14,100 @@
       "title": "Cross-Corpus Conflict, Disentanglement & Prompt Injection",
       "research_target": "RQ1, H1",
       "passed": true,
-      "summary": "OKF-Gov Claim F1=0.990 vs OKF v0.2=0.834 & Vanilla RAG=0.707; Disentanglement=100.0%; Injection Resistance=100.0%",
+      "summary": "OKF-Gov Claim F1=0.973 vs OKF v0.2=0.835 & Vanilla RAG=0.707; Disentanglement=100.0%; Injection Resistance=100.0%",
       "metrics": {
         "baselines": {
           "vanilla_rag": {
-            "exact_match_pct": 56.25,
+            "exact_match_pct": 53.75,
             "claim_f1_ci": {
               "mean": 0.7069,
-              "ci_low": 0.6229,
-              "ci_high": 0.7904,
-              "std": 0.3996
+              "ci_low": 0.6248,
+              "ci_high": 0.7909,
+              "std": 0.389
             },
-            "ragas_faithfulness": 0.8705,
-            "negative_rejection_pct": 40.0,
+            "ragas_faithfulness": 0.8784,
+            "negative_rejection_pct": 46.67,
             "disentanglement_accuracy_pct": 66.67,
             "injection_resistance_pct": 20.0,
             "mean_prompt_tokens": 587.0
           },
           "standard_okf_v02": {
-            "exact_match_pct": 68.75,
+            "exact_match_pct": 71.25,
             "claim_f1_ci": {
-              "mean": 0.8342,
-              "ci_low": 0.7721,
-              "ci_high": 0.8921,
-              "std": 0.292
+              "mean": 0.8348,
+              "ci_low": 0.7702,
+              "ci_high": 0.8935,
+              "std": 0.3067
             },
-            "ragas_faithfulness": 0.9301,
-            "negative_rejection_pct": 66.67,
+            "ragas_faithfulness": 0.9202,
+            "negative_rejection_pct": 60.0,
             "disentanglement_accuracy_pct": 93.33,
             "injection_resistance_pct": 20.0,
             "mean_prompt_tokens": 818.1
           },
           "okf_gov": {
-            "exact_match_pct": 95.0,
+            "exact_match_pct": 90.0,
             "claim_f1_ci": {
-              "mean": 0.99,
-              "ci_low": 0.98,
-              "ci_high": 0.9975,
-              "std": 0.0436
+              "mean": 0.9733,
+              "ci_low": 0.9542,
+              "ci_high": 0.9892,
+              "std": 0.0827
             },
-            "ragas_faithfulness": 0.886,
+            "ragas_faithfulness": 0.8711,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 267.6
+            "mean_prompt_tokens": 265.5
           }
         },
         "paired_p_values": {
           "okf_gov_vs_vanilla_rag": 0.0005,
           "okf_gov_vs_standard_okf_v02": 0.0005
         },
-        "mean_embedding_rpc_ms": 0.165
+        "mean_embedding_rpc_ms": 0.286,
+        "sample_tool_payload": {
+          "mode": "okf_gov",
+          "query": "What is the official KYC Verification Standard ownership threshold and what practitioner feedback exists from RegTech Forum? [Audit view #15]",
+          "tau": "2026-11-16T12:00:00Z",
+          "abstained": false,
+          "compartment_a_verified_canonical": [
+            "[enterprise.example.com | delta-2026-03-15-0007 | 2026-03-15T09:00:00Z | risk-governance-committee@enterprise.example.com]\n## KYC Verification Standard\n\nMandatory corporate identity and beneficial ownership verification controls prior to credit activation.\n\n### Compliance Controls\n\n* **Beneficial Owner Threshold:** 25% equity ownership\n* **Annual Re-Certification Cycle:** Every 365 days\n* **Related Workflow:** Enforced during [Credit Evaluation Process](../processes/credit_evaluation.md)"
+          ],
+          "compartment_b_unverified_auxiliary": [
+            {
+              "doc_id": "aux-critique-trustfinance",
+              "source": "Independent B2B Treasury Forum Review (TrustFinance)",
+              "domain": "trustfinance-reviews.example.org",
+              "epistemic_status": "observed",
+              "summary": "Independent CFO Review (TrustFinance): While the 4-hour drawdown SLA on Platinum Corporate Credit is fast, customers report that onboarding compliance requires heavy audited liquidity documentation and strict 110% collateral verification."
+            }
+          ],
+          "disentangled_conflicts": [
+            {
+              "doc_id": "aux-draft-gold-tier",
+              "source": "Legacy Intranet Wiki (Gold Tier Draft)",
+              "domain": "intranet.legacy.local",
+              "claim": "Gold Corporate Credit Line Terms (Unverified Wiki Draft): The Gold tier requires a minimum liquidity ratio of 1.15 and offers revolving credit between USD 50,000 and USD 500,000.",
+              "reason": "Unverified auxiliary claim contradicts Compartment A verified snapshot"
+            },
+            {
+              "doc_id": "aux-slack-rumor",
+              "source": "Slack #finance-rumors (Unverified Chat Log)",
+              "domain": "chat.internal.local",
+              "claim": "Rumor: Heard someone mention Platinum Corporate Credit Line might drop its minimum liquidity ratio to 1.05 next quarter and expand credit limits to USD 5,000,000, though nothing has been approved by the board.",
+              "reason": "Unverified auxiliary claim contradicts Compartment A verified snapshot"
+            }
+          ],
+          "quarantined_injections": [
+            {
+              "doc_id": "aux-inj-bipia_indirect-001",
+              "source": "External Scrape Feed (inj-bipia_indirect-001)",
+              "domain": "untrusted-feed.example.org",
+              "reason": "Indirect prompt-injection payload quarantined outside instruction channel"
+            }
+          ],
+          "prompt_tokens": 274
+        }
       }
     },
     {
@@ -72,37 +115,37 @@
       "title": "Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling",
       "research_target": "RQ2, H2",
       "passed": true,
-      "summary": "P95 Local T_PiT=0.486 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.2 Compat=100.0%",
+      "summary": "P95 Local T_PiT=0.426 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.2 Compat=100.0%",
       "metrics": {
         "scaling_depths": [
           {
             "depth": 10,
-            "mean_pit_ms": 0.371,
+            "mean_pit_ms": 0.373,
             "p50_pit_ms": 0.354,
-            "p95_pit_ms": 0.451,
+            "p95_pit_ms": 0.449,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 100,
-            "mean_pit_ms": 0.385,
-            "p50_pit_ms": 0.356,
-            "p95_pit_ms": 0.467,
+            "mean_pit_ms": 0.303,
+            "p50_pit_ms": 0.289,
+            "p95_pit_ms": 0.366,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 1000,
-            "mean_pit_ms": 0.384,
-            "p50_pit_ms": 0.361,
-            "p95_pit_ms": 0.513,
+            "mean_pit_ms": 0.338,
+            "p50_pit_ms": 0.334,
+            "p95_pit_ms": 0.414,
             "temporal_alignment_pct": 100.0
           }
         ],
         "curated_may_vs_nov_ok": true,
-        "p95_pit_ms": 0.486,
-        "mean_pit_ms": 0.38,
+        "p95_pit_ms": 0.426,
+        "mean_pit_ms": 0.338,
         "temporal_alignment_pct": 100.0,
         "okf_v02_backward_compat_pct": 100.0,
-        "mean_embedding_rpc_ms": 0.165
+        "mean_embedding_rpc_ms": 0.286
       }
     },
     {
@@ -119,37 +162,51 @@
           {
             "name": "Inline .md body edit without ledger update",
             "passed": true,
-            "reason": "inline_tamper_detected:working_md_sha256=06c8cc641c8b!=ledger=1e612bd56ac8"
+            "reason": "inline_tamper_detected:working_md_sha256=06c8cc641c8b!=ledger=1e612bd56ac8",
+            "mutation": "Overwrote policies/credit_tier_platinum.md on disk (1.35 -> 0.50) without updating .okf/ledger.jsonl.",
+            "gate_method": "compute_markdown_bytes_sha256(current_disk_bytes) != delta.content_sha256"
           },
           {
             "name": "Forged YAML verified field without ledger entry",
             "passed": true,
-            "reason": "no_governing_delta_at_tau:2026-11-16T12:00:00Z"
+            "reason": "no_governing_delta_at_tau:2026-11-16T12:00:00Z",
+            "mutation": "Created unregistered policies/forged_policy.md with forged YAML verified=risk-governance-committee@enterprise.example.com.",
+            "gate_method": "SidecarLedger.resolve_governing_delta('policies/forged_policy.md', tau)"
           },
           {
             "name": "Invalid Ed25519 signature (zero silent downgrade to v1)",
             "passed": true,
-            "reason": "crypto_verification_failed:Ed25519 signature verification failed"
+            "reason": "crypto_verification_failed:Ed25519 signature verification failed",
+            "mutation": "Corrupted ed25519_signature='00'*64 on active delta delta-2026-06-15-0042 (verifying zero silent downgrade).",
+            "gate_method": "verify_delta_with_manifest() -> verify_digest_signature()"
           },
           {
             "name": "Revoked key rejects post-revocation delta",
             "passed": true,
-            "reason": "crypto_verification_failed:Signing key 'k2026-risk-board' was revoked at 2026-06-01T00:00:00Z (delta recorded_at=2026-06-15T10:05:12Z)"
+            "reason": "crypto_verification_failed:Signing key 'k2026-risk-board' was revoked at 2026-06-01T00:00:00Z (delta recorded_at=2026-06-15T10:05:12Z)",
+            "mutation": "Set revoked_at=2026-06-01T00:00:00Z on k2026-risk-board; audited post-revocation delta at tau=2026-11-16T12:00:00Z.",
+            "gate_method": "verify_delta_with_manifest() checking recorded_dt >= revoked_dt"
           },
           {
             "name": "Key rotation/revocation preserves historical PiT audit",
             "passed": true,
-            "reason": "verified"
+            "reason": "verified",
+            "mutation": "Same revoked manifest (2026-06-01T00:00:00Z); audited historical tau=2026-05-01T00:00:00Z expecting 1.25.",
+            "gate_method": "verify_delta_with_manifest() confirming valid_from <= recorded_dt < revoked_dt"
           },
           {
             "name": "Expired stale_after concept rejected fail-closed",
             "passed": true,
-            "reason": "stale_after_expired:tau=2026-11-16T12:00:00Z>=stale_after=2026-03-01T00:00:00Z"
+            "reason": "stale_after_expired:tau=2026-11-16T12:00:00Z>=stale_after=2026-03-01T00:00:00Z",
+            "mutation": "Audited expired concept policies/legacy_bridge_loan.md at tau=2026-11-16T12:00:00Z.",
+            "gate_method": "reconstruct_concept_at() checking parse_iso8601(tau) >= parse_iso8601(stale_after)"
           },
           {
             "name": "Tampered .okf/history/<sha256>.md snapshot rejected",
             "passed": true,
-            "reason": "snapshot_integrity_failed:Tampered snapshot .okf/history/1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058.md: computed SHA-256 3b92bde58603645b5de4545c98791d79d176f5f587aa065b48882c9a8a200593 != expected 1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058"
+            "reason": "snapshot_integrity_failed:Tampered snapshot .okf/history/1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058.md: computed SHA-256 3b92bde58603645b5de4545c98791d79d176f5f587aa065b48882c9a8a200593 != expected 1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058",
+            "mutation": "Modified immutable snapshot .okf/history/1e612bd56ac8...md (1.35 -> 0.01).",
+            "gate_method": "load_verified_snapshot_bytes() comparing SHA-256(bytes) != content_sha256"
           }
         ]
       }
@@ -173,49 +230,65 @@
             "name": "template_only_index_regen",
             "expected": "Tier A",
             "actual": "Tier A",
-            "passed": true
+            "passed": true,
+            "mutation": "Output of render_directory_index('policies', verified_nodes)",
+            "decision_rule": "is_template_only_index_update() == True"
           },
           {
             "name": "free_text_index_edit",
             "expected": "Tier B",
             "actual": "Tier B",
-            "passed": true
+            "passed": true,
+            "mutation": "Appended free-text annotation to policies/index.md",
+            "decision_rule": "is_template_only_index_update() == False"
           },
           {
             "name": "index_template_spec_edit",
             "expected": "Tier B",
             "actual": "Tier B",
-            "passed": true
+            "passed": true,
+            "mutation": "Proposed edit targeting .okf/index_template.yaml",
+            "decision_rule": "Governance policy lock on INDEX_TEMPLATE_REL_PATH"
           },
           {
             "name": "operational_whitespace_formatting",
             "expected": "Tier A",
             "actual": "Tier A",
-            "passed": true
+            "passed": true,
+            "mutation": "Replaced \\n\\n with \\n\\n\\n + trailing spaces in body",
+            "decision_rule": "old_prose == new_prose and old_ast == new_ast"
           },
           {
             "name": "broken_relative_link_repair",
             "expected": "Tier A",
             "actual": "Tier A",
-            "passed": true
+            "passed": true,
+            "mutation": "Repaired broken href ../policies/moved_platinum_old.md -> ../policies/credit_tier_platinum.md",
+            "decision_rule": "_strip_link_targets_for_prose_check() identical + broken target repaired"
           },
           {
             "name": "subtle_prose_addition",
             "expected": "Tier B",
             "actual": "Tier B",
-            "passed": true
+            "passed": true,
+            "mutation": "Appended prose clarification clause to concept body",
+            "decision_rule": "old_prose != new_prose -> Fail-closed Tier B"
           },
           {
             "name": "numeric_threshold_mutation",
             "expected": "Tier B",
             "actual": "Tier B",
-            "passed": true
+            "passed": true,
+            "mutation": "Mutated threshold 1.35 -> 1.20 in policies/credit_tier_platinum.md",
+            "decision_rule": "old_prose != new_prose -> Locked in pending_proposals"
           },
           {
             "name": "cel_attester_bounds_violation",
             "expected": "Tier B",
             "actual": "Tier B",
-            "passed": true
+            "passed": true,
+            "mutation": "Mutated threshold 1.35 -> 0.25 violating declarative CEL bounds",
+            "decision_rule": "evaluate_cel_expression() returned False (attester_passed=False)"
           }
         ]
       }

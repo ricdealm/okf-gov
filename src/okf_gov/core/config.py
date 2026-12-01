@@ -1,8 +1,10 @@
-"""Configuration models and loader for live multi-model Agents Platform (Vertex AI), Gemini API, and local endpoints."""
+"""Configuration models and loaders for multi-model LLMs, embeddings, and repository governance."""
 
 from __future__ import annotations
 
 import os
+import re
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -12,15 +14,45 @@ from pydantic import BaseModel, Field, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_LLM_CONFIG_PATH = PROJECT_ROOT / "config" / "llm_config.yaml"
+DEFAULT_REPO_CONFIG_PATH = PROJECT_ROOT / "config" / "okf_gov.yaml"
 
-DEFAULT_AVAILABLE_MODELS = [
-    "gemini-4-hydrogen",
-    "publishers/anthropic/models/claude-sonnet-5-5",
-]
-DEFAULT_AVAILABLE_EMBEDDING_MODELS = [
-    "gemini-embedding-2",
-    "text-embedding-005",
-]
+_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def utc_now_iso() -> str:
+    """Return the current UTC wall-clock timestamp in canonical RFC 3339 Z format."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_plus_days_iso(days: int, *, base_iso: str | None = None) -> str:
+    """Compute ``base_iso + days`` (or ``now + days``) in canonical RFC 3339 Z format."""
+    if base_iso:
+        try:
+            base_dt = datetime.fromisoformat(base_iso.replace("Z", "+00:00")).astimezone(
+                timezone.utc
+            )
+        except ValueError:
+            base_dt = datetime.now(timezone.utc)
+    else:
+        base_dt = datetime.now(timezone.utc)
+    return (base_dt + timedelta(days=int(days))).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _expand_env_vars(obj: Any) -> Any:
+    """Recursively expand ``${VAR}`` and ``${VAR:-default}`` placeholders inside YAML payloads."""
+    if isinstance(obj, str):
+        def _repl(match: re.Match[str]) -> str:
+            var_name = match.group(1)
+            default_val = match.group(2) if match.group(2) is not None else ""
+            val = os.environ.get(var_name)
+            return val if val is not None else default_val
+
+        return _ENV_VAR_RE.sub(_repl, obj)
+    if isinstance(obj, dict):
+        return {k: _expand_env_vars(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand_env_vars(v) for v in obj]
+    return obj
 
 
 class LlmExecutionMode(str, Enum):
@@ -43,10 +75,10 @@ class AgentsPlatformConfig(BaseModel):
 
     enabled: bool = True
     enterprise: bool = True
-    project_id: str = "nonprod-svc-1k9s"
-    project_number: str = "952650527262"
+    project_id: str = ""
+    project_number: str = ""
     region: str = "Global"
-    quota_project_id: str | None = "nonprod-svc-1k9s"
+    quota_project_id: str | None = None
     anthropic_region: str = "global"
     api_version: str | None = None
 
@@ -80,16 +112,14 @@ class LocalEndpointConfig(BaseModel):
 
 
 class LlmRuntimeConfig(BaseModel):
-    """Top-level multi-model & multi-embedding runtime configuration (live-first)."""
+    """Top-level multi-model & multi-embedding runtime configuration (loaded from YAML)."""
 
     default_mode: LlmExecutionMode = LlmExecutionMode.LIVE
     live_provider: LiveLlmProvider = LiveLlmProvider.AGENTS_PLATFORM
-    model: str = "gemini-4-hydrogen"
-    available_models: list[str] = Field(default_factory=lambda: list(DEFAULT_AVAILABLE_MODELS))
-    embedding_model: str = "gemini-embedding-2"
-    available_embedding_models: list[str] = Field(
-        default_factory=lambda: list(DEFAULT_AVAILABLE_EMBEDDING_MODELS)
-    )
+    model: str = ""
+    available_models: list[str] = Field(default_factory=list)
+    embedding_model: str = ""
+    available_embedding_models: list[str] = Field(default_factory=list)
     embedding_dimensions: int = 384
     embedding_cache_path: str = ".okf_cache/embeddings.sqlite"
     agents_platform: AgentsPlatformConfig = Field(default_factory=AgentsPlatformConfig)
@@ -126,6 +156,55 @@ class LlmRuntimeConfig(BaseModel):
         return raw if raw.is_absolute() else (PROJECT_ROOT / raw)
 
 
+class RepositoryKeyConfig(BaseModel):
+    """Declarative signing key specification loaded from ``config/okf_gov.yaml``."""
+
+    key_id: str
+    algorithm: str = "Ed25519"
+    role_scope: str = "Tier B Steward"
+    public_key: str | None = None
+    valid_from: str | None = None
+    revoked_at: str | None = None
+
+
+class OkfRepositoryConfig(BaseModel):
+    """Organization-level OKF-Gov governance configuration (domain, steward, keys, TTL, profile)."""
+
+    canonical_domain: str = "local.okf"
+    steward_id: str = ""
+    producer_id: str = "okf-gov-ingestion-skill"
+    default_stale_after_days: int = 180
+    benchmark_profile: str | None = None
+    keys: list[RepositoryKeyConfig] = Field(
+        default_factory=lambda: [
+            RepositoryKeyConfig(
+                key_id="key-steward-primary",
+                algorithm="Ed25519",
+                role_scope="Tier B Steward",
+            ),
+            RepositoryKeyConfig(
+                key_id="key-ci-structural",
+                algorithm="Ed25519",
+                role_scope="Tier A Structural Maintenance Only",
+            ),
+        ]
+    )
+
+    @property
+    def effective_steward_id(self) -> str:
+        if self.steward_id.strip():
+            return self.steward_id.strip()
+        dom = self.canonical_domain.strip() or "local.okf"
+        return f"steward@{dom}"
+
+    @property
+    def resolved_benchmark_profile_path(self) -> Path | None:
+        if not self.benchmark_profile:
+            return None
+        p = Path(self.benchmark_profile)
+        return p if p.is_absolute() else (PROJECT_ROOT / p)
+
+
 def _parse_bool_env(raw: str) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on", "live")
 
@@ -143,7 +222,7 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
     if resolved_path.exists():
         loaded = yaml.safe_load(resolved_path.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
-            raw_data = loaded
+            raw_data = _expand_env_vars(loaded)
 
     cfg = LlmRuntimeConfig.model_validate(raw_data)
 
@@ -199,5 +278,47 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
     if local_url_env:
         cfg.local_endpoint.enabled = True
         cfg.local_endpoint.base_url = local_url_env.strip()
+
+    # Keep available_models / available_embedding_models consistent with active model
+    if cfg.model and cfg.model not in cfg.available_models:
+        cfg.available_models = [cfg.model, *cfg.available_models]
+    if cfg.embedding_model and cfg.embedding_model not in cfg.available_embedding_models:
+        cfg.available_embedding_models = [cfg.embedding_model, *cfg.available_embedding_models]
+
+    return cfg
+
+
+def load_repository_config(config_path: Path | None = None) -> OkfRepositoryConfig:
+    """Load organization governance & key configuration from ``config/okf_gov.yaml`` + env overrides."""
+    env_path = os.environ.get("OKF_GOV_REPO_CONFIG_PATH")
+    resolved_path = (
+        Path(config_path)
+        if config_path is not None
+        else (Path(env_path) if env_path else DEFAULT_REPO_CONFIG_PATH)
+    )
+
+    raw_data: dict[str, Any] = {}
+    if resolved_path.exists():
+        loaded = yaml.safe_load(resolved_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            raw_data = _expand_env_vars(loaded)
+
+    cfg = OkfRepositoryConfig.model_validate(raw_data)
+
+    domain_env = os.environ.get("OKF_GOV_CANONICAL_DOMAIN")
+    if domain_env and domain_env.strip():
+        cfg.canonical_domain = domain_env.strip()
+
+    steward_env = os.environ.get("OKF_GOV_STEWARD_ID")
+    if steward_env and steward_env.strip():
+        cfg.steward_id = steward_env.strip()
+
+    producer_env = os.environ.get("OKF_GOV_PRODUCER_ID")
+    if producer_env and producer_env.strip():
+        cfg.producer_id = producer_env.strip()
+
+    profile_env = os.environ.get("OKF_GOV_BENCHMARK_PROFILE")
+    if profile_env and profile_env.strip():
+        cfg.benchmark_profile = profile_env.strip()
 
     return cfg

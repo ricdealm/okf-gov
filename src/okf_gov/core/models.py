@@ -10,6 +10,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+from okf_gov.core.config import utc_now_iso
+
+
 class EpistemicStatus(str, Enum):
     """Orthogonal epistemic status classification (Jorgensen & Ma, 2026)."""
 
@@ -123,7 +126,7 @@ class Triplet(BaseModel):
     predicate: str
     obj: str
     concept_path: str
-    canonical_domain: str = "enterprise.example.com"
+    canonical_domain: str = ""
     epistemic_status: EpistemicStatus = EpistemicStatus.ASSERTED
     delta_id: str = "uncommitted"
     effective_from: str = "1970-01-01T00:00:00Z"
@@ -174,7 +177,7 @@ class ManifestKeyEntry(BaseModel):
     algorithm: str = "Ed25519"
     role_scope: str
     public_key: str
-    valid_from: str = "2025-01-01T00:00:00Z"
+    valid_from: str = Field(default_factory=utc_now_iso)
     revoked_at: str | None = None
 
     @property
@@ -191,6 +194,35 @@ class OkfDomainManifest(BaseModel):
 
     canonical_domain: str
     keys: list[ManifestKeyEntry] = Field(default_factory=list)
+
+    def list_active_keys(
+        self,
+        tier: GovernanceTier | None = None,
+        *,
+        at_time: str | None = None,
+    ) -> list[ManifestKeyEntry]:
+        """Return non-revoked manifest keys (optionally filtered by governance tier and validity time)."""
+        active: list[ManifestKeyEntry] = []
+        for entry in self.keys:
+            if tier is not None and entry.tier_authority != tier:
+                continue
+            if entry.revoked_at is not None:
+                if at_time is None or at_time >= entry.revoked_at:
+                    continue
+            if at_time is not None and entry.valid_from and at_time < entry.valid_from:
+                continue
+            active.append(entry)
+        return active
+
+    def resolve_active_key_id(
+        self,
+        tier: GovernanceTier,
+        *,
+        at_time: str | None = None,
+    ) -> str | None:
+        """Resolve the primary active signing key ID for ``tier`` directly from the manifest."""
+        candidates = self.list_active_keys(tier=tier, at_time=at_time)
+        return candidates[0].key_id if candidates else None
 
 
 @dataclass

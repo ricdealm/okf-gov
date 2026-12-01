@@ -198,31 +198,37 @@ def verify_digest_signature(
         return False
 
 
-def build_domain_manifest(domain: str = "enterprise.example.com") -> OkfDomainManifest:
-    """Create the lightweight ``.well-known/okf-manifest.json`` (Appendix A.1)."""
-    _, _, mb_board = derive_ed25519_keypair(domain, "k2026-risk-board")
-    _, _, mb_ci = derive_ed25519_keypair(domain, "k2026-ci-structural")
-    return OkfDomainManifest(
-        canonical_domain=domain,
-        keys=[
+def build_domain_manifest(
+    domain: str | None = None,
+    *,
+    keys_spec: list[dict[str, Any]] | None = None,
+    valid_from: str | None = None,
+) -> OkfDomainManifest:
+    """Create the lightweight ``.well-known/okf-manifest.json`` dynamically from config or key specs."""
+    from okf_gov.core.config import load_repository_config, utc_now_iso
+
+    repo_cfg = load_repository_config()
+    resolved_domain = (domain or repo_cfg.canonical_domain or "local.okf").strip()
+    specs = keys_spec if keys_spec is not None else [k.model_dump() for k in repo_cfg.keys]
+    default_vf = valid_from or utc_now_iso()
+
+    entries: list[ManifestKeyEntry] = []
+    for item in specs:
+        kid = str(item["key_id"]).strip()
+        pub_mb = item.get("public_key")
+        if not pub_mb:
+            _, _, pub_mb = derive_ed25519_keypair(resolved_domain, kid)
+        entries.append(
             ManifestKeyEntry(
-                key_id="k2026-risk-board",
-                algorithm="Ed25519",
-                role_scope="Tier B Steward",
-                public_key=mb_board,
-                valid_from="2025-01-01T00:00:00Z",
-                revoked_at=None,
-            ),
-            ManifestKeyEntry(
-                key_id="k2026-ci-structural",
-                algorithm="Ed25519",
-                role_scope="Tier A Structural Maintenance Only",
-                public_key=mb_ci,
-                valid_from="2025-01-01T00:00:00Z",
-                revoked_at=None,
-            ),
-        ],
-    )
+                key_id=kid,
+                algorithm=str(item.get("algorithm") or "Ed25519"),
+                role_scope=str(item.get("role_scope") or "Tier B Steward"),
+                public_key=str(pub_mb),
+                valid_from=str(item.get("valid_from") or default_vf),
+                revoked_at=item.get("revoked_at"),
+            )
+        )
+    return OkfDomainManifest(canonical_domain=resolved_domain, keys=entries)
 
 
 @dataclass

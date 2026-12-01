@@ -1,108 +1,144 @@
 {
-  "executed_at": "2026-11-26T00:35:54Z",
+  "executed_at": "2026-12-01T00:17:41Z",
   "exit_status": 0,
-  "duration_s": 7.023,
+  "duration_s": 48.372,
   "args": "pytest -vv",
-  "total": 16,
-  "passed": 15,
+  "total": 22,
+  "passed": 22,
   "failed": 0,
-  "skipped": 1,
+  "skipped": 0,
   "errors": 0,
   "tests": [
     {
       "nodeid": "tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b",
       "outcome": "passed",
-      "duration_s": 0.127,
+      "duration_s": 0.1431,
       "detail": ""
     },
     {
       "nodeid": "tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines",
       "outcome": "passed",
-      "duration_s": 0.0933,
+      "duration_s": 0.0993,
       "detail": ""
     },
     {
       "nodeid": "tests/test_adk_agents.py::test_fastapi_alpha_endpoints",
       "outcome": "passed",
-      "duration_s": 0.2892,
+      "duration_s": 0.9425,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter",
       "outcome": "passed",
-      "duration_s": 0.1182,
+      "duration_s": 0.1287,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit",
       "outcome": "passed",
-      "duration_s": 0.0277,
+      "duration_s": 0.0411,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard",
       "outcome": "passed",
-      "duration_s": 0.0293,
+      "duration_s": 0.0423,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe",
       "outcome": "passed",
-      "duration_s": 0.027,
+      "duration_s": 0.0412,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction",
       "outcome": "passed",
-      "duration_s": 0.0833,
+      "duration_s": 0.0949,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline",
       "outcome": "passed",
-      "duration_s": 4.6684,
+      "duration_s": 4.7759,
       "detail": ""
     },
     {
       "nodeid": "tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b",
       "outcome": "passed",
-      "duration_s": 0.025,
+      "duration_s": 0.0392,
       "detail": ""
     },
     {
       "nodeid": "tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing",
       "outcome": "passed",
-      "duration_s": 0.0274,
+      "duration_s": 0.0427,
       "detail": ""
     },
     {
       "nodeid": "tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform",
       "outcome": "passed",
-      "duration_s": 0.0007,
+      "duration_s": 0.0008,
       "detail": ""
     },
     {
       "nodeid": "tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub",
       "outcome": "passed",
-      "duration_s": 0.9957,
+      "duration_s": 1.7544,
       "detail": ""
     },
     {
       "nodeid": "tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion",
-      "outcome": "skipped",
+      "outcome": "passed",
+      "duration_s": 37.0552,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_metric_semantics.py::test_higher_is_better_and_lower_is_better_decouple_sign_from_desirability",
+      "outcome": "passed",
+      "duration_s": 0.0003,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_metric_semantics.py::test_ragas_contextual_tradeoff_vs_true_regression",
+      "outcome": "passed",
       "duration_s": 0.0001,
-      "detail": "Skipped: Requires gcloud ADC credentials"
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_metric_semantics.py::test_find_best_baselines_and_suite1_impact_summary",
+      "outcome": "passed",
+      "duration_s": 0.0002,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals",
+      "outcome": "passed",
+      "duration_s": 0.0388,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end",
+      "outcome": "passed",
+      "duration_s": 0.0516,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import",
+      "outcome": "passed",
+      "duration_s": 1.2679,
+      "detail": ""
     },
     {
       "nodeid": "tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection",
       "outcome": "passed",
-      "duration_s": 0.1724,
+      "duration_s": 0.1934,
       "detail": ""
     },
     {
       "nodeid": "tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement",
       "outcome": "passed",
-      "duration_s": 0.1895,
+      "duration_s": 0.2127,
       "detail": ""
     }
   ]

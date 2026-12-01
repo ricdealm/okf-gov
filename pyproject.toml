@@ -30,6 +30,9 @@ dev = [
     "pytest-asyncio>=0.23",
 ]
 
+[project.scripts]
+okf-gov = "okf_gov.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

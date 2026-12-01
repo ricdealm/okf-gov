@@ -1,0 +1,121 @@
+"""Generalizable CLI for initializing, importing KBs into, and verifying OKF-Gov Alpha repositories.
+
+Usage:
+    okf-gov init --target ./my_okf_repo --config config/okf_gov.yaml
+    okf-gov import-kbs --source ./raw_kbs --target ./my_okf_repo --bootstrap-sign
+    okf-gov verify --target ./my_okf_repo
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from okf_gov.artifacts.builder import verify_okf_bundle_on_disk
+from okf_gov.artifacts.importer import import_kb_directory, init_governed_repository
+from okf_gov.core.config import load_repository_config
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="okf-gov",
+        description="OKF-Gov Alpha CLI — initialize governed OKF repositories, import custom KBs, and verify cryptographic integrity.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser(
+        "init",
+        help="Initialize an empty governed OKF repository from config/okf_gov.yaml.",
+    )
+    p_init.add_argument("--target", type=Path, required=True, help="Target repository directory.")
+    p_init.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
+    p_init.add_argument("--domain", type=str, default=None, help="Override canonical_domain.")
+    p_init.add_argument("--overwrite", action="store_true", help="Overwrite existing manifest.")
+
+    p_imp = sub.add_parser(
+        "import-kbs",
+        help="Import a folder of Markdown/text KBs via the 3-Stage ADK Ingestion Skill.",
+    )
+    p_imp.add_argument("--source", type=Path, required=True, help="Source folder of .md/.txt KBs.")
+    p_imp.add_argument("--target", type=Path, required=True, help="Target OKF-Gov repository directory.")
+    p_imp.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
+    p_imp.add_argument("--domain", type=str, default=None, help="Override canonical_domain.")
+    p_imp.add_argument(
+        "--default-dir",
+        type=str,
+        default="concepts",
+        help="Default domain subdirectory for root-level source files (default: concepts).",
+    )
+    p_imp.add_argument(
+        "--bootstrap-sign",
+        action="store_true",
+        help="Sign imported baseline concepts with the active Tier B Steward key (sandbox bootstrap only).",
+    )
+    p_imp.add_argument(
+        "--live",
+        action="store_true",
+        help="Run the ADK ingestion agents using the live LLM configured in config/llm_config.yaml.",
+    )
+    p_imp.add_argument("--llm-model", type=str, default=None, help="Override live LLM model.")
+
+    p_ver = sub.add_parser(
+        "verify",
+        help="Cryptographically verify .okf/ledger.jsonl, Ed25519 signatures, .okf/history/, and working .md files.",
+    )
+    p_ver.add_argument("--target", type=Path, required=True, help="Target OKF-Gov repository directory.")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "init":
+        cfg = load_repository_config(args.config)
+        if args.domain:
+            cfg.canonical_domain = args.domain.strip()
+        bundle = init_governed_repository(
+            args.target,
+            repo_config=cfg,
+            overwrite_manifest=args.overwrite,
+        )
+        print(
+            json.dumps(
+                {
+                    "status": "initialized",
+                    "target": str(args.target),
+                    "canonical_domain": bundle.manifest.canonical_domain,
+                    "keys": [
+                        {"key_id": k.key_id, "role_scope": k.role_scope, "public_key": k.public_key}
+                        for k in bundle.manifest.keys
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "import-kbs":
+        cfg = load_repository_config(args.config)
+        if args.domain:
+            cfg.canonical_domain = args.domain.strip()
+        summary = import_kb_directory(
+            args.source,
+            args.target,
+            repo_config=cfg,
+            bootstrap_sign=args.bootstrap_sign,
+            prefer_live=args.live,
+            model_name=args.llm_model,
+            default_domain_dir=args.default_dir,
+        )
+        print(json.dumps(summary.to_dict(), indent=2, ensure_ascii=False))
+        return 0 if summary.verified and summary.succeeded == summary.total_files else 1
+
+    if args.command == "verify":
+        ok, errs = verify_okf_bundle_on_disk(args.target)
+        print(json.dumps({"target": str(args.target), "verified": ok, "errors": errs}, indent=2))
+        return 0 if ok else 1
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

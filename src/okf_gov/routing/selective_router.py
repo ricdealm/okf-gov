@@ -623,8 +623,8 @@ class RoutingResult:
     embedding_rpc_latency_ms: float = 0.0
     reranker_latency_ms: float = 0.0
     rejected_segments: list[dict[str, str]] = field(default_factory=list)
-    embedding_backend: str = "agents_platform (gemini-embedding-2 [384d])"
-    reranker_name: str = "agents_platform_batch_reranker"
+    embedding_backend: str = ""
+    reranker_name: str = ""
 
 
 @dataclass
@@ -859,7 +859,7 @@ class ThreeStageDeterministicRetriever:
         bundle: LoadedOkfBundle,
         query: str,
         *,
-        tau: str = "2026-11-16T12:00:00Z",
+        tau: str | None = None,
         top_domains: int = 3,
         top_seeds: int = 4,
         max_hops: int = 2,
@@ -871,6 +871,9 @@ class ThreeStageDeterministicRetriever:
         embedding_model: str | None = None,
     ) -> RoutingResult:
         """Execute Algorithm 1 (Stages 1, 2, and 3) over ``bundle`` at timestamp ``tau``."""
+        from okf_gov.core.config import utc_now_iso
+
+        effective_tau = tau or utc_now_iso()
         active_embedder = self.get_embedder(
             prefer_live=prefer_live, embedding_model=embedding_model
         )
@@ -907,7 +910,7 @@ class ThreeStageDeterministicRetriever:
 
             node_at_tau, delta_rec, gate_reason = bundle.ledger.reconstruct_concept_at(
                 concept_path,
-                tau,
+                effective_tau,
                 bundle.manifest,
                 bundle_dir=bundle.bundle_dir,
                 current_disk_bytes=disk_bytes,
@@ -945,10 +948,10 @@ class ThreeStageDeterministicRetriever:
             )
             return RoutingResult(
                 query=query,
-                tau=tau,
+                tau=effective_tau,
                 abstained=True,
                 abstention_reason=(
-                    f"No cryptographically valid active concepts at tau={tau}. "
+                    f"No cryptographically valid active concepts at tau={effective_tau}. "
                     f"Blocked candidates: {blocked_summary or 'none'}"
                 ),
                 selected_segments=[],
@@ -1016,7 +1019,7 @@ class ThreeStageDeterministicRetriever:
                 )
             return RoutingResult(
                 query=query,
-                tau=tau,
+                tau=effective_tau,
                 abstained=True,
                 abstention_reason=(
                     f"Negative Rejection: max re-ranker score {max_score:.3f} < threshold {tau_rr:.2f}."
@@ -1053,7 +1056,7 @@ class ThreeStageDeterministicRetriever:
 
         return RoutingResult(
             query=query,
-            tau=tau,
+            tau=effective_tau,
             abstained=False,
             abstention_reason=None,
             selected_segments=[p.concept_path for p in admitted],

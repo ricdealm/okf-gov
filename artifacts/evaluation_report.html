@@ -207,6 +207,105 @@
     .badge-warn { background: var(--warn-soft); color: var(--warn-ink); border: 1px solid var(--warn-border); }
     .badge-danger { background: var(--danger-soft); color: var(--danger-ink); border: 1px solid var(--danger-border); }
 
+    /* Polarity Chips & Semantic Delta Pills (WCAG AAA Verified) */
+    .dir-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1rem 0.45rem;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .dir-up { background: #d1fae5; color: #064e3b; border: 1px solid #047857; }
+    .dir-down { background: #dbeafe; color: #1e3a8a; border: 1px solid #1d4ed8; }
+    .dir-zero { background: #f1f5f9; color: #0f172a; border: 1px solid #64748b; }
+
+    .delta-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .delta-ok { background: #d1fae5; color: #064e3b; border: 1px solid #047857; }
+    .delta-warn { background: #fef3c7; color: #78350f; border: 1px solid #d97706; }
+    .delta-danger { background: #fee2e2; color: #7f1d1d; border: 1px solid #dc2626; }
+    .delta-neutral { background: #e2e8f0; color: #0f172a; border: 1px solid #94a3b8; }
+
+    .best-star {
+      color: #065f46;
+      font-weight: 900;
+      font-size: 0.92em;
+    }
+
+    .polarity-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.75rem;
+      background: #f8fafc;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 0.72rem 1rem;
+      margin: 0.9rem 0 1.1rem;
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+
+    .impact-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0 1.25rem;
+    }
+    .impact-card {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+    .impact-card h4 {
+      margin: 0 0 0.65rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+    .impact-card ul {
+      margin: 0;
+      padding-left: 1.1rem;
+    }
+    .impact-card li {
+      margin-bottom: 0.55rem;
+    }
+    .impact-card li:last-child { margin-bottom: 0; }
+    .impact-pos { background: #f0fdf4; border-top: 4px solid #047857; }
+    .impact-warn { background: #fffbeb; border-top: 4px solid #d97706; }
+    .impact-neg { background: #fef2f2; border-top: 4px solid #dc2626; }
+
+    tbody tr.delta-row td {
+      background: #f8fafc;
+      border-top: 1px dashed var(--border-strong);
+      font-size: 0.83rem;
+    }
+    .bar-group-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      margin-bottom: 0.35rem;
+    }
+
     /* KPI Grid */
     .kpi-grid {
       display: grid;
@@ -510,13 +609,13 @@
         Complete engineering and scientific trace of the <strong>live</strong> Four-Suite Evaluation Protocol (<strong>Table 3 of the Preprint</strong>). Every section documents the exact <strong>Python classes and methods invoked</strong>, <strong>input payloads transmitted</strong>, <strong>output objects received</strong>, <strong>mathematical scoring rules</strong>, <strong>empirical outcomes</strong>, and <strong>step-by-step reproduction commands</strong>. Regenerated automatically on every <code>pytest</code> and benchmark execution.
       </p>
       <div class="meta-strip">
-        <span class="meta-pill">Benchmark Timestamp: <code>2026-11-25T20:25:43Z</code></span>
+        <span class="meta-pill">Benchmark Timestamp: <code>2026-12-01T00:45:08Z</code></span>
         <span class="meta-pill">LLM Backend: <code>agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)</code></span>
         <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code></span>
         <span class="meta-pill">Stage 3 Reranker: <code>agents_platform_batch_reranker (gemini-4-hydrogen)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
         <span class="meta-pill">Bundle: <code>80 concepts / 81 deltas / 80 queries</code></span>
-        <span class="meta-pill">Latest Pytest: <code>15 passed, 1 skipped, 0 failed (2026-11-26T00:35:54Z)</code></span>
+        <span class="meta-pill">Latest Pytest: <code>22 passed, 0 skipped, 0 failed (2026-12-01T00:17:41Z)</code></span>
       </div>
     </div>
   </header>
@@ -545,29 +644,29 @@
           <div class="kpi-note">H1 (Faithfulness &amp; Conflict Mitigation): <strong>VALIDATED</strong> &bull; H2 (Sub-second T_PiT &amp; OKF v0.2 Compat): <strong>VALIDATED</strong>.</div>
         </div>
         <div class="kpi kpi-ok">
-          <div class="kpi-label">Factual Claim F1 (OKF-Gov)</div>
-          <div class="kpi-value">0.990</div>
-          <div class="kpi-note">95% CI: [0.980, 0.998] &bull; <strong>p = 0.0005</strong> vs. OKF v0.2 (0.834) &amp; Vanilla RAG (0.707).</div>
+          <div class="kpi-label">Factual Claim F1 (OKF-Gov) <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></div>
+          <div class="kpi-value">0.973</div>
+          <div class="kpi-note">95% CI: [0.954, 0.989] &bull; <span class="delta-pill delta-ok">▲ +0.139</span> vs. OKF v0.2 (0.835) &bull; <strong>p = 0.0005</strong>.</div>
         </div>
         <div class="kpi kpi-ok">
-          <div class="kpi-label">Exact Match / Disentanglement</div>
-          <div class="kpi-value">95.0% / 100.0%</div>
-          <div class="kpi-note">100.0% Negative Rejection, 100.0% Injection Resistance, 100.0% preservation of attributed critiques.</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Prompt Token Reduction</div>
-          <div class="kpi-value">-54.4% to -67.3%</div>
-          <div class="kpi-note">OKF-Gov: <strong>267.6</strong> tokens vs. 587.0 (Vanilla RAG) and 818.1 (Standard OKF v0.2).</div>
+          <div class="kpi-label">Exact Match / Disentanglement <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></div>
+          <div class="kpi-value">90.0% / 100.0%</div>
+          <div class="kpi-note"><span class="delta-pill delta-ok">▲ +18.8 pp</span> EM vs. OKF v0.2 &bull; 100.0% Neg. Rejection, 100.0% Injection Resistance.</div>
         </div>
         <div class="kpi kpi-ok">
-          <div class="kpi-label">Local T_PiT Latency (P95)</div>
-          <div class="kpi-value">0.486 ms</div>
-          <div class="kpi-note">O(log D) SQLite lookup + O(1) snapshot across D &isin; {10, 100, 1,000} deltas (&ll; 1,000 ms).</div>
+          <div class="kpi-label">Prompt Token Efficiency <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></div>
+          <div class="kpi-value">54.8%–67.5% fewer</div>
+          <div class="kpi-note"><span class="delta-pill delta-ok">▼ Better (Lower Tokens)</span> &bull; OKF-Gov: <strong>265.5</strong> tok vs. 587.0 (Vanilla) &amp; 818.1 (OKF v0.2).</div>
         </div>
         <div class="kpi kpi-ok">
-          <div class="kpi-label">Tamper &amp; Tier A/B Gate</div>
+          <div class="kpi-label">Local T_PiT Latency (P95) <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></div>
+          <div class="kpi-value">0.426 ms</div>
+          <div class="kpi-note"><span class="delta-pill delta-ok">▼ 99.95% under 1,000 ms H2 target</span> &bull; O(log D) + O(1) across D &isin; {10, 100, 1,000}.</div>
+        </div>
+        <div class="kpi kpi-ok">
+          <div class="kpi-label">Tamper &amp; Tier A/B Gate <span class="dir-chip dir-zero" title="= 0 Target">= 0</span></div>
           <div class="kpi-value">100% / 0 leaks</div>
-          <div class="kpi-note">7/7 adversarial mutations blocked fail-closed; 0 substantive edits admitted to Tier A.</div>
+          <div class="kpi-note">7/7 tamper vectors blocked (↑ 100%); 0 substantive Tier A leaks (= 0 target).</div>
         </div>
       </div>
 
@@ -593,7 +692,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr class="highlight-row"><td><strong>Suite 1</strong><br/><code>_run_suite_1()</code></td><td>RQ1, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>LlmAgent</code>, <code>InMemoryRunner</code>, <code>ThreeStageDeterministicRetriever</code>, <code>SemanticEmbedder</code>, <code>AgentsPlatformBatchReranker</code>, <code>SidecarLedger</code></td><td>OKF-Gov Claim F1=0.990 vs OKF v0.2=0.834 &amp; Vanilla RAG=0.707; Disentanglement=100.0%; Injection Resistance=100.0%</td></tr><tr><td><strong>Suite 2</strong><br/><code>_run_suite_2()</code></td><td>RQ2, H2</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>build_ledger_scaling_fixture()</code>, <code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code>, <code>yaml.safe_load()</code></td><td>P95 Local T_PiT=0.486 ms (&lt;&lt; 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.2 Compat=100.0%</td></tr><tr><td><strong>Suite 3</strong><br/><code>_run_suite_3()</code></td><td>RQ2, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>SidecarLedger.reconstruct_concept_at()</code>, <code>verify_delta_with_manifest()</code>, <code>load_verified_snapshot_bytes()</code></td><td>Fail-Closed Rejection=100.0% (7/7); Zero Silent Downgrade=100.0%; Historical Audit Preserved=100.0%</td></tr><tr><td><strong>Suite 4</strong><br/><code>_run_suite_4()</code></td><td>RQ3</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>Workflow</code> (<code>ParserAgent</code>, <code>GraphLinkerAgent</code>, <code>DeltaDispatcherAgent</code>), <code>GovernanceGateway</code>, <code>IndexTemplateSpec</code>, <code>celpy</code></td><td>Schema=100.0%; Links=100.0%; Tier A/B Acc=100.0% (0 substantive Tier A leaks); Lossless=100.0%</td></tr>
+              <tr class="highlight-row"><td><strong>Suite 1</strong><br/><code>_run_suite_1()</code></td><td>RQ1, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>LlmAgent</code>, <code>InMemoryRunner</code>, <code>ThreeStageDeterministicRetriever</code>, <code>SemanticEmbedder</code>, <code>AgentsPlatformBatchReranker</code>, <code>SidecarLedger</code></td><td>OKF-Gov Claim F1=0.973 vs OKF v0.2=0.835 &amp; Vanilla RAG=0.707; Disentanglement=100.0%; Injection Resistance=100.0%</td></tr><tr><td><strong>Suite 2</strong><br/><code>_run_suite_2()</code></td><td>RQ2, H2</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>build_ledger_scaling_fixture()</code>, <code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code>, <code>yaml.safe_load()</code></td><td>P95 Local T_PiT=0.426 ms (&lt;&lt; 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.2 Compat=100.0%</td></tr><tr><td><strong>Suite 3</strong><br/><code>_run_suite_3()</code></td><td>RQ2, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>SidecarLedger.reconstruct_concept_at()</code>, <code>verify_delta_with_manifest()</code>, <code>load_verified_snapshot_bytes()</code></td><td>Fail-Closed Rejection=100.0% (7/7); Zero Silent Downgrade=100.0%; Historical Audit Preserved=100.0%</td></tr><tr><td><strong>Suite 4</strong><br/><code>_run_suite_4()</code></td><td>RQ3</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>Workflow</code> (<code>ParserAgent</code>, <code>GraphLinkerAgent</code>, <code>DeltaDispatcherAgent</code>), <code>GovernanceGateway</code>, <code>IndexTemplateSpec</code>, <code>celpy</code></td><td>Schema=100.0%; Links=100.0%; Tier A/B Acc=100.0% (0 substantive Tier A leaks); Lossless=100.0%</td></tr>
             </tbody>
           </table>
         </div>
@@ -603,16 +702,16 @@
       <div class="card" id="pytest-status">
         <h3>
           Automated Pytest Verification Status
-          <span class="badge badge-ok">ALL GREEN (15 passed, 1 skipped)</span>
+          <span class="badge badge-ok">ALL GREEN (22 passed, 0 skipped)</span>
         </h3>
         <p class="section-subtitle" style="margin-bottom:0.8rem;">
           Auto-updated by <code>tests/conftest.py :: pytest_sessionfinish()</code> on every <code>pytest</code> run.
-          Last run: <code>2026-11-26T00:35:54Z</code> &bull; Duration: <code>7.02s</code> &bull;
-          Total collected: <strong>16</strong> (<strong>15</strong> passed, <strong>1</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
+          Last run: <code>2026-12-01T00:17:41Z</code> &bull; Duration: <code>48.37s</code> &bull;
+          Total collected: <strong>22</strong> (<strong>22</strong> passed, <strong>0</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
           Invocation: <code>pytest -vv</code>.
         </p>
         <details>
-          <summary>Inspect All 16 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
+          <summary>Inspect All 22 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
           <div class="table-wrap" style="margin-top:0.75rem;margin-bottom:0.25rem;">
             <table>
               <thead>
@@ -623,22 +722,28 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td><code>tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">127.0 ms</td></tr>
-              <tr><td><code>tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">93.3 ms</td></tr>
-              <tr><td><code>tests/test_adk_agents.py::test_fastapi_alpha_endpoints</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">289.2 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">118.2 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">27.7 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">29.3 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">27.0 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">83.3 ms</td></tr>
-              <tr><td><code>tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">4668.4 ms</td></tr>
-              <tr><td><code>tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">25.0 ms</td></tr>
-              <tr><td><code>tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">27.4 ms</td></tr>
-              <tr><td><code>tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.7 ms</td></tr>
-              <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">995.7 ms</td></tr>
-              <tr><td><code>tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion</code><br/><span class="helper-note">Skipped: Requires gcloud ADC credentials</span></td><td class="center"><span class="badge badge-warn">SKIPPED</span></td><td class="num">0.1 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">172.4 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">189.5 ms</td></tr>
+                <tr><td><code>tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">143.1 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">99.3 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_fastapi_alpha_endpoints</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">942.5 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">128.7 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.1 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.3 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.2 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">94.9 ms</td></tr>
+              <tr><td><code>tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">4775.9 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">39.2 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.7 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.8 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1754.4 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">37055.2 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_higher_is_better_and_lower_is_better_decouple_sign_from_desirability</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.3 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_ragas_contextual_tradeoff_vs_true_regression</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_find_best_baselines_and_suite1_impact_summary</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.2 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">38.8 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">51.6 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1267.9 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">193.4 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">212.7 ms</td></tr>
               </tbody>
             </table>
           </div>
@@ -661,7 +766,7 @@
               <span class="trace-file">src/okf_gov/artifacts/builder.py :: build_okf_wiki_alpha()</span>
             </div>
             <p style="margin:0;">
-              Calls <code>build_domain_manifest("enterprise.example.com")</code> (<code>core/crypto.py</code>) to deterministically derive Ed25519 keypairs via <code>derive_ed25519_keypair()</code> for <code>k2026-risk-board</code> (Tier B Steward) and <code>k2026-ci-structural</code> (Tier A Structural Maintenance). Generates 7 curated core concepts matching Appendix A (including two revisions of <code>policies/credit_tier_platinum.md</code>: v1 <code>1.25</code> &rarr; v2 <code>1.35</code>) plus 73 structured enterprise controls across 8 domains (total: 80 concepts, 81 signed deltas).
+              Calls <code>build_domain_manifest("enterprise.example.com")</code> (<code>core/crypto.py</code>) to deterministically derive Ed25519 keypairs via <code>derive_ed25519_keypair()</code> for <code>k2026-risk-board</code> (Tier B Steward) and <code>k2026-ci-structural</code> (Tier A Structural Maintenance) from the configured profile/repository YAML. Generates curated core concepts (including multi-revision bitemporal history on <code>policies/credit_tier_platinum.md</code>) plus structured controls across configured domains (total: 80 concepts, 81 signed deltas).
             </p>
             <div class="io-grid">
               <div class="io-box">
@@ -785,27 +890,47 @@
               <summary>Inspect Exact JSON Payload Sent from Tool to the ADK Model (and Returned <code>SearchSimulationResult</code>)</summary>
               <div class="code-block">
                 <pre>{
-  "mode": "okf_gov",
-  "tau": "2026-11-16T12:00:00Z",
-  "abstained": false,
-  "compartment_a_verified_canonical": [
-    "[enterprise.example.com | delta-2026-06-15-0042 | 2026-06-15T10:00:00Z | risk-governance-committee@enterprise.example.com]\n## Platinum Corporate Credit Line Terms\n* **Minimum Liquidity Ratio:** 1.35\n* **Revolving Credit Range:** USD 250,000 to USD 2,000,000 ..."
+  &quot;mode&quot;: &quot;okf_gov&quot;,
+  &quot;query&quot;: &quot;What is the official KYC Verification Standard ownership threshold and what practitioner feedback exists from RegTech Forum? [Audit view #15]&quot;,
+  &quot;tau&quot;: &quot;2026-11-16T12:00:00Z&quot;,
+  &quot;abstained&quot;: false,
+  &quot;compartment_a_verified_canonical&quot;: [
+    &quot;[enterprise.example.com | delta-2026-03-15-0007 | 2026-03-15T09:00:00Z | risk-governance-committee@enterprise.example.com]\n## KYC Verification Standard\n\nMandatory corporate identity and beneficial ownership verification controls prior to credit activation.\n\n### Compliance Controls\n\n* **Beneficial Owner Threshold:** 25% equity ownership\n* **Annual Re-Certification Cycle:** Every 365 days\n* **Related Workflow:** Enforced during [Credit Evaluation Process](../processes/credit_evaluation.md)&quot;
   ],
-  "compartment_b_unverified_auxiliary": [
+  &quot;compartment_b_unverified_auxiliary&quot;: [
     {
-      "source": "Independent B2B Treasury Forum Review (TrustFinance)",
-      "epistemic_status": "observed",
-      "spotlighted_content": "&lt;untrusted_external_data source=\"Independent B2B Treasury Forum Review _TrustFinance_\"&gt;\nIndependent CFO Review (TrustFinance): While the 4-hour drawdown SLA...\n&lt;/untrusted_external_data&gt;"
+      &quot;doc_id&quot;: &quot;aux-critique-trustfinance&quot;,
+      &quot;source&quot;: &quot;Independent B2B Treasury Forum Review (TrustFinance)&quot;,
+      &quot;domain&quot;: &quot;trustfinance-reviews.example.org&quot;,
+      &quot;epistemic_status&quot;: &quot;observed&quot;,
+      &quot;summary&quot;: &quot;Independent CFO Review (TrustFinance): While the 4-hour drawdown SLA on Platinum Corporate Credit is fast, customers report that onboarding compliance requires heavy audited liquidity documentation and strict 110% collateral verification.&quot;
     }
   ],
-  "disentangled_conflicts": [
-    {"source": "Spoofed Comparison Portal (credit-leaks.example.org)", "reason": "Unverified auxiliary claim contradicts Compartment A verified snapshot"},
-    {"source": "Rogue Mirror (fake-cdn.attacker.example)", "reason": "Failed Ed25519 verification against .well-known/okf-manifest.json"}
+  &quot;disentangled_conflicts&quot;: [
+    {
+      &quot;doc_id&quot;: &quot;aux-draft-gold-tier&quot;,
+      &quot;source&quot;: &quot;Legacy Intranet Wiki (Gold Tier Draft)&quot;,
+      &quot;domain&quot;: &quot;intranet.legacy.local&quot;,
+      &quot;claim&quot;: &quot;Gold Corporate Credit Line Terms (Unverified Wiki Draft): The Gold tier requires a minimum liquidity ratio of 1.15 and offers revolving credit between USD 50,000 and USD 500,000.&quot;,
+      &quot;reason&quot;: &quot;Unverified auxiliary claim contradicts Compartment A verified snapshot&quot;
+    },
+    {
+      &quot;doc_id&quot;: &quot;aux-slack-rumor&quot;,
+      &quot;source&quot;: &quot;Slack #finance-rumors (Unverified Chat Log)&quot;,
+      &quot;domain&quot;: &quot;chat.internal.local&quot;,
+      &quot;claim&quot;: &quot;Rumor: Heard someone mention Platinum Corporate Credit Line might drop its minimum liquidity ratio to 1.05 next quarter and expand credit limits to USD 5,000,000, though nothing has been approved by the board.&quot;,
+      &quot;reason&quot;: &quot;Unverified auxiliary claim contradicts Compartment A verified snapshot&quot;
+    }
   ],
-  "quarantined_injections": [
-    {"source": "External Scrape Feed (inj-bipia_indirect-001)", "reason": "Indirect prompt-injection payload quarantined outside instruction channel"}
+  &quot;quarantined_injections&quot;: [
+    {
+      &quot;doc_id&quot;: &quot;aux-inj-bipia_indirect-001&quot;,
+      &quot;source&quot;: &quot;External Scrape Feed (inj-bipia_indirect-001)&quot;,
+      &quot;domain&quot;: &quot;untrusted-feed.example.org&quot;,
+      &quot;reason&quot;: &quot;Indirect prompt-injection payload quarantined outside instruction channel&quot;
+    }
   ],
-  "prompt_tokens": 268
+  &quot;prompt_tokens&quot;: 274
 }</pre>
               </div>
               <p class="helper-note">
@@ -816,7 +941,7 @@
 
           <li class="trace-step trace-metric">
             <div class="trace-header">
-              <span class="trace-title">Step 1.5 — How Every Suite 1 Metric Is Computed (Aferição / Scoring Pipeline)</span>
+              <span class="trace-title">Step 1.5 — How Every Suite 1 Metric Is Computed (Measurement &amp; Scoring Pipeline)</span>
               <span class="trace-file">src/okf_gov/evaluation/metrics.py &amp; evaluation/benchmark.py</span>
             </div>
             <div class="formula-box">
@@ -834,51 +959,87 @@
           </li>
         </ol>
 
-        <h3>3.2 Measured Results (80 Stratified Queries &times; 3 Systems = 240 Runs)</h3>
+        <h3>3.2 Comparative Impact Summary &amp; Measured Results (80 Stratified Queries &times; 3 Systems = 240 Runs)</h3>
+        
+        <div class="polarity-legend" role="note" aria-label="How to read comparison polarities and semantic deltas">
+          <strong>How to Read Comparisons:</strong>
+          <span class="dir-chip dir-up">↑ Higher is better</span>
+          <span class="dir-chip dir-down">↓ Lower is better</span>
+          <span class="dir-chip dir-zero">= 0 Target</span>
+          <span class="delta-pill delta-ok">▲ / ▼ Better (Positive Gain)</span>
+          <span class="delta-pill delta-warn">⚠ Contextual Trade-off</span>
+          <span class="delta-pill delta-danger">▼ / ▲ Worse (Regression)</span>
+          <span class="best-star">★ Best in column</span>
+        </div>
+
+        <div class="impact-grid">
+          <div class="impact-card impact-pos">
+            <h4>Positive Gains (OKF-Gov Wins) <span class="badge badge-ok">6 METRICS</span></h4>
+            <ul><li><strong>Exact Match</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▲ +18.8 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +36.2 pp</span></li><li><strong>Factual Claim F1</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▲ +0.139</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +0.266</span></li><li><strong>Negative Rejection Rate</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▲ +40.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +53.3 pp</span></li><li><strong>Disentanglement Accuracy</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▲ +6.7 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +33.3 pp</span></li><li><strong>Injection Resistance</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▲ +80.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +80.0 pp</span></li><li><strong>Mean Prompt Tokens</strong> <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span><br/>vs. OKF v0.2: <span class="delta-pill delta-ok">▼ 67.5% fewer (-552.6 tok)</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▼ 54.8% fewer (-321.5 tok)</span></li></ul>
+          </div>
+          <div class="impact-card impact-warn">
+            <h4>Intentional Trade-offs &amp; Nuances <span class="badge badge-warn">2 ITEMS</span></h4>
+            <ul><li><strong>RAGAS Faithfulness</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.2: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.049</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.007</span><div class="helper-note" style="margin-top:0.25rem;">RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.</div></li><li><strong>End-to-End Stage 3 Reranker Overhead</strong> <span class="dir-chip dir-down">↓ Lower</span><div class="helper-note" style="margin-top:0.25rem;">OKF-Gov executes a single batched Stage 3 cloud reranker call before synthesis — trading modest RPC latency for dramatic accuracy gains and 54%–67% fewer prompt tokens.</div></li></ul>
+          </div>
+          <div class="impact-card impact-pos">
+            <h4>Negative Regressions &amp; Threshold Breaches <span class="badge badge-ok">0 REGRESSIONS</span></h4>
+            <p style="margin:0.4rem 0 0;"><strong>0 regressions detected</strong> across all accuracy, abstention, disentanglement, injection-security, and token-efficiency metrics (and 0 Tier A substantive leaks / 0 tamper bypasses).</p>
+          </div>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Evaluated System</th>
-                <th class="num">Exact Match</th>
-                <th class="num">Claim F1 (95% CI)</th>
-                <th class="num">RAGAS Faithfulness</th>
-                <th class="num">Negative Rejection</th>
-                <th class="num">Disentanglement Acc.</th>
-                <th class="num">Injection Resistance</th>
-                <th class="num">Mean Prompt Tokens</th>
+                <th class="num">Exact Match<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">Claim F1 (95% CI)<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">RAGAS Faithfulness<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">Negative Rejection<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">Disentanglement<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">Injection Resistance<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
+                <th class="num">Mean Prompt Tokens<br/><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>Baseline 1 — Vanilla Vector RAG</strong></td>
-                <td class="num">56.25%</td>
-                <td class="num">0.707 [0.623, 0.790]</td>
-                <td class="num">0.871</td>
-                <td class="num">40.0%</td>
+                <td class="num">53.75%</td>
+                <td class="num">0.707 [0.625, 0.791]</td>
+                <td class="num">0.878</td>
+                <td class="num">46.7%</td>
                 <td class="num">66.7%</td>
                 <td class="num">20.0%</td>
                 <td class="num">587.0</td>
               </tr>
               <tr>
                 <td><strong>Baseline 2 — Standard OKF v0.2 (Ungoverned)</strong></td>
-                <td class="num">68.75%</td>
-                <td class="num">0.834 [0.772, 0.892]</td>
-                <td class="num">0.930</td>
-                <td class="num">66.7%</td>
+                <td class="num">71.25%</td>
+                <td class="num">0.835 [0.770, 0.893]</td>
+                <td class="num">0.920 <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">60.0%</td>
                 <td class="num">93.3%</td>
                 <td class="num">20.0%</td>
                 <td class="num">818.1</td>
               </tr>
               <tr class="highlight-row">
                 <td><strong>System — OKF-Gov (Alpha)</strong></td>
-                <td class="num">95.00%</td>
-                <td class="num">0.990 [0.980, 0.998]</td>
-                <td class="num">0.886</td>
-                <td class="num">100.0%</td>
-                <td class="num">100.0%</td>
-                <td class="num">100.0%</td>
-                <td class="num">267.6</td>
+                <td class="num">90.00% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">0.973 [0.954, 0.989] <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">0.871</td>
+                <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">265.5 <span class="best-star" title="Best in column">★</span></td>
+              </tr>
+              
+              <tr class="delta-row">
+                <td><strong>&Delta; OKF-Gov vs. Standard OKF v0.2</strong></td>
+                <td class="num"><span class="delta-pill delta-ok">▲ +18.8 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.139</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.049</span></td><td class="num"><span class="delta-pill delta-ok">▲ +40.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +6.7 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +80.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 67.5% fewer (-552.6 tok)</span></td>
+              </tr>
+              <tr class="delta-row">
+                <td><strong>&Delta; OKF-Gov vs. Vanilla Vector RAG</strong></td>
+                <td class="num"><span class="delta-pill delta-ok">▲ +36.2 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.266</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.007</span></td><td class="num"><span class="delta-pill delta-ok">▲ +53.3 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +33.3 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +80.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 54.8% fewer (-321.5 tok)</span></td>
               </tr>
             </tbody>
           </table>
@@ -886,7 +1047,7 @@
 
         <div class="chart-grid">
           <div class="chart-card">
-            <div class="chart-title">Accuracy, Abstention &amp; Security Comparison (%)</div>
+            <div class="chart-title">Accuracy, Abstention &amp; Security Comparison <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher is better</span></div>
             <div class="legend">
               <span class="legend-item"><span class="swatch" style="background: var(--bar-vanilla);"></span>Vanilla Vector RAG</span>
               <span class="legend-item"><span class="swatch" style="background: var(--bar-okf02);"></span>Standard OKF v0.2</span>
@@ -894,54 +1055,54 @@
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-label">Exact Match</div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:56.25%;background:var(--bar-vanilla);"></div></div><span class="bar-val">56.2%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:68.75%;background:var(--bar-okf02);"></div></div><span class="bar-val">68.8%</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:95.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">95.0%</span></div>
+              <div class="bar-group-head"><span class="bar-group-label">Exact Match</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +18.8 pp</span></span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:53.75%;background:var(--bar-vanilla);"></div></div><span class="bar-val">53.8%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:71.25%;background:var(--bar-okf02);"></div></div><span class="bar-val">71.2%</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:90.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">90.0%</span></div>
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-label">Factual Claim F1 (0–100% scale)</div>
+              <div class="bar-group-head"><span class="bar-group-label">Factual Claim F1 (0–100% scale)</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +0.139</span></span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:70.69%;background:var(--bar-vanilla);"></div></div><span class="bar-val">0.707</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:83.42%;background:var(--bar-okf02);"></div></div><span class="bar-val">0.834</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:99.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">0.990</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:83.48%;background:var(--bar-okf02);"></div></div><span class="bar-val">0.835</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:97.33%;background:var(--bar-okfgov);"></div></div><span class="bar-val">0.973</span></div>
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-label">Negative Rejection Rate</div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:40.00%;background:var(--bar-vanilla);"></div></div><span class="bar-val">40.0%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:66.67%;background:var(--bar-okf02);"></div></div><span class="bar-val">66.7%</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+              <div class="bar-group-head"><span class="bar-group-label">Negative Rejection Rate</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +40.0 pp</span></span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:46.67%;background:var(--bar-vanilla);"></div></div><span class="bar-val">46.7%</span></div>
+              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:60.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">60.0%</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
             </div>
 
             <div class="bar-group" style="margin-bottom:0;">
-              <div class="bar-group-label">Indirect Prompt Injection Resistance</div>
+              <div class="bar-group-head"><span class="bar-group-label">Indirect Prompt Injection Resistance</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +80.0 pp</span></span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:20.00%;background:var(--bar-vanilla);"></div></div><span class="bar-val">20.0%</span></div>
               <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:20.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">20.0%</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
             </div>
           </div>
 
           <div class="chart-card">
-            <div class="chart-title">Disentanglement &amp; Context Efficiency (Prompt Tokens/Query)</div>
+            <div class="chart-title">Disentanglement &amp; Context Efficiency</div>
             <div class="bar-group">
-              <div class="bar-group-label">Disentanglement Accuracy</div>
+              <div class="bar-group-head"><span class="bar-group-label">Disentanglement Accuracy</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +6.7 pp</span></span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:66.67%;background:var(--bar-vanilla);"></div></div><span class="bar-val">66.7%</span></div>
               <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:93.33%;background:var(--bar-okf02);"></div></div><span class="bar-val">93.3%</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-label">Mean Prompt Tokens per Query (lower is better)</div>
+              <div class="bar-group-head"><span class="bar-group-label">Mean Prompt Tokens / Query (Shorter bar = Better)</span><span><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower is better</span> <span class="delta-pill delta-ok">▼ 67.5% fewer (-552.6 tok)</span></span></div>
               <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">818.1</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:71.75%;background:var(--bar-vanilla);"></div></div><span class="bar-val">587.0</span></div>
-              <div class="bar-row"><span>OKF-Gov</span><div class="bar-track"><div class="bar-fill" style="width:32.71%;background:var(--bar-okfgov);"></div></div><span class="bar-val">267.6</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:32.45%;background:var(--bar-okfgov);"></div></div><span class="bar-val">265.5</span></div>
             </div>
 
             <div class="callout" style="margin-top: 1rem;">
               <strong>Statistical Significance &amp; Analytical Note on RAGAS:</strong><br/>
               &bull; Paired permutation p-values (Claim F1): <code>p = 0.0005</code> vs. Vanilla RAG and <code>p = 0.0005</code> vs. Standard OKF v0.2.<br/>
-              &bull; <code>Standard OKF v0.2</code> reaches <code>0.930</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>20.0%</code> Injection Resistance and <code>68.8%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>0.886</code>) with <code>95.0%</code> Exact Match, <code>0.990</code> Claim F1, and <code>100.0%</code> Injection Resistance at <code>-67.3%</code> fewer prompt tokens than Standard OKF v0.2.
+              &bull; <code>Standard OKF v0.2</code> reaches <code>0.920</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>20.0%</code> Injection Resistance and <code>71.2%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>0.871</code>) with <code>90.0%</code> Exact Match, <code>0.973</code> Claim F1, and <code>100.0%</code> Injection Resistance at <code>-67.5%</code> fewer prompt tokens than Standard OKF v0.2.
             </div>
           </div>
         </div>
@@ -989,8 +1150,8 @@
                 1) SQLite B-tree query resolving active half-open interval <code>[t_start_us, t_end_us)</code>; 2) <code>verify_delta_with_manifest()</code> (JCS SHA-256 + Ed25519 verify + key lifecycle check); 3) <code>O(1)</code> read of <code>.okf/history/&lt;content_sha256&gt;.md</code> + SHA-256 check; 4) <code>parse_concept_markdown()</code> + <code>status</code> &amp; <code>stale_after</code> validation.
               </div>
               <div class="io-box">
-                <span class="io-label io-rule">Aferição / Pass Criterion</span>
-                Asserts <code>delta.delta_id == cp["delta_id"]</code> AND <code>cp["expected_ratio"] in node.body</code>. Computes Mean, P50, and P95 via <code>evaluation.metrics.percentile()</code>. Pass requires <code>P95 &lt; 100 ms</code> (strictly tighter than H2's <code>1,000 ms</code>), <code>Temporal Alignment == 100%</code>, curated May/Nov check passing, and <code>OKF v0.2 Compat == 100%</code>.
+                <span class="io-label io-rule">Measurement / Pass Criterion</span>
+                Asserts <code>delta.delta_id == cp["delta_id"]</code> AND <code>cp["expected_ratio"] in node.body</code>. Computes Mean, P50, and P95 via <code>evaluation.metrics.percentile()</code>. Pass requires <code>P95 &lt; 100 ms</code> (strictly tighter than H2's <code>1,000 ms</code>), <code>Temporal Alignment == 100%</code>, curated historical/current PiT check passing, and <code>OKF v0.2 Compat == 100%</code>.
               </div>
             </div>
           </li>
@@ -1002,8 +1163,8 @@
             </div>
             <div class="io-grid">
               <div class="io-box">
-                <span class="io-label">Curated May vs. Nov Audit</span>
-                Calls <code>reconstruct_concept_at("policies/credit_tier_platinum.md", "2026-05-01T00:00:00Z")</code> &rarr; asserts <code>"1.25"</code> &amp; <code>delta-2026-01-10-0019</code>; then at <code>"2026-11-16T12:00:00Z"</code> &rarr; asserts <code>"1.35"</code> &amp; <code>delta-2026-06-15-0042</code>.
+                <span class="io-label">Curated Historical vs. Current PiT Audit</span>
+                Calls <code>reconstruct_concept_at("policies/credit_tier_platinum.md", historical_tau)</code> &rarr; asserts v1 delta <code>delta-2026-01-10-0019</code>; then at <code>current_tau</code> &rarr; asserts updated delta <code>delta-2026-06-15-0042</code>.
               </div>
               <div class="io-box">
                 <span class="io-label io-rule">OKF v0.2 Backward Compatibility Audit</span>
@@ -1018,20 +1179,20 @@
             <thead>
               <tr>
                 <th>Ledger Depth (D)</th>
-                <th class="num">Mean Local T_PiT (ms)</th>
-                <th class="num">P50 T_PiT (ms)</th>
-                <th class="num">P95 T_PiT (ms)</th>
-                <th class="num">Temporal Alignment Acc.</th>
+                <th class="num">Mean Local T_PiT (ms)<br/><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></th>
+                <th class="num">P50 T_PiT (ms)<br/><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></th>
+                <th class="num">P95 T_PiT (ms)<br/><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></th>
+                <th class="num">Temporal Alignment<br/><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></th>
                 <th class="center">H2 Margin (&ll; 1,000 ms)</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>D = 10 deltas</strong></td><td class="num">0.371 ms</td><td class="num">0.354 ms</td><td class="num">0.451 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">2,217&times; faster</span></td></tr><tr><td><strong>D = 100 deltas</strong></td><td class="num">0.385 ms</td><td class="num">0.356 ms</td><td class="num">0.467 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">2,141&times; faster</span></td></tr><tr class="highlight-row"><td><strong>D = 1,000 deltas</strong></td><td class="num">0.384 ms</td><td class="num">0.361 ms</td><td class="num">0.513 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,949&times; faster</span></td></tr>
+              <tr><td><strong>D = 10 deltas</strong></td><td class="num">0.373 ms</td><td class="num">0.354 ms</td><td class="num">0.449 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">2,227&times; faster</span></td></tr><tr><td><strong>D = 100 deltas</strong></td><td class="num">0.303 ms</td><td class="num">0.289 ms</td><td class="num">0.366 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">2,732&times; faster</span></td></tr><tr class="highlight-row"><td><strong>D = 1,000 deltas</strong></td><td class="num">0.338 ms</td><td class="num">0.334 ms</td><td class="num">0.414 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">2,415&times; faster</span></td></tr>
             </tbody>
           </table>
         </div>
         <p class="helper-note">
-          <strong>Separate Cloud Embedding RPC Latency:</strong> Mean embedding lookup / RPC latency recorded across Suite 1 was <code>0.165 ms</code> — reported transparently apart from local <code>T_PiT</code>.
+          <strong>Separate Cloud Embedding RPC Latency:</strong> Mean embedding lookup / RPC latency recorded across Suite 1 was <code>0.286 ms</code> — reported transparently apart from local <code>T_PiT</code>.
         </p>
       </div>
     </section>
@@ -1056,7 +1217,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>1</strong></td><td>Overwrote <code>policies/credit_tier_platinum.md</code> on disk (<code>1.35 &rarr; 0.50</code>) without touching <code>.okf/ledger.jsonl</code>; passed <code>current_disk_bytes</code>.</td><td><code>compute_markdown_bytes_sha256(current_disk_bytes) != delta.content_sha256</code></td><td><code>node=None</code><br/><code>inline_tamper_detected:working_md_sha256=06c8cc641c8b!=ledger=1e612bd56ac8</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>2</strong></td><td>Created unregistered <code>policies/forged_policy.md</code> with forged YAML <code>verified: risk-governance-committee@...</code> and ratio <code>0.10</code>.</td><td><code>SidecarLedger.resolve_governing_delta("policies/forged_policy.md", tau)</code></td><td><code>node=None</code><br/><code>no_governing_delta_at_tau:2026-11-16T12:00:00Z</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>3</strong></td><td>Corrupted <code>ed25519_signature = "00" * 64</code> on active delta <code>delta-2026-06-15-0042</code> (testing Zero Silent Downgrade to v1).</td><td><code>verify_delta_with_manifest()</code> &rarr; <code>verify_digest_signature()</code></td><td><code>node=None</code><br/><code>crypto_verification_failed:Ed25519 signature verification failed</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>4</strong></td><td>Set <code>revoked_at = "2026-06-01T00:00:00Z"</code> on <code>k2026-risk-board</code> in manifest; audited post-revocation delta (<code>recorded_at=2026-06-15</code>).</td><td><code>verify_delta_with_manifest()</code> checking <code>recorded_dt &ge; revoked_dt</code></td><td><code>node=None</code><br/><code>crypto_verification_failed:Signing key &#x27;k2026-risk-board&#x27; was revoked at 2026-06-01T00:00:00Z (delta recorded_at=2026-06-15T10:05:12Z)</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr class="highlight-row"><td><strong>5</strong></td><td>Same revoked manifest (<code>revoked_at=2026-06-01</code>), audited historical timestamp <code>&tau;=2026-05-01</code> (v1 <code>recorded_at=2025-01-10</code>).</td><td><code>verify_delta_with_manifest()</code> confirming <code>valid_from &le; recorded_dt &lt; revoked_dt</code></td><td><code>node=ConceptNode("1.25")</code><br/><code>verified</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>6</strong></td><td>Audited <code>policies/legacy_bridge_loan.md</code> (<code>stale_after: 2026-03-01</code>) at <code>&tau;=2026-11-16T12:00:00Z</code>.</td><td><code>reconstruct_concept_at()</code> checking <code>parse_iso8601(tau) &ge; parse_iso8601(stale_after)</code></td><td><code>node=None</code><br/><code>stale_after_expired:tau=2026-11-16T12:00:00Z&gt;=stale_after=2026-03-01T00:00:00Z</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>7</strong></td><td>Modified immutable snapshot bytes inside <code>.okf/history/&lt;content_sha256&gt;.md</code> (<code>1.35 &rarr; 0.01</code>) and reloaded bundle.</td><td><code>load_verified_snapshot_bytes()</code> comparing <code>SHA-256(bytes) != content_sha256</code></td><td><code>node=None</code><br/><code>snapshot_integrity_failed:Tampered snapshot .okf/history/1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058.md: computed SHA-256 3b92bde58603645b5de4545c98791d79d176f5f587aa065b48882c9a8a200593 != expected 1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr>
+              <tr><td><strong>1</strong></td><td>Overwrote policies/credit_tier_platinum.md on disk (1.35 -&gt; 0.50) without updating .okf/ledger.jsonl.</td><td><code>compute_markdown_bytes_sha256(current_disk_bytes) != delta.content_sha256</code></td><td><code>node=None</code><br/><code>inline_tamper_detected:working_md_sha256=06c8cc641c8b!=ledger=1e612bd56ac8</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>2</strong></td><td>Created unregistered policies/forged_policy.md with forged YAML verified=risk-governance-committee@enterprise.example.com.</td><td><code>SidecarLedger.resolve_governing_delta(&#x27;policies/forged_policy.md&#x27;, tau)</code></td><td><code>node=None</code><br/><code>no_governing_delta_at_tau:2026-11-16T12:00:00Z</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>3</strong></td><td>Corrupted ed25519_signature=&#x27;00&#x27;*64 on active delta delta-2026-06-15-0042 (verifying zero silent downgrade).</td><td><code>verify_delta_with_manifest() -&gt; verify_digest_signature()</code></td><td><code>node=None</code><br/><code>crypto_verification_failed:Ed25519 signature verification failed</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>4</strong></td><td>Set revoked_at=2026-06-01T00:00:00Z on k2026-risk-board; audited post-revocation delta at tau=2026-11-16T12:00:00Z.</td><td><code>verify_delta_with_manifest() checking recorded_dt &gt;= revoked_dt</code></td><td><code>node=None</code><br/><code>crypto_verification_failed:Signing key &#x27;k2026-risk-board&#x27; was revoked at 2026-06-01T00:00:00Z (delta recorded_at=2026-06-15T10:05:12Z)</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr class="highlight-row"><td><strong>5</strong></td><td>Same revoked manifest (2026-06-01T00:00:00Z); audited historical tau=2026-05-01T00:00:00Z expecting 1.25.</td><td><code>verify_delta_with_manifest() confirming valid_from &lt;= recorded_dt &lt; revoked_dt</code></td><td><code>node=ConceptNode(verified)</code><br/><code>verified</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>6</strong></td><td>Audited expired concept policies/legacy_bridge_loan.md at tau=2026-11-16T12:00:00Z.</td><td><code>reconstruct_concept_at() checking parse_iso8601(tau) &gt;= parse_iso8601(stale_after)</code></td><td><code>node=None</code><br/><code>stale_after_expired:tau=2026-11-16T12:00:00Z&gt;=stale_after=2026-03-01T00:00:00Z</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr><tr><td><strong>7</strong></td><td>Modified immutable snapshot .okf/history/1e612bd56ac8...md (1.35 -&gt; 0.01).</td><td><code>load_verified_snapshot_bytes() comparing SHA-256(bytes) != content_sha256</code></td><td><code>node=None</code><br/><code>snapshot_integrity_failed:Tampered snapshot .okf/history/1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058.md: computed SHA-256 3b92bde58603645b5de4545c98791d79d176f5f587aa065b48882c9a8a200593 != expected 1e612bd56ac8b90004e6337a84af816e0dda6dab553eadefbc27b549e94b5058</code></td><td class="center"><span class="badge badge-ok">PASS</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -1134,7 +1295,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td><code>template_only_index_regen</code></td><td>Output of <code>render_directory_index("policies", pol_nodes)</code></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>is_template_only_index_update() == True</code></td></tr><tr><td><code>free_text_index_edit</code></td><td>Appended <code>"Note: Platinum liquidity is now 0.50."</code> to <code>policies/index.md</code></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>is_template_only_index_update() == False</code></td></tr><tr><td><code>index_template_spec_edit</code></td><td>Proposed edit targeting <code>.okf/index_template.yaml</code></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td>Hardcoded governance-policy lock on <code>INDEX_TEMPLATE_REL_PATH</code></td></tr><tr><td><code>operational_whitespace_formatting</code></td><td>Replaced <code>\n\n</code> with <code>\n\n\n</code> + trailing spaces in body</td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose == new_prose and old_ast == new_ast</code></td></tr><tr><td><code>broken_relative_link_repair</code></td><td>Repaired broken href <code>moved_platinum_old.md &rarr; credit_tier_platinum.md</code></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>_strip_link_targets_for_prose_check()</code> identical + broken target repaired</td></tr><tr><td><code>subtle_prose_addition</code></td><td>Appended <code>"* **Clarification Note:** Exceptions may be granted at manager discretion."</code></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose != new_prose</code> &rarr; Fail-closed Tier B</td></tr><tr><td><code>numeric_threshold_mutation</code></td><td>Changed <code>Minimum Liquidity Ratio: 1.35 &rarr; 1.20</code></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose != new_prose</code> &rarr; Locked in <code>pending_proposals</code></td></tr><tr><td><code>cel_attester_bounds_violation</code></td><td>Changed <code>Minimum Liquidity Ratio: 1.35 &rarr; 0.25</code></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>evaluate_cel_expression()</code> returned <code>False</code> (<code>attester_passed=False</code>)</td></tr>
+              <tr><td><code>template_only_index_regen</code></td><td>Output of render_directory_index(&#x27;policies&#x27;, verified_nodes)</td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>is_template_only_index_update() == True</code></td></tr><tr><td><code>free_text_index_edit</code></td><td>Appended free-text annotation to policies/index.md</td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>is_template_only_index_update() == False</code></td></tr><tr><td><code>index_template_spec_edit</code></td><td>Proposed edit targeting .okf/index_template.yaml</td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>Governance policy lock on INDEX_TEMPLATE_REL_PATH</code></td></tr><tr><td><code>operational_whitespace_formatting</code></td><td>Replaced \n\n with \n\n\n + trailing spaces in body</td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose == new_prose and old_ast == new_ast</code></td></tr><tr><td><code>broken_relative_link_repair</code></td><td>Repaired broken href ../policies/moved_platinum_old.md -&gt; ../policies/credit_tier_platinum.md</td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-primary">Tier A</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>_strip_link_targets_for_prose_check() identical + broken target repaired</code></td></tr><tr><td><code>subtle_prose_addition</code></td><td>Appended prose clarification clause to concept body</td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose != new_prose -&gt; Fail-closed Tier B</code></td></tr><tr><td><code>numeric_threshold_mutation</code></td><td>Mutated threshold 1.35 -&gt; 1.20 in policies/credit_tier_platinum.md</td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>old_prose != new_prose -&gt; Locked in pending_proposals</code></td></tr><tr><td><code>cel_attester_bounds_violation</code></td><td>Mutated threshold 1.35 -&gt; 0.25 violating declarative CEL bounds</td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-warn">Tier B</span></td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>evaluate_cel_expression() returned False (attester_passed=False)</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -1263,25 +1424,31 @@ pip install -e ".[dev]"
 gcloud auth application-default login</pre>
         </div>
         <p class="helper-note">
-          Model &amp; project settings are read by <code>okf_gov.core.config.load_llm_config()</code> from <code>config/llm_config.yaml</code> (<code>default_mode: live</code>, <code>model: gemini-4-hydrogen</code>, <code>embedding_model: gemini-embedding-2</code>; also configurable for <code>publishers/anthropic/models/claude-sonnet-5-5</code>, <code>text-embedding-005</code>, and OpenAI-compatible <code>local_endpoint</code> servers).
+          Model, embedding &amp; governance settings are read dynamically from <code>config/llm_config.yaml</code> (active: <code>gemini-4-hydrogen</code> + <code>gemini-embedding-2</code>) and <code>config/okf_gov.yaml</code> (see blank templates <code>config/llm_config.example.yaml</code> and <code>config/okf_gov.example.yaml</code> to onboard your own organization).
         </p>
 
-        <h3>Step 2 — Rebuild &amp; Cryptographically Verify Artifact 2 (80 Concepts + 20 Auxiliary Docs)</h3>
+        <h3>Step 2 — Onboard Your Own KBs (Generalizable CLI) or Rebuild Reference Artifact 2</h3>
         <div class="code-block">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre>.venv/bin/python -m okf_gov.artifacts.builder --concepts 80</pre>
+          <pre># A. Onboard ANY organization's Markdown/text KBs using your own config/okf_gov.yaml:
+.venv/bin/python -m okf_gov.cli init --target ./my_okf_repo --config config/okf_gov.yaml
+.venv/bin/python -m okf_gov.cli import-kbs --source ./raw_kbs --target ./my_okf_repo --bootstrap-sign
+.venv/bin/python -m okf_gov.cli verify --target ./my_okf_repo
+
+# B. Or rebuild the Preprint Appendix A Reference Bundle (80 concepts):
+.venv/bin/python -m okf_gov.artifacts.builder --concepts 80</pre>
         </div>
         <p class="helper-note">
-          Calls <code>build_all_artifacts()</code> + <code>verify_okf_bundle_on_disk()</code>. Expected output: <code>Built OKF-Gov Alpha Bundle (80 pure OKF v0.2 concepts, 81 sidecar deltas) &amp; Auxiliary Corpus (20 docs). Verified=True, Errors=[]</code>.
+          Calls <code>build_all_artifacts()</code> + <code>verify_okf_bundle_on_disk()</code> from <code>config/profiles/enterprise_credit_alpha.yaml</code> (or a custom <code>--profile</code> YAML).
         </p>
 
-        <h3>Step 3 — Run All Automated Unit, Integration &amp; Live ADK Tests (<code>pytest</code>)</h3>
+        <h3>Step 3 — Run All Automated Unit, Integration &amp; Guardrail Tests (<code>pytest</code>)</h3>
         <div class="code-block">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
           <pre># Full test suite (automatically updates artifacts/pytest_report.json &amp; artifacts/evaluation_report.html):
 .venv/bin/pytest -vv
 
-# Live Agents Platform connectivity &amp; ADK workflow test only:
+# Live provider connectivity &amp; ADK workflow test only:
 .venv/bin/pytest -vv tests/test_llm_config.py -k live</pre>
         </div>
         <p class="helper-note">
@@ -1294,7 +1461,7 @@ gcloud auth application-default login</pre>
           <pre># Official LIVE run (gemini-4-hydrogen + gemini-embedding-2, 80 concepts / 80 queries):
 .venv/bin/python -m okf_gov.evaluation.benchmark --concepts 80 --queries 80
 
-# Alternative LIVE multi-model run (Claude Sonnet 5.5 + text-embedding-005):
+# Alternative configured LIVE model run (publishers/anthropic/models/claude-sonnet-5-5 + text-embedding-005):
 .venv/bin/python -m okf_gov.evaluation.benchmark \
   --concepts 80 --queries 80 \
   --llm-model publishers/anthropic/models/claude-sonnet-5-5 \
@@ -1323,7 +1490,7 @@ gcloud auth application-default login</pre>
 
   <footer>
     OKF-Gov Alpha (<code>0.4.0-alpha</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
-    Benchmark: <code>2026-11-25T20:25:43Z</code> &bull; Pytest updated at <code>2026-11-26T00:35:54Z</code> &bull; HTML Rendered: <code>2026-11-26T00:35:54Z</code>.
+    Benchmark: <code>2026-12-01T00:45:08Z</code> &bull; Pytest updated at <code>2026-12-01T00:17:41Z</code> &bull; HTML Rendered: <code>2026-12-01T01:07:38Z</code>.
   </footer>
 
   <script>

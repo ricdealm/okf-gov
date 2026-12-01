@@ -1,0 +1,27 @@
+# OKF-Gov Alpha (v0.4.0) — Organization Repository Governance Configuration Template
+#
+# Copy this file to config/okf_gov.yaml and fill in your organization's domain,
+# steward identity, and authorized Tier B / Tier A Ed25519 signing keys.
+# For Zero-Trust production deployments, set `public_key` (did:key multibase z6Mk...)
+# for each key and sign Tier B deltas out-of-band. Leave `public_key: null` to
+# auto-derive deterministic sandbox keys during local development.
+
+canonical_domain: ""           # e.g. "knowledge.yourcompany.com"
+steward_id: ""                 # e.g. "governance-board@yourcompany.com"
+producer_id: "okf-gov-ingestion-skill"
+default_stale_after_days: 180
+benchmark_profile: null        # Optional: path to a custom benchmark profile YAML
+
+keys:
+  - key_id: "key-steward-primary"
+    algorithm: "Ed25519"
+    role_scope: "Tier B Steward"
+    public_key: null
+    valid_from: null           # Defaults to current UTC timestamp if null
+    revoked_at: null
+  - key_id: "key-ci-structural"
+    algorithm: "Ed25519"
+    role_scope: "Tier A Structural Maintenance Only"
+    public_key: null
+    valid_from: null
+    revoked_at: null

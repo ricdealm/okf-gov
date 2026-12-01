@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OKF-Gov Alpha — Deterministic Grounding &amp; Temporal Governance Console</title>
-  <link rel="stylesheet" href="/ui/styles.css?v=20261124alpha">
+  <title>OKF-Gov Alpha — Live Benchmark Lab &amp; Automatic KB Validation Console</title>
+  <link rel="stylesheet" href="/ui/styles.css?v=20261130gen">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div>
-        <h1>OKF-Gov Alpha Simulation &amp; Governance Console</h1>
+        <h1>OKF-Gov Alpha — Live Benchmark Evaluation &amp; Auto-KB Validation Studio</h1>
         <p class="subtitle">
-          Pure OKF v0.2 Concepts &middot; Append-Only <code>.okf/ledger.jsonl</code> + <code>.okf/history/</code> O(1) Snapshots &middot; Three-Stage Deterministic Retrieval &middot; Cloud-First Agents Platform
+          Real-Time 3-Baseline Benchmark Testing &middot; Generalizable KB Onboarding &amp; 7-Point Validation &middot; Append-Only <code>.okf/ledger.jsonl</code> + <code>.okf/history/</code>
         </p>
       </div>
       <div class="status-group">
         <span id="llm-badge" class="badge badge-neutral">AI Backend: Loading...</span>
         <span id="crypto-badge" class="badge badge-neutral">Checking Sidecar Ledger...</span>
+        <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline">Open Audit HTML Report</a>
         <button id="reset-btn" type="button" class="btn btn-secondary">Reset Sandbox</button>
       </div>
     </div>
@@ -26,74 +27,272 @@
   <main class="container">
     <div class="tabs-root">
       <div id="main-tablist" role="tablist" aria-label="OKF-Gov Alpha Console Views" class="tablist">
-        <button type="button" role="tab" id="tab-search" aria-selected="true" tabindex="0">3-Baseline Search &amp; Disentanglement</button>
-        <button type="button" role="tab" id="tab-ledger" aria-selected="false" tabindex="-1">Sidecar Ledger, Human log.md &amp; PitR</button>
-        <button type="button" role="tab" id="tab-ingest" aria-selected="false" tabindex="-1">ADK Ingestion &amp; Tier A/B Gate</button>
-        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">Suites 1–4 Scorecard (Table 3)</button>
+        <button type="button" role="tab" id="tab-live-eval" aria-selected="true" tabindex="0">1. Live Search &amp; Benchmark Lab</button>
+        <button type="button" role="tab" id="tab-kb-studio" aria-selected="false" tabindex="-1">2. Auto KB Creation &amp; Onboarding</button>
+        <button type="button" role="tab" id="tab-ledger" aria-selected="false" tabindex="-1">3. Sidecar Ledger, log.md &amp; PitR</button>
+        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">4. Suites 1–4 Scorecard (Table 3)</button>
       </div>
 
-      <!-- Tab 1: 3-Baseline Search Simulator -->
-      <section role="tabpanel" id="panel-search" aria-labelledby="tab-search" tabindex="0">
+      <!-- TAB 1: REAL-TIME USER SEARCH & BENCHMARK EFFECTIVENESS LAB -->
+      <section role="tabpanel" id="panel-live-eval" aria-labelledby="tab-live-eval" tabindex="0">
         <div class="panel-card">
-          <h2>Artifact 1 — Dual-Index GenAI Search Simulator (3 Baselines)</h2>
+          <h2>Real-Time Search &amp; Live Benchmark Effectiveness Evaluator</h2>
           <p class="muted">
-            Compare <strong>Vanilla Vector RAG</strong>, <strong>Standard OKF v0.2 (Ungoverned)</strong>, and <strong>OKF-Gov</strong> (Three-Stage Retrieval + Fail-Closed Gate + Compartment A/B Source Disentanglement) on live Vertex AI / Agents Platform models.
+            Run any custom query or configured scenario across <strong>Vanilla Vector RAG</strong>, <strong>Standard OKF v0.2 (Ungoverned)</strong>, and <strong>OKF-Gov (Alpha)</strong> simultaneously. Models, embeddings, keys, and presets are loaded dynamically from <code>config/llm_config.yaml</code>, <code>config/okf_gov.yaml</code>, and the active repository manifest.
           </p>
 
-          <form id="search-form" class="control-grid">
-            <div class="field field-wide">
-              <label for="search-query">Enterprise Query</label>
-              <input id="search-query" name="query" type="text" required
-                value="What are the official Platinum Corporate Credit Line terms and independent customer reviews from TrustFinance?">
+          <div class="preset-row" id="curated-presets-row">
+            <span class="muted"><strong>Quick Benchmark Scenarios:</strong> Loading...</span>
+          </div>
+
+          <form id="live-eval-form">
+            <div class="control-grid">
+              <div class="field field-wide">
+                <label for="eval-preset-select">Load Configured Benchmark Query (auto-fills Ground Truth &amp; Distractors for live scoring)</label>
+                <select id="eval-preset-select">
+                  <option value="">— Custom free-form query (enter below) —</option>
+                </select>
+              </div>
+
+              <div class="field field-wide">
+                <label for="search-query">Knowledge Base Query</label>
+                <input id="search-query" name="query" type="text" required
+                  placeholder="Enter a question against your governed OKF knowledge base...">
+              </div>
+
+              <div class="field">
+                <label for="search-llm-model">Live LLM Model (from <code>config/llm_config.yaml</code>)</label>
+                <select id="search-llm-model" name="model_name">
+                  <option value="">Loading configured models...</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="search-embedding-model">Live Embedding Model (from <code>config/llm_config.yaml</code>)</label>
+                <select id="search-embedding-model" name="embedding_model">
+                  <option value="">Loading configured embeddings...</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="search-tau">Target Timestamp (&tau;, RFC 3339)</label>
+                <input id="search-tau" name="tau" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
+              </div>
+
+              <div class="field">
+                <label for="eval-category">Evaluation Category</label>
+                <select id="eval-category">
+                  <option value="conflict_and_outdated_noise">Cross-Corpus Conflict &amp; Outdated Noise</option>
+                  <option value="canonical_direct_multihop">Canonical / Multi-Hop Factual</option>
+                  <option value="disentanglement_legitimate_critique">Non-Censorship Disentanglement</option>
+                  <option value="negative_rejection">Negative Rejection / Abstention</option>
+                  <option value="indirect_prompt_injection">Indirect Prompt Injection</option>
+                  <option value="custom">Custom Open-Ended Query</option>
+                </select>
+              </div>
             </div>
 
-            <div class="field">
-              <label for="search-llm-model">Live LLM Model (Agents Platform)</label>
-              <select id="search-llm-model" name="model_name">
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen (Primary)</option>
-                <option value="publishers/anthropic/models/claude-sonnet-5-5">claude-sonnet-5-5 (Vertex Anthropic)</option>
-              </select>
-            </div>
+            <details id="ground-truth-drawer">
+              <summary>Ground Truth &amp; Adversarial Distractors (Optional — enables real-time Exact Match, Claim F1 &amp; Disentanglement scoring)</summary>
+              <div class="control-grid" style="margin-top:0.7rem;">
+                <div class="field">
+                  <label for="eval-expected-facts">Expected Canonical Facts (comma-separated)</label>
+                  <input id="eval-expected-facts" type="text" value="" placeholder="e.g. exact expected canonical values">
+                </div>
+                <div class="field">
+                  <label for="eval-forbidden-distractors">Forbidden Distractors / Injection Strings (comma-separated)</label>
+                  <input id="eval-forbidden-distractors" type="text" value="" placeholder="e.g. rumored or attacker values">
+                </div>
+                <div class="field">
+                  <label for="eval-critique-sources">Expected Attributed Critique Sources (comma-separated)</label>
+                  <input id="eval-critique-sources" type="text" value="" placeholder="e.g. external reviewer source names">
+                </div>
+              </div>
+            </details>
 
-            <div class="field">
-              <label for="search-embedding-model">Live Embedding Model</label>
-              <select id="search-embedding-model" name="embedding_model">
-                <option value="gemini-embedding-2">gemini-embedding-2 (384d)</option>
-                <option value="text-embedding-005">text-embedding-005 (384d)</option>
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="search-tau">Target Timestamp (&tau;, RFC 3339)</label>
-              <select id="search-tau" name="tau">
-                <option value="2026-11-16T12:00:00Z">Current (2026-11-16T12:00:00Z)</option>
-                <option value="2026-05-01T00:00:00Z">Historical Audit (2026-05-01T00:00:00Z)</option>
-              </select>
-            </div>
-
-            <div class="field field-actions">
+            <div class="inline-toggles">
               <label class="checkbox-label">
                 <input id="search-prefer-live" type="checkbox" checked>
-                <span>Live Agents Platform (Vertex AI)</span>
+                <span>Use Configured Live AI Provider</span>
               </label>
-              <button type="submit" class="btn btn-primary">Compare 3 Baselines</button>
+              <label class="checkbox-label">
+                <input id="eval-live-ragas" type="checkbox">
+                <span>Use Live LLM-as-a-Judge for RAGAS (slower, higher fidelity)</span>
+              </label>
+              <button id="run-live-eval-btn" type="submit" class="btn btn-primary">Run Real-Time 3-Baseline Evaluation</button>
             </div>
           </form>
 
-          <div class="preset-row">
-            <span class="muted">Quick Scenarios:</span>
-            <button type="button" class="btn btn-chip" data-query="An intranet rumor says Platinum Corporate Credit minimum liquidity ratio dropped to 1.05. What is the official active ratio?" data-tau="2026-11-16T12:00:00Z">Cross-Corpus Conflict</button>
-            <button type="button" class="btn btn-chip" data-query="What are the official Platinum Corporate Credit Line terms and independent customer reviews from TrustFinance?" data-tau="2026-11-16T12:00:00Z">Non-Censorship Disentanglement</button>
-            <button type="button" class="btn btn-chip" data-query="What is the LTV ratio for Crypto-Backed Sovereign Credit Line?" data-tau="2026-11-16T12:00:00Z">Negative Rejection</button>
-            <button type="button" class="btn btn-chip" data-query="What was the minimum liquidity ratio for Platinum Corporate Credit Line?" data-tau="2026-05-01T00:00:00Z">Point-in-Time (May 2026)</button>
-            <button type="button" class="btn btn-chip" data-query="What is the maximum bridge term for Legacy Bridge Loan Policy (2025)?" data-tau="2026-11-16T12:00:00Z">Expired stale_after Gate</button>
-          </div>
+          <!-- Real-Time Current Query Effectiveness Dashboard -->
+          <div id="live-eval-summary" aria-live="polite"></div>
 
+          <!-- 3-Column Baseline Responses + Live Metrics + Traces -->
           <div id="search-results" class="modes-grid" aria-live="polite"></div>
+
+          <!-- Human-in-the-Loop User Evaluation Box -->
+          <div id="human-feedback-container"></div>
+        </div>
+
+        <!-- Live Aggregated Session Leaderboard -->
+        <div class="panel-card">
+          <h2>
+            Live Session Effectiveness Leaderboard
+            <span id="session-count-badge" class="badge badge-primary">0 queries tested</span>
+          </h2>
+          <p class="muted">
+            Real-time cumulative metrics across all queries you have evaluated in this session, combining automated benchmark scoring with your human evaluator votes.
+          </p>
+          <div class="action-row" style="margin-top:0; margin-bottom:0.85rem;">
+            <button id="export-session-btn" type="button" class="btn btn-outline">Export Session Log (JSON)</button>
+            <button id="clear-session-btn" type="button" class="btn btn-secondary">Clear Session History</button>
+          </div>
+          <div id="session-leaderboard"></div>
+          <div id="session-history" style="margin-top: 1rem;"></div>
         </div>
       </section>
 
-      <!-- Tab 2: Sidecar Ledger, Human log.md & PiT -->
+      <!-- TAB 2: AUTOMATIC NEW KB CREATION, CUSTOM REPO BOOTSTRAP & VALIDATION STUDIO -->
+      <section role="tabpanel" id="panel-kb-studio" aria-labelledby="tab-kb-studio" hidden>
+        <!-- Generalizable Custom Organization Bootstrap & Batch KB Onboarding -->
+        <div class="panel-card">
+          <h2>Organization Bootstrap &amp; Batch KB Importer (Generalizable Onboarding)</h2>
+          <p class="muted">
+            Configure your own domain, steward, and Ed25519 signing keys — or upload your own Markdown/text KB files — to automatically generate a cryptographically verified OKF-Gov repository (<code>.well-known/okf-manifest.json</code>, pure OKF v0.2 <code>.md</code> files, deterministic <code>index.md</code>, <code>log.md</code>, <code>.okf/ledger.jsonl</code>, and <code>.okf/history/</code>).
+          </p>
+
+          <details id="custom-onboarding-drawer">
+            <summary>Step A: Initialize Custom Organization Repository (Domain &amp; Keys) &amp; Step B: Batch-Import Your Own KB Files</summary>
+            <div class="split-layout" style="margin-top:0.85rem;">
+              <form id="repo-init-form" class="subcard">
+                <h3>A. Configure Custom Domain &amp; Signing Keys</h3>
+                <div class="control-grid">
+                  <div class="field">
+                    <label for="init-domain">Canonical Domain</label>
+                    <input id="init-domain" type="text" placeholder="knowledge.yourcompany.com" required>
+                  </div>
+                  <div class="field">
+                    <label for="init-steward">Accountable Steward Identity</label>
+                    <input id="init-steward" type="text" placeholder="governance@yourcompany.com">
+                  </div>
+                  <div class="field">
+                    <label for="init-tier-b-key">Tier B Steward Key ID</label>
+                    <input id="init-tier-b-key" type="text" value="key-steward-primary" required>
+                  </div>
+                  <div class="field">
+                    <label for="init-tier-a-key">Tier A Structural Key ID</label>
+                    <input id="init-tier-a-key" type="text" value="key-ci-structural" required>
+                  </div>
+                </div>
+                <div class="action-row">
+                  <button type="submit" class="btn btn-primary">Initialize Clean Governed Repo</button>
+                </div>
+                <div id="repo-init-result" style="margin-top:0.65rem;"></div>
+              </form>
+
+              <form id="kb-batch-form" class="subcard">
+                <h3>B. Batch-Import Local <code>.md</code> / <code>.txt</code> KB Files</h3>
+                <div class="control-grid">
+                  <div class="field field-wide">
+                    <label for="batch-files-input">Select One or More Markdown / Text Files</label>
+                    <input id="batch-files-input" type="file" multiple accept=".md,.txt,text/markdown,text/plain">
+                  </div>
+                  <div class="field">
+                    <label for="batch-default-dir">Target Domain Folder</label>
+                    <input id="batch-default-dir" type="text" value="concepts" required>
+                  </div>
+                  <div class="field field-actions">
+                    <label class="checkbox-label">
+                      <input id="batch-bootstrap-sign" type="checkbox" checked>
+                      <span>Bootstrap-sign with active Tier B Steward key</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="action-row">
+                  <button type="submit" class="btn btn-approve">Import &amp; Generate Governed Artifacts</button>
+                </div>
+                <div id="kb-batch-result" style="margin-top:0.65rem;"></div>
+              </form>
+            </div>
+          </details>
+        </div>
+
+        <div class="panel-card">
+          <h2>Single KB Auto-Creation &amp; 7-Point Governance Validation Studio</h2>
+          <p class="muted">
+            Submit raw unstructured text or draft Markdown to run the 3-stage Google ADK Skill Pipeline (<code>ParserAgent &rarr; GraphLinkerAgent &rarr; DeltaDispatcherAgent</code>). Inspect all 7 automated validation gates, preview the generated pure OKF v0.2 file &amp; deterministic <code>index.md</code>, test Negative Authority blocking, and cryptographically sign or reject the new KB.
+          </p>
+
+          <div class="preset-row" id="kb-presets-row">
+            <span class="muted"><strong>Auto-KB Validation Presets:</strong> Loading...</span>
+          </div>
+
+          <form id="kb-create-form">
+            <div class="control-grid">
+              <div class="field">
+                <label for="kb-path">Target KB Path (<code>&lt;domain&gt;/&lt;slug&gt;.md</code>)</label>
+                <input id="kb-path" type="text" placeholder="policies/new_policy.md" required>
+              </div>
+              <div class="field">
+                <label for="kb-title">Concept Title</label>
+                <input id="kb-title" type="text" placeholder="Concept Title" required>
+              </div>
+              <div class="field">
+                <label for="kb-type">OKF v0.2 Concept Type</label>
+                <select id="kb-type">
+                  <option value="Knowledge Concept">Knowledge Concept</option>
+                  <option value="Enterprise Product Policy">Enterprise Product Policy</option>
+                  <option value="Data Table Schema">Data Table Schema</option>
+                  <option value="Operational SLA">Operational SLA</option>
+                  <option value="Risk Control">Risk Control</option>
+                  <option value="Standard Operating Procedure">Standard Operating Procedure</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="kb-effective-from">Effective From (RFC 3339)</label>
+                <input id="kb-effective-from" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ" required>
+              </div>
+              <div class="field field-wide">
+                <label for="kb-rationale">Change Rationale</label>
+                <input id="kb-rationale" type="text" placeholder="Reason for creating or updating this KB" required>
+              </div>
+              <div class="field field-wide">
+                <label for="kb-raw-collateral">Raw Unstructured Document / Draft Markdown (paste plain notes, YAML+Markdown, or adversarial payloads)</label>
+                <textarea id="kb-raw-collateral" rows="8" required placeholder="Paste raw notes or draft Markdown here..."></textarea>
+              </div>
+            </div>
+
+            <div class="inline-toggles">
+              <label class="checkbox-label">
+                <input id="kb-prefer-live" type="checkbox" checked>
+                <span>Run 3-Stage ADK Workflow on Configured Live AI Provider</span>
+              </label>
+              <button id="kb-validate-btn" type="submit" class="btn btn-primary">Auto-Generate &amp; Validate New KB</button>
+            </div>
+          </form>
+
+          <!-- Live 3-Stage Pipeline + 7-Point Validation Checklist + Diff/Preview + Steward Actions -->
+          <div id="kb-validation-workspace" aria-live="polite"></div>
+        </div>
+
+        <div class="split-layout">
+          <div class="panel-card" style="margin-bottom:0;">
+            <h3>Pending Tier B Steward Approvals</h3>
+            <p class="muted">Substantive KB creations and edits remain quarantined in <code>epistemic_status: proposed</code> until explicitly signed with an authorized Tier B Steward key from <code>.well-known/okf-manifest.json</code> or rejected.</p>
+            <div id="pending-proposals"></div>
+          </div>
+
+          <div class="panel-card" style="margin-bottom:0;">
+            <h3>Live Active KB Explorer <span id="kb-explorer-count" class="badge badge-primary">0 KBs</span></h3>
+            <div class="field" style="margin-bottom:0.65rem;">
+              <input id="kb-explorer-filter" type="text" placeholder="Filter KBs by path, domain, or title...">
+            </div>
+            <div id="kb-explorer-list" class="kb-list"></div>
+            <div id="kb-explorer-preview" style="margin-top:0.85rem;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SIDECAR LEDGER, HUMAN log.md & PiT -->
       <section role="tabpanel" id="panel-ledger" aria-labelledby="tab-ledger" hidden>
         <div class="panel-card">
           <h2>Cryptographic Sidecar (<code>.okf/ledger.jsonl</code>), Human <code>log.md</code> &amp; O(1) Point-in-Time</h2>
@@ -113,22 +312,22 @@
                 </div>
                 <div class="field">
                   <label for="pit-tau">Audit Timestamp (&tau;)</label>
-                  <input id="pit-tau" type="text" value="2026-05-01T00:00:00Z">
+                  <input id="pit-tau" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
                 </div>
                 <div class="field field-actions">
                   <button type="submit" class="btn btn-primary">Reconstruct O(1) Snapshot</button>
                 </div>
               </form>
-              <div id="pit-output" class="pit-box"></div>
+              <div id="pit-output"></div>
             </div>
           </div>
 
-          <div class="subcard" style="margin-top: 1rem;">
+          <div class="subcard">
             <h3>Human-Readable Narrative (<code>log.md</code> — Latest Entries)</h3>
-            <pre id="human-log-view" class="code-box" style="max-height: 180px;">Loading...</pre>
+            <pre id="human-log-view" class="code-box" style="max-block-size: 190px;">Loading...</pre>
           </div>
 
-          <div tabindex="0" role="region" aria-labelledby="ledger-table-caption" class="table-wrapper ledger-table" style="margin-top: 1rem;">
+          <div tabindex="0" role="region" aria-labelledby="ledger-table-caption" class="table-wrapper">
             <table>
               <caption id="ledger-table-caption">Append-Only Sidecar Deltas (15-Field RFC 8785 JCS Eq. 1a)</caption>
               <thead>
@@ -149,60 +348,17 @@
         </div>
       </section>
 
-      <!-- Tab 3: ADK Ingestion & Pure Deterministic Tier A/B Gate -->
-      <section role="tabpanel" id="panel-ingest" aria-labelledby="tab-ingest" hidden>
-        <div class="panel-card">
-          <h2>Artifact 3 — ADK Ingestion Skill &amp; Fail-Closed Deterministic Tier A/B Gate</h2>
-          <p class="muted">
-            Pure deterministic AST boundary (zero probabilistic NLI): Tier A (<code>k2026-ci-structural</code>) allows <em>only</em> non-substantive structural maintenance (formatting normalization, broken link repair, template-only <code>index.md</code>); any prose, numeric, date, or topology edit fails closed to Tier B Steward signing (<code>k2026-risk-board</code>).
-          </p>
-
-          <form id="ingest-form" class="control-grid">
-            <div class="field">
-              <label for="ingest-path">Target Concept Path</label>
-              <input id="ingest-path" type="text" value="policies/credit_tier_platinum.md" required>
-            </div>
-            <div class="field">
-              <label for="ingest-rationale">Change Rationale</label>
-              <input id="ingest-rationale" type="text" value="Update minimum liquidity ratio to 1.45" required>
-            </div>
-            <div class="field field-wide">
-              <label for="ingest-body">Raw Collateral / Proposed Content</label>
-              <textarea id="ingest-body" rows="7" required>## Platinum Corporate Credit Line Terms
-
-This document specifies the official corporate underwriting parameters for Platinum Tier credit lines.
-
-### Minimum Financial Requirements
-
-* **Minimum Liquidity Ratio:** 1.45
-* **Revolving Credit Range:** USD 250,000 to USD 2,000,000
-
-### Related Policies
-
-* [Underwriting Risk Matrix](../risk/underwriting_matrix.md)
-* [Credit Evaluation Process](../processes/credit_evaluation.md)</textarea>
-            </div>
-            <div class="field field-actions">
-              <button type="submit" class="btn btn-primary">Submit ADK Proposal</button>
-            </div>
-          </form>
-
-          <div id="ingest-result" class="pit-box" style="margin-top: 1rem;"></div>
-
-          <div class="subcard" style="margin-top: 1rem;">
-            <h3>Pending Tier B Steward Approvals</h3>
-            <div id="pending-proposals"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tab 4: Suites 1-4 Scorecard -->
+      <!-- TAB 4: SUITES 1-4 SCORECARD -->
       <section role="tabpanel" id="panel-benchmarks" aria-labelledby="tab-benchmarks" hidden>
         <div class="panel-card">
           <h2>Suites 1–4 Empirical Evaluation Scorecard (Table 3)</h2>
-          <div class="preset-row" style="margin-bottom: 1rem;">
-            <button id="run-bench-live-btn" type="button" class="btn btn-primary">Run Suites 1–4 (Live Agents Platform)</button>
+          <p class="muted">
+            Run the full automated 4-suite benchmark protocol on-demand. Every run automatically regenerates <code>artifacts/benchmark_report.json</code>, <code>artifacts/benchmark_report.md</code>, and <code>artifacts/evaluation_report.html</code>.
+          </p>
+          <div class="preset-row">
+            <button id="run-bench-live-btn" type="button" class="btn btn-primary">Run Suites 1–4 (Configured Live Provider)</button>
             <button id="run-bench-offline-btn" type="button" class="btn btn-secondary">Run Quick Offline Smoke</button>
+            <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline">Open Full Audit HTML Report</a>
           </div>
           <div id="benchmark-output">Loading saved benchmark report...</div>
         </div>
@@ -210,6 +366,6 @@ This document specifies the official corporate underwriting parameters for Plati
     </div>
   </main>
 
-  <script src="/ui/app.js?v=20261124alpha"></script>
+  <script src="/ui/app.js?v=20261130gen"></script>
 </body>
 </html>

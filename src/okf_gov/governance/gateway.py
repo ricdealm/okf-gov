@@ -313,7 +313,7 @@ class GovernanceGateway:
                 GovernanceTier.TIER_B,
                 f"Modifying {INDEX_TEMPLATE_REL_PATH} changes repository governance policy and requires Tier B Steward approval",
             )
-        domain = self.manifest.canonical_domain if self.manifest else "enterprise.example.com"
+        domain = self.manifest.canonical_domain if self.manifest else "local.okf"
         if is_template_only_index_update(
             cleaned,
             self.nodes_by_path,
@@ -359,7 +359,7 @@ class GovernanceGateway:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(serialize_concept_markdown(canonical_node), encoding="utf-8")
 
-        domain = self.manifest.canonical_domain if self.manifest else "enterprise.example.com"
+        domain = self.manifest.canonical_domain if self.manifest else "local.okf"
         if self.bundle_dir is not None:
             self.index_summaries = write_progressive_indexes(
                 self.bundle_dir,
@@ -452,7 +452,11 @@ class GovernanceGateway:
         # Tier A: strictly non-substantive structural maintenance signed with restricted CI key
         assert self.manifest is not None, "Domain manifest required to commit Tier A delta"
         domain = self.manifest.canonical_domain
-        ci_key_id = "k2026-ci-structural"
+        ci_key_id = self.manifest.resolve_active_key_id(GovernanceTier.TIER_A)
+        if not ci_key_id:
+            raise NegativeAuthorityViolation(
+                "No active Tier A structural automation key is configured in .well-known/okf-manifest.json"
+            )
         priv_ci, _, _ = derive_ed25519_keypair(domain, ci_key_id)
 
         canonical_node = self._prepare_canonical_node(
@@ -503,17 +507,27 @@ class GovernanceGateway:
         self,
         proposal_id: str,
         *,
-        steward_id: str,
-        signing_key_id: str = "k2026-risk-board",
+        steward_id: str | None = None,
+        signing_key_id: str | None = None,
         recorded_at: str | None = None,
         expected_prev_hash: str | None = None,
     ) -> tuple[TemporalDeltaRecord, str]:
         """Prepare exact 15-field Eq. (1a) unsigned delta for out-of-band Steward Ed25519 signing."""
         if proposal_id not in self.pending_proposals:
             raise KeyError(f"Unknown or already processed proposal_id: {proposal_id!r}")
+        resolved_steward = steward_id or (
+            f"steward@{self.manifest.canonical_domain}" if self.manifest else "steward@local.okf"
+        )
+        resolved_key = signing_key_id or (
+            self.manifest.resolve_active_key_id(GovernanceTier.TIER_B) if self.manifest else None
+        )
+        if not resolved_key:
+            raise NegativeAuthorityViolation(
+                "No active Tier B Steward signing key is configured in .well-known/okf-manifest.json"
+            )
         proposal, _ = self.pending_proposals[proposal_id]
         canonical_node = self._prepare_canonical_node(
-            proposal.concept_node, verified_by=steward_id, delta_type=proposal.delta_type
+            proposal.concept_node, verified_by=resolved_steward, delta_type=proposal.delta_type
         )
         raw_md = (
             serialize_concept_markdown(canonical_node)
@@ -530,9 +544,9 @@ class GovernanceGateway:
             governance_tier=GovernanceTier.TIER_B,
             author=proposal.author,
             proposed_by=proposal.proposed_by,
-            approved_by=steward_id,
+            approved_by=resolved_steward,
             rationale=proposal.rationale,
-            signing_key_id=signing_key_id,
+            signing_key_id=resolved_key,
             delta_type=proposal.delta_type,
             expected_prev_hash=expected_prev_hash,
             allow_bitemporal_override=proposal.allow_bitemporal_override,
@@ -543,8 +557,8 @@ class GovernanceGateway:
         self,
         proposal_id: str,
         *,
-        steward_id: str = "risk-governance-committee@enterprise.example.com",
-        signing_key_id: str = "k2026-risk-board",
+        steward_id: str | None = None,
+        signing_key_id: str | None = None,
         ed25519_signature: str | None = None,
         recorded_at: str | None = None,
         expected_prev_hash: str | None = None,
@@ -554,22 +568,29 @@ class GovernanceGateway:
             raise KeyError(f"Unknown or already processed proposal_id: {proposal_id!r}")
         assert self.manifest is not None, "Domain manifest required for Tier B approval"
 
+        resolved_key = signing_key_id or self.manifest.resolve_active_key_id(GovernanceTier.TIER_B)
+        if not resolved_key:
+            raise NegativeAuthorityViolation(
+                "No active Tier B Steward signing key is configured in .well-known/okf-manifest.json"
+            )
+        resolved_steward = steward_id or f"steward@{self.manifest.canonical_domain}"
+
         # Enforce negative authority allocation on signing key role_scope
-        key_entry = next((k for k in self.manifest.keys if k.key_id == signing_key_id), None)
+        key_entry = next((k for k in self.manifest.keys if k.key_id == resolved_key), None)
         if key_entry is None:
             raise NegativeAuthorityViolation(
-                f"Signing key {signing_key_id!r} is not authorized in .well-known/okf-manifest.json"
+                f"Signing key {resolved_key!r} is not authorized in .well-known/okf-manifest.json"
             )
         if key_entry.tier_authority != GovernanceTier.TIER_B:
             raise NegativeAuthorityViolation(
-                f"Tier A automation key {signing_key_id!r} cannot authorize a Tier B substantive mutation"
+                f"Tier A automation key {resolved_key!r} cannot authorize a Tier B substantive mutation"
             )
 
         proposal, assessment = self.pending_proposals[proposal_id]
         unsigned, raw_md = self.prepare_tier_b_signing_payload(
             proposal_id,
-            steward_id=steward_id,
-            signing_key_id=signing_key_id,
+            steward_id=resolved_steward,
+            signing_key_id=resolved_key,
             recorded_at=recorded_at,
             expected_prev_hash=expected_prev_hash,
         )
@@ -583,7 +604,7 @@ class GovernanceGateway:
                     "supply an out-of-band ed25519_signature over delta_sha256."
                 )
             priv_board, _, _ = derive_ed25519_keypair(
-                self.manifest.canonical_domain, signing_key_id
+                self.manifest.canonical_domain, resolved_key
             )
             unsigned.ed25519_signature = sign_digest_hex(priv_board, unsigned.delta_sha256)
 
@@ -598,7 +619,7 @@ class GovernanceGateway:
             bundle_dir=self.bundle_dir,
         )
         canonical_node = self._prepare_canonical_node(
-            proposal.concept_node, verified_by=steward_id, delta_type=proposal.delta_type
+            proposal.concept_node, verified_by=resolved_steward, delta_type=proposal.delta_type
         )
         self._persist_committed_state(canonical_node, proposal.delta_type)
         self.pending_proposals.pop(proposal_id, None)
@@ -609,8 +630,8 @@ class GovernanceGateway:
                 "proposal_id": proposal_id,
                 "delta_id": committed.delta_id,
                 "concept_path": canonical_node.path,
-                "steward_id": steward_id,
-                "signing_key_id": signing_key_id,
+                "steward_id": resolved_steward,
+                "signing_key_id": resolved_key,
             }
         )
         return GovernanceOutcome(
@@ -620,7 +641,7 @@ class GovernanceGateway:
             epistemic_status=committed.epistemic_status,
             classification=assessment.classification,
             auto_approved=False,
-            reasons=[f"Approved and signed out-of-band by {steward_id} ({signing_key_id})"],
+            reasons=[f"Approved and signed out-of-band by {resolved_steward} ({resolved_key})"],
             delta_record=committed,
             attester_passed=True,
         )

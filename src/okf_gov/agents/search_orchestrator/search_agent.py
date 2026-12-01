@@ -65,9 +65,9 @@ class SearchSimulationResult:
     reranker_latency_ms: float = 0.0
     routing_result: RoutingResult | None = None
     adk_events_count: int = 0
-    llm_backend: str = "agents_platform (gemini-4-hydrogen)"
-    embedding_backend: str = "agents_platform (gemini-embedding-2 [384d])"
-    reranker_name: str = "agents_platform_batch_reranker"
+    llm_backend: str = ""
+    embedding_backend: str = ""
+    reranker_name: str = ""
 
 
 def _score_chunks(
@@ -544,7 +544,7 @@ async def run_search_via_adk(
     *,
     query: str,
     mode: SearchMode = SearchMode.OKF_GOV,
-    tau: str = "2026-11-16T12:00:00Z",
+    tau: str | None = None,
     retriever: ThreeStageDeterministicRetriever | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,
@@ -553,6 +553,9 @@ async def run_search_via_adk(
     tau_rr: float = 0.35,
 ) -> SearchSimulationResult:
     """Run Artifact 1 search through Google ADK ``InMemoryRunner``."""
+    from okf_gov.core.config import utc_now_iso
+
+    effective_tau = tau or utc_now_iso()
     t0 = time.perf_counter()
     agent, runtime_box = build_search_adk_agent(
         bundle,
@@ -568,11 +571,11 @@ async def run_search_via_adk(
     session = await runner.session_service.create_session(
         app_name="okf_gov_search",
         user_id="evaluator",
-        state={"search_request": {"query": query, "mode": mode.value, "tau": tau}},
+        state={"search_request": {"query": query, "mode": mode.value, "tau": effective_tau}},
     )
     user_msg = types.Content(
         role="user",
-        parts=[types.Part.from_text(text=f"Execute search mode={mode.value} at tau={tau} for query: {query}")],
+        parts=[types.Part.from_text(text=f"Execute search mode={mode.value} at tau={effective_tau} for query: {query}")],
     )
     final_text = ""
     events_count = 0
@@ -600,7 +603,7 @@ async def run_search_via_adk(
                 session = await runner.session_service.create_session(
                     app_name="okf_gov_search",
                     user_id="evaluator",
-                    state={"search_request": {"query": query, "mode": mode.value, "tau": tau}},
+                    state={"search_request": {"query": query, "mode": mode.value, "tau": effective_tau}},
                 )
     if last_exc is not None and runtime_box.get("result") is None:
         raise last_exc
@@ -613,7 +616,7 @@ async def run_search_via_adk(
         sim = _execute_mode_locally(
             mode=mode,
             query=query,
-            tau=tau,
+            tau=effective_tau,
             bundle=bundle,
             auxiliary_docs=auxiliary_docs,
             retriever=active_ret,
@@ -641,7 +644,7 @@ def run_search(
     *,
     query: str,
     mode: SearchMode = SearchMode.OKF_GOV,
-    tau: str = "2026-11-16T12:00:00Z",
+    tau: str | None = None,
     retriever: ThreeStageDeterministicRetriever | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,

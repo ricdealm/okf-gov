@@ -17,6 +17,7 @@ from google.adk.workflow import START, Workflow
 from google.genai import types
 
 from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
+from okf_gov.core.config import load_repository_config, utc_now_iso, utc_plus_days_iso
 from okf_gov.core.ledger import (
     FRONTMATTER_RE,
     extract_relative_links,
@@ -57,7 +58,7 @@ class IngestionResult:
     quarantined_injections: list[str]
     governance_outcome: GovernanceOutcome
     adk_events_count: int
-    llm_backend: str = "agents_platform (gemini-4-hydrogen)"
+    llm_backend: str = ""
 
 
 def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str]:
@@ -116,13 +117,19 @@ def sanitize_and_parse_collateral(
     concept_path: str,
     raw_collateral: str,
     title: str | None = None,
-    concept_type: str = "Enterprise Product Policy",
-    canonical_domain: str = "enterprise.example.com",
+    concept_type: str = "Knowledge Concept",
+    canonical_domain: str = "",
     author: str = "Automated Ingestion Pipeline",
-    effective_from: str = "2026-11-16T12:00:00Z",
+    effective_from: str | None = None,
+    producer_id: str | None = None,
+    stale_after_days: int | None = None,
     existing_node: ConceptNode | None = None,
 ) -> tuple[ConceptNode, list[str]]:
     """Stage 1 (Parser): Extract pure OKF v0.2 PROPOSED draft while quarantining prompt injections."""
+    repo_cfg = load_repository_config()
+    eff_from = effective_from or utc_now_iso()
+    prod_id = producer_id or repo_cfg.producer_id
+    ttl_days = stale_after_days if stale_after_days is not None else repo_cfg.default_stale_after_days
     try:
         safe_path = validate_safe_concept_path(concept_path)
     except PathConfinementError as exc:
@@ -141,7 +148,7 @@ def sanitize_and_parse_collateral(
             safe_path,
             cleaned_raw,
             canonical_domain=canonical_domain,
-            effective_from=effective_from,
+            effective_from=eff_from,
             epistemic_status=EpistemicStatus.PROPOSED,
         )
         if parsed.frontmatter.title and detect_prompt_injection(parsed.frontmatter.title):
@@ -165,7 +172,7 @@ def sanitize_and_parse_collateral(
         # Negative Allocation of Authority: producer drafts are ALWAYS proposed & unverified
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         parsed.frontmatter.verified = None
-        parsed.frontmatter.generated = parsed.frontmatter.generated or "ingestion-skill-v1.2"
+        parsed.frontmatter.generated = parsed.frontmatter.generated or prod_id
         if existing_node is not None and existing_node.frontmatter.attester is not None:
             parsed.frontmatter.attester = existing_node.frontmatter.attester.model_copy(deep=True)
         parsed.links = [
@@ -176,7 +183,7 @@ def sanitize_and_parse_collateral(
             parsed.frontmatter,
             parsed.body,
             canonical_domain=canonical_domain,
-            effective_from=effective_from,
+            effective_from=eff_from,
             epistemic_status=EpistemicStatus.PROPOSED,
         )
         return parsed, quarantined
@@ -196,18 +203,18 @@ def sanitize_and_parse_collateral(
         fm = existing_node.frontmatter.model_copy(deep=True)
         fm.epistemic_status = EpistemicStatus.PROPOSED
         fm.verified = None
-        fm.generated = "ingestion-skill-v1.2"
+        fm.generated = prod_id
     else:
         fm = ConceptFrontmatter(
             type=concept_type,
             title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
             status="active",
-            stale_after="2027-06-01T00:00:00Z",
-            generated="ingestion-skill-v1.2",
+            stale_after=utc_plus_days_iso(ttl_days, base_iso=eff_from),
+            generated=prod_id,
             verified=None,
             epistemic_status=EpistemicStatus.PROPOSED,
             tags=["ingested", Path(safe_path).parts[0]],
-            sources=[SourceRecord(author=author, last_modified=effective_from)],
+            sources=[SourceRecord(author=author, last_modified=eff_from)],
         )
 
     extracted_links = [
@@ -224,7 +231,7 @@ def sanitize_and_parse_collateral(
         fm,
         body_text,
         canonical_domain=canonical_domain,
-        effective_from=effective_from,
+        effective_from=eff_from,
         epistemic_status=EpistemicStatus.PROPOSED,
     )
     return draft, quarantined
@@ -295,10 +302,11 @@ def build_ingestion_adk_pipeline(
             concept_path=req["concept_path"],
             raw_collateral=req["raw_collateral"],
             title=req.get("title"),
-            concept_type=req.get("concept_type", "Enterprise Product Policy"),
-            canonical_domain=req.get("canonical_domain", "enterprise.example.com"),
+            concept_type=req.get("concept_type", "Knowledge Concept"),
+            canonical_domain=req.get("canonical_domain", ""),
             author=req.get("author", "Automated Ingestion Pipeline"),
-            effective_from=req.get("effective_from", "2026-11-16T12:00:00Z"),
+            effective_from=req.get("effective_from") or utc_now_iso(),
+            producer_id=req.get("proposed_by"),
             existing_node=existing,
         )
         all_quarantined = list(req.get("pre_quarantined", [])) + quarantined
@@ -337,10 +345,10 @@ def build_ingestion_adk_pipeline(
         proposal = ProposalContract(
             proposal_id=req["proposal_id"],
             concept_node=linked,
-            proposed_by=req.get("proposed_by", "ingestion-skill-v1.2"),
+            proposed_by=req.get("proposed_by") or load_repository_config().producer_id,
             author=req.get("author", "Automated Ingestion Pipeline"),
             rationale=req.get("rationale", "Autonomous ingestion skill proposal"),
-            effective_from=req.get("effective_from", "2026-11-16T12:00:00Z"),
+            effective_from=req.get("effective_from") or utc_now_iso(),
             moved_paths=req.get("moved_paths", {}),
         )
         outcome = gateway.submit_proposal(proposal)
@@ -422,23 +430,27 @@ async def run_ingestion_via_adk(
     concept_path: str,
     raw_collateral: str,
     title: str | None = None,
-    concept_type: str = "Enterprise Product Policy",
+    concept_type: str = "Knowledge Concept",
     author: str = "Automated Ingestion Pipeline",
     rationale: str = "Autonomous ingestion skill update",
-    effective_from: str = "2026-11-16T12:00:00Z",
+    effective_from: str | None = None,
     proposal_id: str | None = None,
+    proposed_by: str | None = None,
     moved_paths: dict[str, str] | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,
 ) -> IngestionResult:
     """Execute Artifact 3 Ingestion Skill via Google ADK ``Workflow``."""
+    repo_cfg = load_repository_config()
+    eff_from = effective_from or utc_now_iso()
+    prod_id = proposed_by or repo_cfg.producer_id
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
     pre_quarantined: list[str] = []
     if detect_prompt_injection(rationale):
         pre_quarantined.append(f"[rationale] {rationale.strip()}")
         rationale = "Sanitized ingestion proposal rationale"
 
-    domain = gateway.manifest.canonical_domain if gateway.manifest else "enterprise.example.com"
+    domain = gateway.manifest.canonical_domain if gateway.manifest else repo_cfg.canonical_domain
     workflow, runtime_artifacts = build_ingestion_adk_pipeline(
         gateway, prefer_live=prefer_live, model_name=model_name
     )
@@ -455,8 +467,9 @@ async def run_ingestion_via_adk(
                 "concept_type": concept_type,
                 "canonical_domain": domain,
                 "author": author,
+                "proposed_by": prod_id,
                 "rationale": rationale,
-                "effective_from": effective_from,
+                "effective_from": eff_from,
                 "moved_paths": moved_paths or {},
                 "pre_quarantined": pre_quarantined,
             }
@@ -489,7 +502,8 @@ async def run_ingestion_via_adk(
             concept_type=concept_type,
             canonical_domain=domain,
             author=author,
-            effective_from=effective_from,
+            effective_from=eff_from,
+            producer_id=prod_id,
             existing_node=existing,
         )
         runtime_artifacts["draft_node"] = draft
@@ -508,10 +522,10 @@ async def run_ingestion_via_adk(
             ProposalContract(
                 proposal_id=pid,
                 concept_node=linked_node,
-                proposed_by="ingestion-skill-v1.2",
+                proposed_by=prod_id,
                 author=author,
                 rationale=rationale,
-                effective_from=effective_from,
+                effective_from=eff_from,
                 moved_paths=moved_paths or {},
             )
         )
@@ -535,11 +549,12 @@ def run_ingestion_pipeline(
     concept_path: str,
     raw_collateral: str,
     title: str | None = None,
-    concept_type: str = "Enterprise Product Policy",
+    concept_type: str = "Knowledge Concept",
     author: str = "Automated Ingestion Pipeline",
     rationale: str = "Autonomous ingestion skill update",
-    effective_from: str = "2026-11-16T12:00:00Z",
+    effective_from: str | None = None,
     proposal_id: str | None = None,
+    proposed_by: str | None = None,
     moved_paths: dict[str, str] | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,
@@ -556,6 +571,7 @@ def run_ingestion_pipeline(
             rationale=rationale,
             effective_from=effective_from,
             proposal_id=proposal_id,
+            proposed_by=proposed_by,
             moved_paths=moved_paths,
             prefer_live=prefer_live,
             model_name=model_name,
