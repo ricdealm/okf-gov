@@ -17,11 +17,14 @@ from typing import Any
 from okf_gov.core.config import utc_now_iso
 from okf_gov.core.crypto import (
     build_domain_manifest,
+    compute_markdown_bytes_sha256,
     derive_ed25519_keypair,
     generate_ephemeral_keypair,
     sign_digest_hex,
 )
 from okf_gov.core.index_builder import (
+    _normalize_index_lines,
+    build_index_texts,
     load_index_template_spec,
     write_progressive_indexes,
 )
@@ -642,10 +645,64 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
     )
 
 
-def verify_okf_bundle_on_disk(bundle_dir: Path) -> tuple[bool, list[str]]:
+def verify_okf_bundle_on_disk(
+    bundle_dir: Path, *, strict_working_tree: bool = False
+) -> tuple[bool, list[str]]:
     """CI verification helper validating .okf/ledger.jsonl, Ed25519 signatures, .okf/history/, and working .md files."""
     loaded = load_okf_bundle(bundle_dir)
-    return loaded.ledger.verify_bundle(loaded.manifest, bundle_dir=bundle_dir)
+    ok, errs = loaded.ledger.verify_bundle(loaded.manifest, bundle_dir=bundle_dir)
+    if not strict_working_tree:
+        return ok, errs
+
+    all_errs = list(errs)
+
+    # 1. Fail if any unpromoted proposal staging metadata remains under .okf/proposals/
+    proposals_dir = bundle_dir / ".okf" / "proposals"
+    if proposals_dir.exists():
+        for prop_file in sorted(proposals_dir.glob("*.json")):
+            all_errs.append(f"Pending unpromoted proposal file: .okf/proposals/{prop_file.name}")
+
+    # 2. Every concept .md file must be governed by an asserted ledger delta (not an unpromoted proposed draft)
+    for cpath, node in sorted(loaded.nodes.items()):
+        fm_status = node.frontmatter.epistemic_status
+        if fm_status is not None and fm_status != EpistemicStatus.ASSERTED:
+            all_errs.append(
+                f"{cpath}: frontmatter epistemic_status is '{fm_status.value}', expected 'asserted'"
+            )
+        if not node.frontmatter.verified:
+            all_errs.append(f"{cpath}: verified field is null/empty on working tree")
+        latest = loaded.ledger.latest_governing_record(cpath)
+        if latest is None:
+            all_errs.append(f"{cpath}: no governing delta present in .okf/ledger.jsonl")
+        else:
+            if latest.epistemic_status != EpistemicStatus.ASSERTED:
+                all_errs.append(
+                    f"{cpath}: latest ledger delta '{latest.delta_id}' epistemic_status is '{latest.epistemic_status.value}', expected 'asserted'"
+                )
+            disk_sha = compute_markdown_bytes_sha256((bundle_dir / cpath).read_bytes())
+            if disk_sha != latest.content_sha256:
+                all_errs.append(
+                    f"{cpath}: working file SHA-256 ({disk_sha[:12]}) != ledger ({latest.content_sha256[:12]})"
+                )
+
+    # 3. Root index.md and every <dir>/index.md must match deterministic progressive index output
+    expected_texts = build_index_texts(
+        loaded.nodes,
+        canonical_domain=loaded.manifest.canonical_domain,
+        template_spec=loaded.template_spec,
+    )
+    for rel_idx, expected_md in expected_texts.items():
+        if rel_idx != "index.md" and not rel_idx.endswith("/index.md"):
+            continue
+        idx_file = bundle_dir / rel_idx
+        if not idx_file.exists():
+            all_errs.append(f"Missing deterministic index file: {rel_idx}")
+            continue
+        actual_md = idx_file.read_text(encoding="utf-8")
+        if _normalize_index_lines(actual_md) != _normalize_index_lines(expected_md):
+            all_errs.append(f"Out-of-sync deterministic index file: {rel_idx}")
+
+    return len(all_errs) == 0, all_errs
 
 
 def load_noisy_corpus(corpus_dir: Path) -> list[dict[str, Any]]:

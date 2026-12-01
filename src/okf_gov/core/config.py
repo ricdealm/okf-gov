@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -167,6 +167,47 @@ class RepositoryKeyConfig(BaseModel):
     revoked_at: str | None = None
 
 
+class GitPublishingConfig(BaseModel):
+    """Server-side bot & hybrid Git Pull Request publishing configuration."""
+
+    enabled: bool = False
+    provider: Literal["github", "gitlab"] = "github"
+    api_base_url: str = "https://api.github.com"
+    repository: str = ""
+    base_branch: str = "main"
+    repo_subpath: str = ""
+    branch_prefix: str = "okf-kb/"
+    token_env_var: str = "OKF_GOV_GIT_TOKEN"
+    bot_committer_name: str = "OKF-Gov Governance Bot"
+    bot_committer_email: str = "okf-gov-bot@noreply.local"
+    allow_user_token_override: bool = True
+    pr_labels: list[str] = Field(default_factory=lambda: ["okf-gov", "kb-update"])
+    pr_reviewers: list[str] = Field(default_factory=list)
+
+    def resolve_token(self, user_token: str | None = None) -> tuple[str | None, str]:
+        """Resolve Git API token without ever persisting secrets; returns ``(token, auth_mode)``."""
+        if self.allow_user_token_override and user_token and user_token.strip():
+            return user_token.strip(), "user_token"
+        env_name = (self.token_env_var or "OKF_GOV_GIT_TOKEN").strip()
+        env_val = os.environ.get(env_name, "").strip()
+        if env_val:
+            return env_val, "service_bot"
+        return None, "none"
+
+
+class PublishingConfig(BaseModel):
+    """Local disk persistence and Git Pull Request publishing settings."""
+
+    persist_to_disk: bool = False
+    target_repo_dir: str = "artifacts/okf_wiki_repo"
+    git: GitPublishingConfig = Field(default_factory=GitPublishingConfig)
+
+    @property
+    def resolved_target_repo_dir(self) -> Path:
+        p = Path(self.target_repo_dir or "artifacts/okf_wiki_repo")
+        return p if p.is_absolute() else (PROJECT_ROOT / p)
+
+
 class OkfRepositoryConfig(BaseModel):
     """Organization-level OKF-Gov governance configuration (domain, steward, keys, TTL, profile)."""
 
@@ -189,6 +230,7 @@ class OkfRepositoryConfig(BaseModel):
             ),
         ]
     )
+    publishing: PublishingConfig = Field(default_factory=PublishingConfig)
 
     @property
     def effective_steward_id(self) -> str:
@@ -320,5 +362,37 @@ def load_repository_config(config_path: Path | None = None) -> OkfRepositoryConf
     profile_env = os.environ.get("OKF_GOV_BENCHMARK_PROFILE")
     if profile_env and profile_env.strip():
         cfg.benchmark_profile = profile_env.strip()
+
+    persist_env = os.environ.get("OKF_GOV_PERSIST_TO_DISK")
+    if persist_env is not None:
+        cfg.publishing.persist_to_disk = _parse_bool_env(persist_env)
+
+    target_dir_env = os.environ.get("OKF_GOV_TARGET_REPO_DIR")
+    if target_dir_env and target_dir_env.strip():
+        cfg.publishing.target_repo_dir = target_dir_env.strip()
+
+    git_enabled_env = os.environ.get("OKF_GOV_GIT_ENABLED")
+    if git_enabled_env is not None:
+        cfg.publishing.git.enabled = _parse_bool_env(git_enabled_env)
+
+    git_provider_env = os.environ.get("OKF_GOV_GIT_PROVIDER")
+    if git_provider_env and git_provider_env.strip().lower() in ("github", "gitlab"):
+        cfg.publishing.git.provider = git_provider_env.strip().lower()  # type: ignore[assignment]
+
+    git_api_env = os.environ.get("OKF_GOV_GIT_API_BASE_URL")
+    if git_api_env and git_api_env.strip():
+        cfg.publishing.git.api_base_url = git_api_env.strip().rstrip("/")
+
+    git_repo_env = os.environ.get("OKF_GOV_GIT_REPOSITORY")
+    if git_repo_env and git_repo_env.strip():
+        cfg.publishing.git.repository = git_repo_env.strip()
+
+    git_branch_env = os.environ.get("OKF_GOV_GIT_BASE_BRANCH")
+    if git_branch_env and git_branch_env.strip():
+        cfg.publishing.git.base_branch = git_branch_env.strip()
+
+    git_subpath_env = os.environ.get("OKF_GOV_GIT_SUBPATH")
+    if git_subpath_env is not None:
+        cfg.publishing.git.repo_subpath = git_subpath_env.strip().strip("/")
 
     return cfg

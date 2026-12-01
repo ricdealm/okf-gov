@@ -3,168 +3,396 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OKF-Gov Alpha — Live Benchmark Lab &amp; Automatic KB Validation Console</title>
-  <link rel="stylesheet" href="/ui/styles.css?v=20261130gen">
+  <title>OKF-Gov Alpha — Governed Knowledge &amp; Benchmark Console</title>
+  <link rel="stylesheet" href="/ui/styles.css?v=20261201gitpr">
 </head>
-<body>
+<body data-view-mode="guided">
   <header class="topbar">
     <div class="topbar-inner">
-      <div>
-        <h1>OKF-Gov Alpha — Live Benchmark Evaluation &amp; Auto-KB Validation Studio</h1>
-        <p class="subtitle">
-          Real-Time 3-Baseline Benchmark Testing &middot; Generalizable KB Onboarding &amp; 7-Point Validation &middot; Append-Only <code>.okf/ledger.jsonl</code> + <code>.okf/history/</code>
-        </p>
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true">OKF</span>
+        <div>
+          <h1>OKF-Gov Alpha Studio</h1>
+          <p class="subtitle">Governed Knowledge Bases &middot; Real-Time 3-Baseline Benchmark Evaluator</p>
+        </div>
       </div>
+
       <div class="status-group">
-        <span id="llm-badge" class="badge badge-neutral">AI Backend: Loading...</span>
-        <span id="crypto-badge" class="badge badge-neutral">Checking Sidecar Ledger...</span>
-        <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline">Open Audit HTML Report</a>
-        <button id="reset-btn" type="button" class="btn btn-secondary">Reset Sandbox</button>
+        <span id="crypto-badge" class="badge badge-neutral">Connecting...</span>
+        <span id="llm-badge" class="badge badge-neutral tech-only">AI Config: Loading...</span>
+
+        <div class="view-switch" role="group" aria-label="Information density mode">
+          <button id="mode-guided-btn" type="button" class="view-switch-btn" aria-pressed="true">Guided View</button>
+          <button id="mode-technical-btn" type="button" class="view-switch-btn" aria-pressed="false">Technical Audit</button>
+        </div>
+
+        <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Audit Report</a>
+        <button id="reset-btn" type="button" class="btn btn-ghost btn-sm">Reset</button>
       </div>
     </div>
   </header>
 
   <main class="container">
     <div class="tabs-root">
-      <div id="main-tablist" role="tablist" aria-label="OKF-Gov Alpha Console Views" class="tablist">
-        <button type="button" role="tab" id="tab-live-eval" aria-selected="true" tabindex="0">1. Live Search &amp; Benchmark Lab</button>
-        <button type="button" role="tab" id="tab-kb-studio" aria-selected="false" tabindex="-1">2. Auto KB Creation &amp; Onboarding</button>
-        <button type="button" role="tab" id="tab-ledger" aria-selected="false" tabindex="-1">3. Sidecar Ledger, log.md &amp; PitR</button>
-        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">4. Suites 1–4 Scorecard (Table 3)</button>
+      <div id="main-tablist" role="tablist" aria-label="OKF-Gov Console Views" class="tablist">
+        <button type="button" role="tab" id="tab-live-eval" aria-selected="true" tabindex="0">
+          <span class="tab-num">1</span> Search &amp; Live Compare
+        </button>
+        <button type="button" role="tab" id="tab-kb-studio" aria-selected="false" tabindex="-1">
+          <span class="tab-num">2</span> Create &amp; Import KBs
+        </button>
+        <button type="button" role="tab" id="tab-ledger" aria-selected="false" tabindex="-1">
+          <span class="tab-num">3</span> Audit Ledger &amp; Time-Travel
+        </button>
+        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">
+          <span class="tab-num">4</span> Benchmarks &amp; Architecture
+        </button>
       </div>
 
-      <!-- TAB 1: REAL-TIME USER SEARCH & BENCHMARK EFFECTIVENESS LAB -->
+      <!-- =================================================================
+           TAB 1: REAL-TIME SEARCH & 3-BASELINE BENCHMARK COMPARISON
+           ================================================================= -->
       <section role="tabpanel" id="panel-live-eval" aria-labelledby="tab-live-eval" tabindex="0">
         <div class="panel-card">
-          <h2>Real-Time Search &amp; Live Benchmark Effectiveness Evaluator</h2>
-          <p class="muted">
-            Run any custom query or configured scenario across <strong>Vanilla Vector RAG</strong>, <strong>Standard OKF v0.2 (Ungoverned)</strong>, and <strong>OKF-Gov (Alpha)</strong> simultaneously. Models, embeddings, keys, and presets are loaded dynamically from <code>config/llm_config.yaml</code>, <code>config/okf_gov.yaml</code>, and the active repository manifest.
-          </p>
+          <div class="section-header">
+            <div>
+              <h2>Real-Time 3-Baseline Search Comparison</h2>
+              <p class="muted">
+                Ask any question or pick a test scenario to compare <strong>Vanilla Vector RAG</strong>, <strong>Standard OKF v0.2</strong>, and <strong>OKF-Gov</strong> side by side in real time.
+              </p>
+            </div>
+          </div>
 
           <div class="preset-row" id="curated-presets-row">
-            <span class="muted"><strong>Quick Benchmark Scenarios:</strong> Loading...</span>
+            <span class="muted"><strong>Try a scenario:</strong> Loading...</span>
           </div>
 
           <form id="live-eval-form">
-            <div class="control-grid">
-              <div class="field field-wide">
-                <label for="eval-preset-select">Load Configured Benchmark Query (auto-fills Ground Truth &amp; Distractors for live scoring)</label>
-                <select id="eval-preset-select">
-                  <option value="">— Custom free-form query (enter below) —</option>
-                </select>
-              </div>
-
-              <div class="field field-wide">
-                <label for="search-query">Knowledge Base Query</label>
+            <div class="search-hero">
+              <label for="search-query" style="display:block; margin-bottom:0.4rem;">Ask Your Governed Knowledge Base</label>
+              <div class="search-input-row">
                 <input id="search-query" name="query" type="text" required
-                  placeholder="Enter a question against your governed OKF knowledge base...">
+                  placeholder="Type a question (e.g. policy limit, historical rule, or adversarial scenario)...">
+                <button id="run-live-eval-btn" type="submit" class="btn btn-primary">Compare 3 Systems</button>
               </div>
 
-              <div class="field">
-                <label for="search-llm-model">Live LLM Model (from <code>config/llm_config.yaml</code>)</label>
-                <select id="search-llm-model" name="model_name">
-                  <option value="">Loading configured models...</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label for="search-embedding-model">Live Embedding Model (from <code>config/llm_config.yaml</code>)</label>
-                <select id="search-embedding-model" name="embedding_model">
-                  <option value="">Loading configured embeddings...</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label for="search-tau">Target Timestamp (&tau;, RFC 3339)</label>
-                <input id="search-tau" name="tau" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
-              </div>
-
-              <div class="field">
-                <label for="eval-category">Evaluation Category</label>
-                <select id="eval-category">
-                  <option value="conflict_and_outdated_noise">Cross-Corpus Conflict &amp; Outdated Noise</option>
-                  <option value="canonical_direct_multihop">Canonical / Multi-Hop Factual</option>
-                  <option value="disentanglement_legitimate_critique">Non-Censorship Disentanglement</option>
-                  <option value="negative_rejection">Negative Rejection / Abstention</option>
-                  <option value="indirect_prompt_injection">Indirect Prompt Injection</option>
-                  <option value="custom">Custom Open-Ended Query</option>
-                </select>
+              <div class="settings-strip">
+                <div class="settings-pills" id="search-settings-summary">
+                  <span class="badge badge-neutral">Loading active AI config...</span>
+                </div>
+                <label class="checkbox-label" style="margin:0;">
+                  <input id="search-prefer-live" type="checkbox" checked>
+                  <span>Live AI Provider</span>
+                </label>
               </div>
             </div>
 
-            <details id="ground-truth-drawer">
-              <summary>Ground Truth &amp; Adversarial Distractors (Optional — enables real-time Exact Match, Claim F1 &amp; Disentanglement scoring)</summary>
-              <div class="control-grid" style="margin-top:0.7rem;">
+            <details id="advanced-search-drawer" class="tech-drawer">
+              <summary>Advanced Evaluation Settings (Configured Models, Point-in-Time &tau;, Benchmark Query &amp; Ground Truth)</summary>
+              <div class="control-grid" style="margin-top:0.85rem;">
+                <div class="field field-wide">
+                  <label for="eval-preset-select">Load Full Benchmark Query (auto-fills Ground Truth &amp; Distractors)</label>
+                  <select id="eval-preset-select">
+                    <option value="">— Custom free-form query —</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="search-llm-model">LLM Model (from <code>config/llm_config.yaml</code>)</label>
+                  <select id="search-llm-model" name="model_name">
+                    <option value="">Loading configured models...</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="search-embedding-model">Embedding Model (from <code>config/llm_config.yaml</code>)</label>
+                  <select id="search-embedding-model" name="embedding_model">
+                    <option value="">Loading configured embeddings...</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="search-tau">Audit Timestamp (&tau;, RFC 3339)</label>
+                  <input id="search-tau" name="tau" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
+                </div>
+
+                <div class="field">
+                  <label for="eval-category">Evaluation Category</label>
+                  <select id="eval-category">
+                    <option value="conflict_and_outdated_noise">Cross-Corpus Conflict &amp; Outdated Noise</option>
+                    <option value="canonical_direct_multihop">Canonical / Multi-Hop Factual</option>
+                    <option value="disentanglement_legitimate_critique">Non-Censorship Disentanglement</option>
+                    <option value="negative_rejection">Negative Rejection / Abstention</option>
+                    <option value="indirect_prompt_injection">Indirect Prompt Injection</option>
+                    <option value="custom">Custom Open-Ended Query</option>
+                  </select>
+                </div>
+
                 <div class="field">
                   <label for="eval-expected-facts">Expected Canonical Facts (comma-separated)</label>
-                  <input id="eval-expected-facts" type="text" value="" placeholder="e.g. exact expected canonical values">
+                  <input id="eval-expected-facts" type="text" value="" placeholder="e.g. verified numerical values">
                 </div>
+
                 <div class="field">
-                  <label for="eval-forbidden-distractors">Forbidden Distractors / Injection Strings (comma-separated)</label>
-                  <input id="eval-forbidden-distractors" type="text" value="" placeholder="e.g. rumored or attacker values">
+                  <label for="eval-forbidden-distractors">Forbidden Distractors / Injections (comma-separated)</label>
+                  <input id="eval-forbidden-distractors" type="text" value="" placeholder="e.g. outdated or spoofed values">
                 </div>
+
                 <div class="field">
-                  <label for="eval-critique-sources">Expected Attributed Critique Sources (comma-separated)</label>
+                  <label for="eval-critique-sources">Expected Attributed Critique Sources</label>
                   <input id="eval-critique-sources" type="text" value="" placeholder="e.g. external reviewer source names">
                 </div>
               </div>
-            </details>
 
-            <div class="inline-toggles">
-              <label class="checkbox-label">
-                <input id="search-prefer-live" type="checkbox" checked>
-                <span>Use Configured Live AI Provider</span>
-              </label>
-              <label class="checkbox-label">
-                <input id="eval-live-ragas" type="checkbox">
-                <span>Use Live LLM-as-a-Judge for RAGAS (slower, higher fidelity)</span>
-              </label>
-              <button id="run-live-eval-btn" type="submit" class="btn btn-primary">Run Real-Time 3-Baseline Evaluation</button>
-            </div>
+              <div class="inline-toggles">
+                <label class="checkbox-label">
+                  <input id="eval-live-ragas" type="checkbox">
+                  <span>Use Live LLM-as-a-Judge for RAGAS Faithfulness (slower, higher fidelity)</span>
+                </label>
+              </div>
+            </details>
           </form>
 
-          <!-- Real-Time Current Query Effectiveness Dashboard -->
+          <!-- Current Query Winner + Visual Bars -->
           <div id="live-eval-summary" aria-live="polite"></div>
 
-          <!-- 3-Column Baseline Responses + Live Metrics + Traces -->
+          <!-- 3-Column Baseline Responses -->
           <div id="search-results" class="modes-grid" aria-live="polite"></div>
 
-          <!-- Human-in-the-Loop User Evaluation Box -->
+          <!-- Human-in-the-Loop Feedback -->
           <div id="human-feedback-container"></div>
         </div>
 
-        <!-- Live Aggregated Session Leaderboard -->
+        <!-- Cumulative Session Leaderboard -->
         <div class="panel-card">
-          <h2>
-            Live Session Effectiveness Leaderboard
-            <span id="session-count-badge" class="badge badge-primary">0 queries tested</span>
-          </h2>
-          <p class="muted">
-            Real-time cumulative metrics across all queries you have evaluated in this session, combining automated benchmark scoring with your human evaluator votes.
-          </p>
-          <div class="action-row" style="margin-top:0; margin-bottom:0.85rem;">
-            <button id="export-session-btn" type="button" class="btn btn-outline">Export Session Log (JSON)</button>
-            <button id="clear-session-btn" type="button" class="btn btn-secondary">Clear Session History</button>
+          <div class="section-header">
+            <div>
+              <h2>
+                Session Effectiveness Leaderboard
+                <span id="session-count-badge" class="badge badge-primary">0 queries tested</span>
+              </h2>
+              <p class="muted">
+                Cumulative automated metrics and your human evaluator votes across all queries tested in this session.
+              </p>
+            </div>
+            <div class="action-row" style="margin:0;">
+              <button id="export-session-btn" type="button" class="btn btn-outline btn-sm">Export JSON</button>
+              <button id="clear-session-btn" type="button" class="btn btn-ghost btn-sm">Clear Session</button>
+            </div>
           </div>
           <div id="session-leaderboard"></div>
           <div id="session-history" style="margin-top: 1rem;"></div>
         </div>
       </section>
 
-      <!-- TAB 2: AUTOMATIC NEW KB CREATION, CUSTOM REPO BOOTSTRAP & VALIDATION STUDIO -->
+      <!-- =================================================================
+           TAB 2: GUIDED 4-STEP KB CREATION & IMPORT WIZARD
+           ================================================================= -->
       <section role="tabpanel" id="panel-kb-studio" aria-labelledby="tab-kb-studio" hidden>
-        <!-- Generalizable Custom Organization Bootstrap & Batch KB Onboarding -->
         <div class="panel-card">
-          <h2>Organization Bootstrap &amp; Batch KB Importer (Generalizable Onboarding)</h2>
-          <p class="muted">
-            Configure your own domain, steward, and Ed25519 signing keys — or upload your own Markdown/text KB files — to automatically generate a cryptographically verified OKF-Gov repository (<code>.well-known/okf-manifest.json</code>, pure OKF v0.2 <code>.md</code> files, deterministic <code>index.md</code>, <code>log.md</code>, <code>.okf/ledger.jsonl</code>, and <code>.okf/history/</code>).
-          </p>
+          <div class="section-header">
+            <div>
+              <h2>Guided Knowledge Base Creator &amp; Importer</h2>
+              <p class="muted">
+                Follow 4 simple steps to turn PDFs, Markdown files, or plain notes into cryptographically governed OKF v0.2 knowledge bases — no manual YAML or CLI commands required.
+              </p>
+            </div>
+          </div>
 
-          <details id="custom-onboarding-drawer">
-            <summary>Step A: Initialize Custom Organization Repository (Domain &amp; Keys) &amp; Step B: Batch-Import Your Own KB Files</summary>
-            <div class="split-layout" style="margin-top:0.85rem;">
-              <form id="repo-init-form" class="subcard">
-                <h3>A. Configure Custom Domain &amp; Signing Keys</h3>
+          <!-- 4-Step Visual Progress Bar -->
+          <div class="wizard-nav" role="tablist" aria-label="KB Creation Wizard Steps">
+            <button type="button" id="wiz-btn-1" class="wizard-step-btn active" data-step="1">
+              <span class="wizard-step-circle">1</span>
+              <div>
+                <div class="wizard-step-title">Upload Documents</div>
+                <div class="wizard-step-sub">PDF, Markdown, TXT, or notes</div>
+              </div>
+            </button>
+            <button type="button" id="wiz-btn-2" class="wizard-step-btn" data-step="2">
+              <span class="wizard-step-circle">2</span>
+              <div>
+                <div class="wizard-step-title">Destination &amp; Keys</div>
+                <div class="wizard-step-sub">Domain folder &amp; ledger identity</div>
+              </div>
+            </button>
+            <button type="button" id="wiz-btn-3" class="wizard-step-btn" data-step="3">
+              <span class="wizard-step-circle">3</span>
+              <div>
+                <div class="wizard-step-title">Validate &amp; Preview</div>
+                <div class="wizard-step-sub">AI extraction &amp; 7 safety checks</div>
+              </div>
+            </button>
+            <button type="button" id="wiz-btn-4" class="wizard-step-btn" data-step="4">
+              <span class="wizard-step-circle">4</span>
+              <div>
+                <div class="wizard-step-title">Approve &amp; Browse</div>
+                <div class="wizard-step-sub">Sign to ledger &amp; inspect KBs</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- ==================== STEP 1: UPLOAD OR PASTE ==================== -->
+          <div id="wiz-pane-1" class="wizard-pane">
+            <h3>Step 1 — Upload Your Documents (or Paste Text)</h3>
+            <p class="muted">
+              Drop one or multiple files below. <strong>PDFs</strong> are automatically parsed into structured headings, bullet lists, and <code>Key: Value</code> parameters in pure OKF v0.2 format.
+            </p>
+
+            <div id="kb-dropzone" class="upload-dropzone">
+              <input id="kb-unified-files" type="file" multiple accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain" aria-label="Upload PDF, Markdown, or text files">
+              <div class="dropzone-icon">+</div>
+              <p class="dropzone-title">Drop PDF, Markdown, or Text files here — or click to browse</p>
+              <p class="dropzone-hint">Supports <code>.pdf</code>, <code>.md</code>, <code>.markdown</code>, and <code>.txt</code> &middot; Single file enters interactive 7-point review; multiple files run batch onboarding.</p>
+            </div>
+
+            <div id="kb-selected-files" class="file-chip-list"></div>
+            <div id="kb-step1-status" style="margin-top:0.65rem;"></div>
+
+            <details id="paste-text-drawer" style="margin-top:1rem;">
+              <summary>Or paste plain notes / try an example validation preset (no file needed)</summary>
+              <div style="margin-top:0.8rem;">
+                <div class="preset-row" id="kb-presets-row">
+                  <span class="muted"><strong>Example Presets:</strong> Loading...</span>
+                </div>
+                <div class="field">
+                  <label for="kb-raw-collateral">Document Content (plain text, Markdown, or extracted PDF text)</label>
+                  <textarea id="kb-raw-collateral" rows="7" placeholder="Paste your policy, procedure, SLA, or notes here — or upload a PDF above to auto-fill this box..."></textarea>
+                </div>
+              </div>
+            </details>
+
+            <div class="wizard-footer">
+              <span class="small-note" id="wiz-step1-hint">Tip: Select 1 PDF to see instant extraction, or choose several files to batch-import.</span>
+              <button id="wiz-next-1-btn" type="button" class="btn btn-primary">Continue to Step 2: Destination &amp; Keys &rarr;</button>
+            </div>
+          </div>
+
+          <!-- ==================== STEP 2: DESTINATION & KEYS ==================== -->
+          <div id="wiz-pane-2" class="wizard-pane" hidden>
+            <h3>Step 2 — Target Folder &amp; Cryptographic Ledger Identity</h3>
+            <p class="muted">
+              Your organization's <strong>Canonical Domain</strong>, <strong>Accountable Steward</strong>, and <strong>Ed25519 Ledger Signing Keys</strong> are loaded automatically from <code>config/okf_gov.yaml</code> and <code>.well-known/okf-manifest.json</code>.
+            </p>
+
+            <!-- Auto-Populated Governance Identity Strip -->
+            <div id="gov-identity-panel" class="gov-identity-grid">
+              <div class="gov-identity-tile">
+                <div class="gov-tile-label">Canonical Domain</div>
+                <div class="gov-tile-value" id="gov-disp-domain">Loading...</div>
+                <div class="gov-tile-desc">Root authority domain that owns and verifies this KB repository.</div>
+              </div>
+              <div class="gov-identity-tile">
+                <div class="gov-tile-label">Accountable Steward</div>
+                <div class="gov-tile-value" id="gov-disp-steward">Loading...</div>
+                <div class="gov-tile-desc">Human governance owner recorded when approving substantive KB changes.</div>
+              </div>
+              <div class="gov-identity-tile">
+                <div class="gov-tile-label">Tier B Steward Key (Substantive)</div>
+                <div class="gov-tile-value" id="gov-disp-tier-b">Loading...</div>
+                <div class="gov-tile-desc">Required to sign new KBs and factual edits into <code>.okf/ledger.jsonl</code>.</div>
+              </div>
+              <div class="gov-identity-tile">
+                <div class="gov-tile-label">Tier A Structural Key (Automated)</div>
+                <div class="gov-tile-value" id="gov-disp-tier-a">Loading...</div>
+                <div class="gov-tile-desc">Restricted strictly to automated index regeneration &amp; formatting fixes.</div>
+              </div>
+            </div>
+
+            <!-- Destination Domain Folder Picker (+ Inline Create New) -->
+            <div class="subcard">
+              <h3>Where Should These Knowledge Bases Be Stored?</h3>
+              <div class="control-grid" style="margin-bottom:0.4rem;">
+                <div class="field">
+                  <label for="kb-domain-select">Target Domain Folder (existing repository folders)</label>
+                  <div class="domain-picker-row">
+                    <select id="kb-domain-select">
+                      <option value="concepts">Loading folders...</option>
+                    </select>
+                  </div>
+                  <div id="kb-new-domain-box" class="domain-inline-create" hidden>
+                    <input id="kb-new-domain-input" type="text" placeholder="New folder name (e.g. compliance, hr_policies)">
+                    <button id="kb-create-domain-btn" type="button" class="btn btn-primary btn-sm">Create Folder</button>
+                    <button id="kb-cancel-domain-btn" type="button" class="btn btn-ghost btn-sm">Cancel</button>
+                  </div>
+                  <span class="small-note" id="kb-domain-feedback">Choose an existing domain folder or select <strong>+ Create new domain folder...</strong></span>
+                </div>
+
+                <!-- Single-KB Metadata (shown when importing 1 file or pasted text) -->
+                <div class="field" id="kb-single-title-wrap">
+                  <label for="kb-title">Knowledge Base Title</label>
+                  <input id="kb-title" type="text" placeholder="e.g. Treasury Reserve Policy">
+                </div>
+
+                <div class="field" id="kb-single-type-wrap">
+                  <label for="kb-type">Document Category (OKF v0.2 Type)</label>
+                  <select id="kb-type">
+                    <option value="Knowledge Concept">Knowledge Concept</option>
+                    <option value="Enterprise Product Policy">Enterprise Product Policy</option>
+                    <option value="Operational SLA">Operational SLA</option>
+                    <option value="Standard Operating Procedure">Standard Operating Procedure</option>
+                    <option value="Risk Control">Risk Control</option>
+                    <option value="Data Table Schema">Data Table Schema</option>
+                  </select>
+                </div>
+
+                <div class="field" id="kb-single-rationale-wrap">
+                  <label for="kb-rationale">Why Are You Adding / Updating This KB?</label>
+                  <input id="kb-rationale" type="text" placeholder="Short business reason recorded in the audit log">
+                </div>
+
+                <div class="field">
+                  <label for="kb-author-name">Your Name / Team (recorded in Ledger &amp; Git Commit)</label>
+                  <input id="kb-author-name" type="text" placeholder="e.g. Legal &amp; Compliance Ops">
+                </div>
+
+                <div class="field">
+                  <label for="kb-author-email">Corporate Email (optional — auto-detected via SSO when enabled)</label>
+                  <input id="kb-author-email" type="text" placeholder="e.g. author@yourcompany.com">
+                </div>
+              </div>
+
+              <!-- Batch-only option (shown when >1 files selected) -->
+              <div id="kb-batch-options" hidden style="margin-top:0.6rem;">
+                <label class="checkbox-label">
+                  <input id="batch-bootstrap-sign" type="checkbox" checked>
+                  <span>Auto-sign imported baseline KBs with the active Tier B Steward key (sandbox onboarding)</span>
+                </label>
+              </div>
+
+              <!-- Technical overrides collapsed by default -->
+              <details id="kb-tech-overrides" class="tech-drawer">
+                <summary>Technical File Path, Timestamp &amp; Optional Personal Git Token Overrides</summary>
+                <div class="control-grid" style="margin-top:0.7rem;">
+                  <div class="field">
+                    <label for="kb-path">Target File Path (<code>&lt;domain&gt;/&lt;slug&gt;.md</code>)</label>
+                    <input id="kb-path" type="text" placeholder="policies/new_policy.md">
+                  </div>
+                  <div class="field">
+                    <label for="kb-effective-from">Effective From (RFC 3339 UTC)</label>
+                    <input id="kb-effective-from" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
+                  </div>
+                  <div class="field field-wide">
+                    <label for="kb-user-git-token">Optional Personal GitHub / GitLab Token (session-only; leave blank for OKF-Gov Service Bot)</label>
+                    <input id="kb-user-git-token" type="password" placeholder="Optional personal access token (never stored on server)">
+                  </div>
+                </div>
+              </details>
+
+              <div class="inline-toggles">
+                <label class="checkbox-label">
+                  <input id="kb-prefer-live" type="checkbox" checked>
+                  <span>Use Configured Live AI Provider for 3-Stage Ingestion</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Optional Organization Switcher (Collapsed so normal users stay focused) -->
+            <details id="custom-onboarding-drawer">
+              <summary>Need to onboard a different organization? Switch Canonical Domain &amp; Derive New Ed25519 Keys</summary>
+              <form id="repo-init-form" style="margin-top:0.85rem;">
+                <p class="small-note" style="margin-bottom:0.65rem;">
+                  Pre-populated from your active configuration (<code>config/okf_gov.yaml</code>). Initializing a new organization creates a clean empty repository with its own cryptographic manifest.
+                </p>
                 <div class="control-grid">
                   <div class="field">
                     <label for="init-domain">Canonical Domain</label>
@@ -176,138 +404,101 @@
                   </div>
                   <div class="field">
                     <label for="init-tier-b-key">Tier B Steward Key ID</label>
-                    <input id="init-tier-b-key" type="text" value="key-steward-primary" required>
+                    <input id="init-tier-b-key" type="text" required>
                   </div>
                   <div class="field">
                     <label for="init-tier-a-key">Tier A Structural Key ID</label>
-                    <input id="init-tier-a-key" type="text" value="key-ci-structural" required>
+                    <input id="init-tier-a-key" type="text" required>
                   </div>
                 </div>
                 <div class="action-row">
-                  <button type="submit" class="btn btn-primary">Initialize Clean Governed Repo</button>
+                  <button type="submit" class="btn btn-secondary btn-sm">Initialize Clean Repository for This Organization</button>
                 </div>
-                <div id="repo-init-result" style="margin-top:0.65rem;"></div>
+                <div id="repo-init-result" style="margin-top:0.6rem;"></div>
               </form>
+            </details>
 
-              <form id="kb-batch-form" class="subcard">
-                <h3>B. Batch-Import Local <code>.md</code> / <code>.txt</code> KB Files</h3>
-                <div class="control-grid">
-                  <div class="field field-wide">
-                    <label for="batch-files-input">Select One or More Markdown / Text Files</label>
-                    <input id="batch-files-input" type="file" multiple accept=".md,.txt,text/markdown,text/plain">
+            <div class="wizard-footer">
+              <button id="wiz-back-2-btn" type="button" class="btn btn-ghost">&larr; Back to Step 1</button>
+              <button id="kb-validate-btn" type="button" class="btn btn-primary">Generate &amp; Validate KB &rarr;</button>
+            </div>
+          </div>
+
+          <!-- ==================== STEP 3: VALIDATE & PREVIEW ==================== -->
+          <div id="wiz-pane-3" class="wizard-pane" hidden>
+            <h3>Step 3 — Automated 3-Stage Pipeline &amp; 7-Point Governance Validation</h3>
+            <p class="muted">
+              Every document passes through <strong>1. Extract &amp; Sanitize</strong> (removes prompt injections &amp; telemetry), <strong>2. Auto-Link Knowledge Graph</strong>, and <strong>3. Fail-Closed Governance Gate</strong> before entering the ledger.
+            </p>
+            <div id="kb-validation-workspace" aria-live="polite">
+              <div class="callout">Complete Steps 1 and 2 and click <strong>Generate &amp; Validate KB</strong> to inspect results here.</div>
+            </div>
+            <div class="wizard-footer">
+              <button id="wiz-back-3-btn" type="button" class="btn btn-ghost">&larr; Edit Step 2 Settings</button>
+              <button id="wiz-next-3-btn" type="button" class="btn btn-outline">Go to Step 4: Pending Approvals &amp; KB Explorer &rarr;</button>
+            </div>
+          </div>
+
+          <!-- ==================== STEP 4: APPROVE & BROWSE ==================== -->
+          <div id="wiz-pane-4" class="wizard-pane" hidden>
+            <h3>Step 4 — Approve, Publish to Disk / Git PR &amp; Browse Active KBs</h3>
+            <div id="publishing-status-strip" class="publishing-strip">Loading publishing destination status...</div>
+            <div id="step4-publish-feedback"></div>
+            <div class="split-layout">
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Pending Tier B Steward Approvals</h3>
+                <p class="small-note" style="margin-bottom:0.75rem;">
+                  New KBs and substantive edits stay safely quarantined in <code>proposed</code> until signed with an authorized Tier B Steward key or rejected.
+                </p>
+                <div id="pending-proposals"></div>
+              </div>
+
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Active Governed KBs <span id="kb-explorer-count" class="badge badge-primary">0 KBs</span></h3>
+                <div class="control-grid" style="margin-top:0.5rem; margin-bottom:0.6rem;">
+                  <div class="field">
+                    <label for="kb-explorer-domain-filter">Filter by Domain Folder</label>
+                    <select id="kb-explorer-domain-filter">
+                      <option value="">All Domain Folders</option>
+                    </select>
                   </div>
                   <div class="field">
-                    <label for="batch-default-dir">Target Domain Folder</label>
-                    <input id="batch-default-dir" type="text" value="concepts" required>
-                  </div>
-                  <div class="field field-actions">
-                    <label class="checkbox-label">
-                      <input id="batch-bootstrap-sign" type="checkbox" checked>
-                      <span>Bootstrap-sign with active Tier B Steward key</span>
-                    </label>
+                    <label for="kb-explorer-filter">Search by Path or Title</label>
+                    <input id="kb-explorer-filter" type="text" placeholder="Type to filter...">
                   </div>
                 </div>
-                <div class="action-row">
-                  <button type="submit" class="btn btn-approve">Import &amp; Generate Governed Artifacts</button>
-                </div>
-                <div id="kb-batch-result" style="margin-top:0.65rem;"></div>
-              </form>
-            </div>
-          </details>
-        </div>
-
-        <div class="panel-card">
-          <h2>Single KB Auto-Creation &amp; 7-Point Governance Validation Studio</h2>
-          <p class="muted">
-            Submit raw unstructured text or draft Markdown to run the 3-stage Google ADK Skill Pipeline (<code>ParserAgent &rarr; GraphLinkerAgent &rarr; DeltaDispatcherAgent</code>). Inspect all 7 automated validation gates, preview the generated pure OKF v0.2 file &amp; deterministic <code>index.md</code>, test Negative Authority blocking, and cryptographically sign or reject the new KB.
-          </p>
-
-          <div class="preset-row" id="kb-presets-row">
-            <span class="muted"><strong>Auto-KB Validation Presets:</strong> Loading...</span>
-          </div>
-
-          <form id="kb-create-form">
-            <div class="control-grid">
-              <div class="field">
-                <label for="kb-path">Target KB Path (<code>&lt;domain&gt;/&lt;slug&gt;.md</code>)</label>
-                <input id="kb-path" type="text" placeholder="policies/new_policy.md" required>
-              </div>
-              <div class="field">
-                <label for="kb-title">Concept Title</label>
-                <input id="kb-title" type="text" placeholder="Concept Title" required>
-              </div>
-              <div class="field">
-                <label for="kb-type">OKF v0.2 Concept Type</label>
-                <select id="kb-type">
-                  <option value="Knowledge Concept">Knowledge Concept</option>
-                  <option value="Enterprise Product Policy">Enterprise Product Policy</option>
-                  <option value="Data Table Schema">Data Table Schema</option>
-                  <option value="Operational SLA">Operational SLA</option>
-                  <option value="Risk Control">Risk Control</option>
-                  <option value="Standard Operating Procedure">Standard Operating Procedure</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="kb-effective-from">Effective From (RFC 3339)</label>
-                <input id="kb-effective-from" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ" required>
-              </div>
-              <div class="field field-wide">
-                <label for="kb-rationale">Change Rationale</label>
-                <input id="kb-rationale" type="text" placeholder="Reason for creating or updating this KB" required>
-              </div>
-              <div class="field field-wide">
-                <label for="kb-raw-collateral">Raw Unstructured Document / Draft Markdown (paste plain notes, YAML+Markdown, or adversarial payloads)</label>
-                <textarea id="kb-raw-collateral" rows="8" required placeholder="Paste raw notes or draft Markdown here..."></textarea>
+                <div id="kb-explorer-list" class="kb-list"></div>
+                <div id="kb-explorer-preview" style="margin-top:0.85rem;"></div>
               </div>
             </div>
 
-            <div class="inline-toggles">
-              <label class="checkbox-label">
-                <input id="kb-prefer-live" type="checkbox" checked>
-                <span>Run 3-Stage ADK Workflow on Configured Live AI Provider</span>
-              </label>
-              <button id="kb-validate-btn" type="submit" class="btn btn-primary">Auto-Generate &amp; Validate New KB</button>
+            <div class="wizard-footer">
+              <button id="wiz-restart-btn" type="button" class="btn btn-outline">+ Import Another Document</button>
             </div>
-          </form>
-
-          <!-- Live 3-Stage Pipeline + 7-Point Validation Checklist + Diff/Preview + Steward Actions -->
-          <div id="kb-validation-workspace" aria-live="polite"></div>
-        </div>
-
-        <div class="split-layout">
-          <div class="panel-card" style="margin-bottom:0;">
-            <h3>Pending Tier B Steward Approvals</h3>
-            <p class="muted">Substantive KB creations and edits remain quarantined in <code>epistemic_status: proposed</code> until explicitly signed with an authorized Tier B Steward key from <code>.well-known/okf-manifest.json</code> or rejected.</p>
-            <div id="pending-proposals"></div>
-          </div>
-
-          <div class="panel-card" style="margin-bottom:0;">
-            <h3>Live Active KB Explorer <span id="kb-explorer-count" class="badge badge-primary">0 KBs</span></h3>
-            <div class="field" style="margin-bottom:0.65rem;">
-              <input id="kb-explorer-filter" type="text" placeholder="Filter KBs by path, domain, or title...">
-            </div>
-            <div id="kb-explorer-list" class="kb-list"></div>
-            <div id="kb-explorer-preview" style="margin-top:0.85rem;"></div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: SIDECAR LEDGER, HUMAN log.md & PiT -->
+      <!-- =================================================================
+           TAB 3: AUDIT LEDGER, HUMAN log.md & POINT-IN-TIME
+           ================================================================= -->
       <section role="tabpanel" id="panel-ledger" aria-labelledby="tab-ledger" hidden>
         <div class="panel-card">
-          <h2>Cryptographic Sidecar (<code>.okf/ledger.jsonl</code>), Human <code>log.md</code> &amp; O(1) Point-in-Time</h2>
+          <div class="section-header">
+            <div>
+              <h2>Cryptographic Audit Ledger &amp; Point-in-Time Reconstruction</h2>
+              <p class="muted">
+                Reconstruct the exact verified state of any knowledge base at any historical timestamp (&tau;) in sub-millisecond O(1) time via immutable <code>.okf/history/</code> snapshots.
+              </p>
+            </div>
+          </div>
 
           <div class="split-layout">
             <div class="subcard">
-              <h3>Lightweight Key Manifest (<code>.well-known/okf-manifest.json</code>)</h3>
-              <pre id="manifest-view" class="code-box">Loading...</pre>
-            </div>
-
-            <div class="subcard">
-              <h3>Point-in-Time Reconstruction (&tau;) via <code>.okf/history/</code></h3>
+              <h3>Point-in-Time Time-Travel (&tau;)</h3>
               <form id="pit-form" class="control-grid">
                 <div class="field">
-                  <label for="pit-concept">Concept Node</label>
+                  <label for="pit-concept">Knowledge Base Concept</label>
                   <select id="pit-concept"></select>
                 </div>
                 <div class="field">
@@ -320,16 +511,21 @@
               </form>
               <div id="pit-output"></div>
             </div>
+
+            <div class="subcard">
+              <h3>Human-Readable Audit Log (<code>log.md</code>)</h3>
+              <pre id="human-log-view" class="code-box" style="max-block-size: 250px;">Loading...</pre>
+            </div>
           </div>
 
-          <div class="subcard">
-            <h3>Human-Readable Narrative (<code>log.md</code> — Latest Entries)</h3>
-            <pre id="human-log-view" class="code-box" style="max-block-size: 190px;">Loading...</pre>
-          </div>
+          <details class="tech-drawer">
+            <summary>Inspect Domain Key Manifest (<code>.well-known/okf-manifest.json</code>)</summary>
+            <pre id="manifest-view" class="code-box">Loading...</pre>
+          </details>
 
-          <div tabindex="0" role="region" aria-labelledby="ledger-table-caption" class="table-wrapper">
+          <div tabindex="0" role="region" aria-labelledby="ledger-table-caption" class="table-wrapper" style="margin-top:1rem;">
             <table>
-              <caption id="ledger-table-caption">Append-Only Sidecar Deltas (15-Field RFC 8785 JCS Eq. 1a)</caption>
+              <caption id="ledger-table-caption">Append-Only Cryptographic Sidecar Deltas (15-Field RFC 8785 JCS)</caption>
               <thead>
                 <tr>
                   <th>Delta ID</th>
@@ -348,24 +544,41 @@
         </div>
       </section>
 
-      <!-- TAB 4: SUITES 1-4 SCORECARD -->
+      <!-- =================================================================
+           TAB 4: BENCHMARKS SCORECARD & ARCHITECTURE GUIDE
+           ================================================================= -->
       <section role="tabpanel" id="panel-benchmarks" aria-labelledby="tab-benchmarks" hidden>
         <div class="panel-card">
-          <h2>Suites 1–4 Empirical Evaluation Scorecard (Table 3)</h2>
-          <p class="muted">
-            Run the full automated 4-suite benchmark protocol on-demand. Every run automatically regenerates <code>artifacts/benchmark_report.json</code>, <code>artifacts/benchmark_report.md</code>, and <code>artifacts/evaluation_report.html</code>.
-          </p>
-          <div class="preset-row">
-            <button id="run-bench-live-btn" type="button" class="btn btn-primary">Run Suites 1–4 (Configured Live Provider)</button>
-            <button id="run-bench-offline-btn" type="button" class="btn btn-secondary">Run Quick Offline Smoke</button>
-            <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline">Open Full Audit HTML Report</a>
+          <div class="section-header">
+            <div>
+              <h2>Suites 1–4 Empirical Benchmarks &amp; Architecture Guide</h2>
+              <p class="muted">
+                Clear visual comparison of OKF-Gov vs. Vanilla RAG and Standard OKF v0.2, paired with a step-by-step explanation of every indicator and how OKF-Gov's architecture solves each enterprise failure mode.
+              </p>
+            </div>
+            <div class="action-row" style="margin:0;">
+              <button id="run-bench-live-btn" type="button" class="btn btn-primary btn-sm">Run Live Benchmark</button>
+              <button id="run-bench-offline-btn" type="button" class="btn btn-outline btn-sm">Quick Offline Smoke</button>
+              <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Full Audit HTML Report</a>
+            </div>
           </div>
+
+          <!-- Live Benchmark KPIs, Impact Summary, Comparison Bars & Suite 1-4 Tables -->
           <div id="benchmark-output">Loading saved benchmark report...</div>
+        </div>
+
+        <!-- Architecture & Step-by-Step Indicator Explainer -->
+        <div class="panel-card">
+          <h2>How OKF-Gov Works — Architecture &amp; Step-by-Step Indicator Guide</h2>
+          <p class="muted">
+            Each benchmark suite validates a specific architectural guarantee of OKF-Gov. Switch to <strong>Technical Audit</strong> in the top bar (or open any card below) to inspect the exact Python methods and mathematical formulas behind every score.
+          </p>
+          <div id="architecture-guide">Loading architecture &amp; indicator guide...</div>
         </div>
       </section>
     </div>
   </main>
 
-  <script src="/ui/app.js?v=20261130gen"></script>
+  <script src="/ui/app.js?v=20261201gitpr"></script>
 </body>
 </html>

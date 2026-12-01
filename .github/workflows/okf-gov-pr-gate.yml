@@ -1,0 +1,59 @@
+name: OKF-Gov Strict PR Gate & Steward Promotion
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      repo_dir:
+        description: "Target OKF-Gov repository directory inside this repo"
+        required: true
+        default: "artifacts/okf_wiki_repo"
+      proposal_path:
+        description: "Path to staged proposal metadata (.okf/proposals/<id>.json)"
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install OKF-Gov
+        run: pip install -e .
+      - name: Strict Working-Tree Integrity & Full-Ledger Verification
+        run: |
+          python -m okf_gov.cli verify --target artifacts/okf_wiki_repo --strict-working-tree
+
+  promote_proposal:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install OKF-Gov
+        run: pip install -e .
+      - name: Promote Staged Proposal into Full Ledger & Progressive Indexes
+        run: |
+          python -m okf_gov.cli promote-proposal \
+            --target "${{ inputs.repo_dir }}" \
+            --proposal "${{ inputs.proposal_path }}"
+          python -m okf_gov.cli verify \
+            --target "${{ inputs.repo_dir }}" \
+            --strict-working-tree
+      - name: Commit Full-Ledger & Index Update Back to Branch
+        run: |
+          git config user.name "OKF-Gov Governance Bot"
+          git config user.email "okf-gov-bot@noreply.local"
+          git add "${{ inputs.repo_dir }}"
+          git commit -m "okf(steward): promote ${{ inputs.proposal_path }} into full ledger & indexes"
+          git push

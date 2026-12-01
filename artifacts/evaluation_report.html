@@ -58,98 +58,175 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Header / Hero */
+    /* Calm Editorial Header */
     .hero {
-      background: linear-gradient(135deg, #071024 0%, #0f1f44 55%, #162d63 100%);
-      color: #ffffff;
-      padding: 2.75rem 1.5rem 2.35rem;
-      border-bottom: 4px solid #38bdf8;
+      background: #ffffff;
+      color: var(--ink);
+      padding: 1.8rem 1.5rem 1.45rem;
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
-    .hero-inner { max-width: 1220px; margin: 0 auto; }
+    .hero-inner { max-width: 1360px; margin: 0 auto; }
+    .hero-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
     .hero-eyebrow {
-      display: inline-block;
-      font-size: 0.8rem;
-      letter-spacing: 0.07em;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.76rem;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
-      background: #071024;
-      color: #bae6fd;
-      border: 1px solid #38bdf8;
-      padding: 0.3rem 0.8rem;
+      background: #eff6ff;
+      color: #1e3a8a;
+      border: 1px solid #bfdbfe;
+      padding: 0.25rem 0.75rem;
       border-radius: 999px;
-      margin-bottom: 0.9rem;
+      font-weight: 800;
+    }
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      background: #f1f5f9;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 0.2rem;
+      gap: 0.15rem;
+    }
+    .view-switch-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 0.78rem;
       font-weight: 700;
+      padding: 0.34rem 0.82rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .view-switch-btn[aria-pressed="true"] {
+      background: #ffffff;
+      color: #1e3a8a;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }
     .hero h1 {
-      margin: 0 0 0.7rem;
-      font-size: clamp(1.6rem, 2.7vw, 2.3rem);
-      line-height: 1.22;
+      margin: 0 0 0.45rem;
+      font-size: clamp(1.45rem, 2.4vw, 2rem);
+      line-height: 1.24;
       letter-spacing: -0.02em;
-      color: #ffffff;
+      color: var(--ink);
     }
     .hero p.lead {
-      margin: 0 0 1.45rem;
+      margin: 0 0 1.1rem;
       max-width: 920px;
-      color: #f1f5f9;
-      font-size: 1.02rem;
+      color: var(--muted);
+      font-size: 0.96rem;
     }
     .meta-strip {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.65rem;
-      font-size: 0.85rem;
+      gap: 0.5rem;
+      font-size: 0.8rem;
     }
     .meta-pill {
-      background: #071024;
-      border: 1px solid #64748b;
-      padding: 0.38rem 0.78rem;
-      border-radius: 8px;
-      color: #f8fafc;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      padding: 0.3rem 0.68rem;
+      border-radius: 999px;
+      color: var(--ink-secondary);
+      font-weight: 600;
     }
     .meta-pill code {
       background: transparent;
       border: none;
       padding: 0;
-      color: #7dd3fc;
+      color: #1e3a8a;
       font-family: var(--mono);
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-
-    /* Sticky Navigation */
-    .toc-bar {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: #ffffff;
-      border-bottom: 2px solid var(--border);
-    }
-    .toc-inner {
-      max-width: 1220px;
-      margin: 0 auto;
-      padding: 0.7rem 1.5rem;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem 0.9rem;
-      font-size: 0.86rem;
+      font-size: 0.79rem;
       font-weight: 700;
     }
-    .toc-inner a {
+
+    /* Two-Column Report Shell with Sticky Left TOC */
+    .report-shell {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 1.75rem 1.5rem 4rem;
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      gap: 1.75rem;
+      align-items: start;
+    }
+    .sidebar-nav {
+      position: sticky;
+      top: 1.25rem;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.9rem 0.7rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .sidebar-title {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      padding: 0.15rem 0.6rem 0.5rem;
+    }
+    .sidebar-nav a {
+      display: block;
       color: var(--ink-secondary);
       text-decoration: none;
-      padding: 0.25rem 0.55rem;
-      border-radius: 6px;
-      transition: background 0.15s, color 0.15s;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.44rem 0.62rem;
+      border-radius: 8px;
+      margin-bottom: 0.12rem;
+      transition: background 0.14s, color 0.14s;
     }
-    .toc-inner a:hover,
-    .toc-inner a:focus-visible {
-      background: var(--primary-soft);
-      color: var(--primary);
+    .sidebar-nav a:hover,
+    .sidebar-nav a:focus-visible {
+      background: #eff6ff;
+      color: #1e3a8a;
       outline: 2px solid var(--primary-accent);
-      outline-offset: 1px;
+      outline-offset: -2px;
     }
-
-    /* Main Layout */
-    .container { max-width: 1220px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+    .container { min-width: 0; }
+    .arch-svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin-top: 0.75rem;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.85rem;
+    }
+    .arch-svg-wrap svg {
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+      display: block;
+    }
+    @media (max-width: 1040px) {
+      .report-shell {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+      .sidebar-nav {
+        position: static;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        align-items: center;
+      }
+      .sidebar-title { width: 100%; }
+      .sidebar-nav a { display: inline-block; margin-bottom: 0; }
+    }
     section { margin-bottom: 2.6rem; scroll-margin-top: 4.5rem; }
     .card {
       background: var(--surface);
@@ -594,47 +671,55 @@
     }
 
     @media print {
-      .toc-bar, .copy-btn { display: none; }
+      .sidebar-nav, .view-switch, .copy-btn { display: none; }
+      .report-shell { display: block; padding: 0; }
       body { background: #ffffff; }
       .card, .kpi, .trace-step { box-shadow: none; break-inside: avoid; }
     }
   </style>
 </head>
-<body>
+<body data-view-mode="guided">
   <header class="hero">
     <div class="hero-inner">
-      <div class="hero-eyebrow">OKF-Gov Alpha (0.4.0-alpha) &bull; Auto-Updated Audit-Grade Trace &amp; Empirical Report</div>
-      <h1>OKF-Gov Empirical Evaluation: End-to-End Call Traces, Payloads, Scoring Mechanics &amp; Results</h1>
+      <div class="hero-top-row">
+        <div class="hero-eyebrow">OKF-Gov Alpha (0.4.0-alpha) &bull; Auto-Updated Empirical &amp; Audit Report</div>
+        <div class="view-switch" role="group" aria-label="Report detail level">
+          <button id="report-view-guided" type="button" class="view-switch-btn" aria-pressed="true" onclick="setReportViewMode('guided')">Guided View</button>
+          <button id="report-view-tech" type="button" class="view-switch-btn" aria-pressed="false" onclick="setReportViewMode('technical')">Full Technical Trace</button>
+        </div>
+      </div>
+      <h1>OKF-Gov Empirical Evaluation &amp; Architectural Audit Report</h1>
       <p class="lead">
-        Complete engineering and scientific trace of the <strong>live</strong> Four-Suite Evaluation Protocol (<strong>Table 3 of the Preprint</strong>). Every section documents the exact <strong>Python classes and methods invoked</strong>, <strong>input payloads transmitted</strong>, <strong>output objects received</strong>, <strong>mathematical scoring rules</strong>, <strong>empirical outcomes</strong>, and <strong>step-by-step reproduction commands</strong>. Regenerated automatically on every <code>pytest</code> and benchmark execution.
+        Clear executive scorecard and complete engineering trace of the <strong>live</strong> Four-Suite Evaluation Protocol (<strong>Table 3</strong>). Use <strong>Guided View</strong> for clean visual summaries and step-by-step architecture context, or click <strong>Full Technical Trace</strong> to expand every Python method call, payload, and on-disk cryptographic proof.
       </p>
       <div class="meta-strip">
-        <span class="meta-pill">Benchmark Timestamp: <code>2026-12-01T00:45:08Z</code></span>
-        <span class="meta-pill">LLM Backend: <code>agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)</code></span>
+        <span class="meta-pill">Timestamp: <code>2026-12-01T00:45:08Z</code></span>
+        <span class="meta-pill">LLM: <code>agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)</code></span>
         <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code></span>
-        <span class="meta-pill">Stage 3 Reranker: <code>agents_platform_batch_reranker (gemini-4-hydrogen)</code></span>
+        <span class="meta-pill">Reranker: <code>agents_platform_batch_reranker (gemini-4-hydrogen)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
-        <span class="meta-pill">Bundle: <code>80 concepts / 81 deltas / 80 queries</code></span>
-        <span class="meta-pill">Latest Pytest: <code>22 passed, 0 skipped, 0 failed (2026-12-01T00:17:41Z)</code></span>
+        <span class="meta-pill">Scale: <code>80 concepts / 81 deltas / 80 queries</code></span>
+        <span class="meta-pill">Latest Pytest: <code>31 passed, 0 skipped, 0 failed (2026-12-01T21:01:41Z)</code></span>
       </div>
     </div>
   </header>
 
-  <nav class="toc-bar" aria-label="Report sections">
-    <div class="toc-inner">
+  <div class="report-shell">
+    <aside class="sidebar-nav" aria-label="Report sections">
+      <div class="sidebar-title">Report Sections</div>
       <a href="#summary">1. Executive Summary</a>
-      <a href="#pytest-status">Pytest Status</a>
-      <a href="#entrypoints">2. Codebase Map &amp; Setup Trace</a>
-      <a href="#suite1">3. Suite 1 (Retrieval &amp; Disentanglement)</a>
-      <a href="#suite2">4. Suite 2 (Bitemporal &amp; Scaling)</a>
+      <a href="#architecture">Architecture Map</a>
+      <a href="#pytest-status">Pytest Verification</a>
+      <a href="#entrypoints">2. Setup &amp; Codebase Map</a>
+      <a href="#suite1">3. Suite 1 (Retrieval &amp; Security)</a>
+      <a href="#suite2">4. Suite 2 (Bitemporal Scaling)</a>
       <a href="#suite3">5. Suite 3 (Tamper Rejection)</a>
-      <a href="#suite4">6. Suite 4 (ADK Ingestion &amp; Tier A/B)</a>
+      <a href="#suite4">6. Suite 4 (ADK &amp; Tier A/B)</a>
       <a href="#evidence">7. On-Disk Evidence</a>
       <a href="#reproduce">8. How to Reproduce</a>
-    </div>
-  </nav>
+    </aside>
 
-  <main class="container">
+    <main class="container">
     <!-- 1. EXECUTIVE SUMMARY -->
     <section id="summary">
       <div class="kpi-grid">
@@ -698,20 +783,87 @@
         </div>
       </div>
 
+      <div class="card" id="architecture">
+        <h2>How OKF-Gov Works — Architecture &rarr; Benchmark Proof</h2>
+        <p class="section-subtitle">
+          Visual mapping connecting each enterprise AI reliability failure mode to the exact OKF-Gov architectural control and the benchmark suite that measures it.
+        </p>
+        <div class="arch-svg-wrap">
+          <svg viewBox="0 0 960 280" role="img" aria-label="OKF-Gov Architecture to Benchmark Mapping">
+            <defs>
+              <marker id="rpt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+            </defs>
+            <text x="140" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#475569">1. ENTERPRISE PROBLEM</text>
+            <text x="480" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">2. OKF-GOV ARCHITECTURAL CONTROL</text>
+            <text x="820" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#064e3b">3. MEASURED PROOF</text>
+
+            <rect x="16" y="38" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
+            <text x="140" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Conflicting Docs &amp; Prompt Injections</text>
+            <text x="140" y="75" text-anchor="middle" font-size="10.5" fill="#92400e">Drafts &amp; rumors override official policy</text>
+            <line x1="264" y1="62" x2="318" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="322" y="38" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+            <text x="480" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">3-Stage Deterministic Retriever + Compartments A/B</text>
+            <text x="480" y="75" text-anchor="middle" font-size="10.5" fill="#1e40af">Verified canonical facts separated from attributed external notes</text>
+            <line x1="638" y1="62" x2="692" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="696" y="38" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+            <text x="820" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 1: Claim F1 0.973 &bull; EM 90.0%</text>
+            <text x="820" y="75" text-anchor="middle" font-size="10.5" fill="#047857">100% Injection Guard &bull; 265.5 Mean Tokens</text>
+
+            <rect x="16" y="98" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
+            <text x="140" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Retroactive &amp; Point-in-Time Audits</text>
+            <text x="140" y="135" text-anchor="middle" font-size="10.5" fill="#92400e">What policy was legally active at date &tau;?</text>
+            <line x1="264" y1="122" x2="318" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="322" y="98" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+            <text x="480" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Append-Only Sidecar + O(1) .okf/history/ Snapshots</text>
+            <text x="480" y="135" text-anchor="middle" font-size="10.5" fill="#1e40af">SQLite B-tree interval index + pure OKF v0.2 files</text>
+            <line x1="638" y1="122" x2="692" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="696" y="98" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+            <text x="820" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 2: P95 T_PiT 0.426 ms</text>
+            <text x="820" y="135" text-anchor="middle" font-size="10.5" fill="#047857">100% OKF v0.2 Backward Compatible</text>
+
+            <rect x="16" y="158" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+            <text x="140" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Silent File Tampering &amp; Key Forgery</text>
+            <text x="140" y="195" text-anchor="middle" font-size="10.5" fill="#991b1b">Unauthorized disk edits or forged YAML headers</text>
+            <line x1="264" y1="182" x2="318" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="322" y="158" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+            <text x="480" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">15-Field RFC 8785 JCS + Ed25519 Fail-Closed Gate</text>
+            <text x="480" y="195" text-anchor="middle" font-size="10.5" fill="#1e40af">Validates SHA-256 bytes, hash chain, &amp; key lifecycle</text>
+            <line x1="638" y1="182" x2="692" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="696" y="158" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+            <text x="820" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 3: 100% Blocked (7/7)</text>
+            <text x="820" y="195" text-anchor="middle" font-size="10.5" fill="#047857">Zero Silent Downgrade; Past Audits Preserved</text>
+
+            <rect x="16" y="218" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
+            <text x="140" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Uncontrolled AI Self-Edits to Policies</text>
+            <text x="140" y="255" text-anchor="middle" font-size="10.5" fill="#991b1b">AI agents silently altering numbers or rules</text>
+            <line x1="264" y1="242" x2="318" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="322" y="218" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+            <text x="480" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Bounded Autonomy: 3-Stage ADK + AST Tier A/B Gate</text>
+            <text x="480" y="255" text-anchor="middle" font-size="10.5" fill="#1e40af">Formatting/index = Tier A; any prose/number edit = Tier B</text>
+            <line x1="638" y1="242" x2="692" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
+            <rect x="696" y="218" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+            <text x="820" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 4: 100% Tier A/B Accuracy</text>
+            <text x="820" y="255" text-anchor="middle" font-size="10.5" fill="#047857">0 Substantive Leaks &bull; 100% Lossless</text>
+          </svg>
+        </div>
+      </div>
+
       
       <div class="card" id="pytest-status">
         <h3>
           Automated Pytest Verification Status
-          <span class="badge badge-ok">ALL GREEN (22 passed, 0 skipped)</span>
+          <span class="badge badge-ok">ALL GREEN (31 passed, 0 skipped)</span>
         </h3>
         <p class="section-subtitle" style="margin-bottom:0.8rem;">
           Auto-updated by <code>tests/conftest.py :: pytest_sessionfinish()</code> on every <code>pytest</code> run.
-          Last run: <code>2026-12-01T00:17:41Z</code> &bull; Duration: <code>48.37s</code> &bull;
-          Total collected: <strong>22</strong> (<strong>22</strong> passed, <strong>0</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
+          Last run: <code>2026-12-01T21:01:41Z</code> &bull; Duration: <code>56.64s</code> &bull;
+          Total collected: <strong>31</strong> (<strong>31</strong> passed, <strong>0</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
           Invocation: <code>pytest -vv</code>.
         </p>
-        <details>
-          <summary>Inspect All 22 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
+        <details class="tech-drawer">
+          <summary>Inspect All 31 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
           <div class="table-wrap" style="margin-top:0.75rem;margin-bottom:0.25rem;">
             <table>
               <thead>
@@ -722,28 +874,37 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td><code>tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">143.1 ms</td></tr>
-              <tr><td><code>tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">99.3 ms</td></tr>
-              <tr><td><code>tests/test_adk_agents.py::test_fastapi_alpha_endpoints</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">942.5 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">128.7 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.1 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.3 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.2 ms</td></tr>
-              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">94.9 ms</td></tr>
-              <tr><td><code>tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">4775.9 ms</td></tr>
-              <tr><td><code>tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">39.2 ms</td></tr>
-              <tr><td><code>tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.7 ms</td></tr>
+                <tr><td><code>tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">138.6 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">105.1 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_fastapi_alpha_endpoints</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">935.0 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">127.7 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.4 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">43.3 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.9 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">95.1 ms</td></tr>
+              <tr><td><code>tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">4719.3 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">39.9 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.9 ms</td></tr>
               <tr><td><code>tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.8 ms</td></tr>
-              <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1754.4 ms</td></tr>
-              <tr><td><code>tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">37055.2 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1750.0 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41680.4 ms</td></tr>
               <tr><td><code>tests/test_metric_semantics.py::test_higher_is_better_and_lower_is_better_decouple_sign_from_desirability</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.3 ms</td></tr>
-              <tr><td><code>tests/test_metric_semantics.py::test_ragas_contextual_tradeoff_vs_true_regression</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_ragas_contextual_tradeoff_vs_true_regression</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.2 ms</td></tr>
               <tr><td><code>tests/test_metric_semantics.py::test_find_best_baselines_and_suite1_impact_summary</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.2 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">38.8 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">51.6 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1267.9 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">193.4 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">212.7 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">33.8 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">53.3 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1283.2 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_extract_pdf_bytes_to_pure_okf_v02_markdown</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">25.5 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_import_kb_directory_supports_pdf_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.8 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_fastapi_pdf_extract_and_multipart_batch_upload</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1412.6 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_fastapi_domain_folders_and_config_identity</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">775.2 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_persist_approved_concept_to_disk_and_strict_working_tree_verify</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">16.3 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_cli_promote_proposal_updates_full_ledger_and_indexes</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">19.0 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_github_draft_pr_then_steward_promotion_commits_full_ledger_and_human_author</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">19.8 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_gitlab_signed_full_ledger_merge_request</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">16.0 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_fastapi_approve_save_disk_dry_run_pr_and_zip_bundle</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1075.4 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">192.5 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">208.4 ms</td></tr>
               </tbody>
             </table>
           </div>
@@ -759,7 +920,9 @@
           Before executing Suites 1–4, <code>run_alpha_evaluation()</code> loads or materializes the 80-concept reference repository and auxiliary noise corpus via deterministic builders.
         </p>
 
-        <ol class="trace-list">
+        <details class="tech-drawer">
+          <summary>Inspect Step 0.1 &amp; Step 0.2 — Full Python Call Traces, Method Inputs &amp; Disk Verification</summary>
+          <ol class="trace-list" style="margin-top:0.85rem;">
           <li class="trace-step">
             <div class="trace-header">
               <span class="trace-title">Step 0.1 — Materializing Artifact 2 (Pure OKF v0.2 Bundle + Cryptographic Sidecar)</span>
@@ -804,19 +967,21 @@
             </div>
           </li>
         </ol>
+        </details>
       </div>
     </section>
 
     <!-- 3. SUITE 1 DETAILED TRACE -->
     <section id="suite1">
       <div class="card">
-        <h2>3. Suite 1 — End-to-End Execution Trace, Payloads &amp; Scoring Mechanics <span class="badge badge-primary">RQ1, H1</span> <span class="badge badge-ok">PASS</span></h2>
+        <h2>3. Suite 1 — Cross-Corpus Conflict, Disentanglement &amp; Injection Results <span class="badge badge-primary">RQ1, H1</span> <span class="badge badge-ok">PASS</span></h2>
         <p class="section-subtitle">
-          Compares <code>SearchMode.VANILLA_RAG</code>, <code>SearchMode.STANDARD_OKF_V02</code>, and <code>SearchMode.OKF_GOV</code> across all 80 stratified queries (240 total Google ADK executions, executed via single-loop <code>asyncio.Semaphore(4)</code> concurrency).
+          Compares <code>SearchMode.VANILLA_RAG</code>, <code>SearchMode.STANDARD_OKF_V02</code>, and <code>SearchMode.OKF_GOV</code> across all 80 stratified queries (240 total Google ADK executions). Expand the technical trace below to inspect every stage, payload, and scoring formula.
         </p>
 
-        <h3>3.1 Step-by-Step Execution Trace (Per Query)</h3>
-        <ol class="trace-list">
+        <details class="tech-drawer">
+          <summary>3.1 Step-by-Step Per-Query Execution Trace, Captured Tool Payload &amp; Scoring Formulas (Steps 1.1–1.5)</summary>
+          <ol class="trace-list" style="margin-top:0.85rem;">
           <li class="trace-step">
             <div class="trace-header">
               <span class="trace-title">Step 1.1 — Embedding Pre-Warm &amp; ADK Agent Instantiation</span>
@@ -958,6 +1123,7 @@
             </div>
           </li>
         </ol>
+        </details>
 
         <h3>3.2 Comparative Impact Summary &amp; Measured Results (80 Stratified Queries &times; 3 Systems = 240 Runs)</h3>
         
@@ -1117,7 +1283,9 @@
           Verifies Hypothesis H2: deterministic sub-second local point-in-time reconstruction (<code>T_PiT &ll; 1,000 ms</code>) across <code>D &isin; {10, 100, 1,000}</code> deltas and 100.0% compatibility with standard OKF v0.2 parsers.
         </p>
 
-        <ol class="trace-list">
+        <details class="tech-drawer">
+          <summary>Inspect Step 2.1–2.3 — Bitemporal Fixture Generation, Timer Internals &amp; Compatibility Audit</summary>
+          <ol class="trace-list" style="margin-top:0.85rem;">
           <li class="trace-step">
             <div class="trace-header">
               <span class="trace-title">Step 2.1 — Fixture Generation for Ledger Depths D &isin; {10, 100, 1,000}</span>
@@ -1173,6 +1341,7 @@
             </div>
           </li>
         </ol>
+        </details>
 
         <div class="table-wrap">
           <table>
@@ -1232,7 +1401,9 @@
           <code>_run_suite_4()</code> exercises both the 3-stage Google ADK <code>Workflow</code> ingestion pipeline over unstructured corporate documents and the deterministic AST/template Tier A vs. Tier B classification engine.
         </p>
 
-        <ol class="trace-list">
+        <details class="tech-drawer">
+          <summary>Inspect Step 4.1–4.2 — 3-Stage ADK Ingestion Workflow, CEL Attester &amp; AST Gate Internals</summary>
+          <ol class="trace-list" style="margin-top:0.85rem;">
           <li class="trace-step">
             <div class="trace-header">
               <span class="trace-title">Step 4.1 — 3-Stage Google ADK Workflow Execution (3 Unstructured Documents)</span>
@@ -1280,6 +1451,7 @@
             </div>
           </li>
         </ol>
+        </details>
 
         <h3>6.1 Measured 8-Case Tier A/B Classification Matrix &amp; Ingestion Metrics</h3>
         <div class="table-wrap">
@@ -1314,10 +1486,11 @@
           Exact artifacts currently persisted on disk inside <code>artifacts/okf_wiki_repo/</code> (re-read automatically every time this HTML report is generated).
         </p>
 
-        <h3>7.1 Pure OKF v0.2 Concept File (<code>artifacts/okf_wiki_repo/policies/credit_tier_platinum.md</code>)</h3>
-        <div class="code-block">
-          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre>---
+        <details class="tech-drawer">
+          <summary>7.1 Pure OKF v0.2 Concept File (<code>artifacts/okf_wiki_repo/policies/credit_tier_platinum.md</code>)</summary>
+          <div class="code-block">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>---
 type: Enterprise Product Policy
 title: Platinum Corporate Credit Line Terms
 status: active
@@ -1351,12 +1524,14 @@ This document specifies the official corporate underwriting parameters for Plati
 
 * [Underwriting Risk Matrix](../risk/underwriting_matrix.md)
 * [Credit Evaluation Process](../processes/credit_evaluation.md)</pre>
-        </div>
+          </div>
+        </details>
 
-        <h3>7.2 Domain Key Discovery Manifest (<code>artifacts/okf_wiki_repo/.well-known/okf-manifest.json</code>)</h3>
-        <div class="code-block">
-          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre>{
+        <details class="tech-drawer">
+          <summary>7.2 Domain Key Discovery Manifest (<code>artifacts/okf_wiki_repo/.well-known/okf-manifest.json</code>)</summary>
+          <div class="code-block">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>{
   &quot;canonical_domain&quot;: &quot;enterprise.example.com&quot;,
   &quot;keys&quot;: [
     {
@@ -1377,12 +1552,14 @@ This document specifies the official corporate underwriting parameters for Plati
     }
   ]
 }</pre>
-        </div>
+          </div>
+        </details>
 
-        <h3>7.3 Signed Sidecar Entry (<code>artifacts/okf_wiki_repo/.okf/ledger.jsonl</code> — Line 8, 15-Field RFC 8785 JCS Eq. 1a)</h3>
-        <div class="code-block">
-          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre>{
+        <details class="tech-drawer">
+          <summary>7.3 Signed Sidecar Entry (<code>artifacts/okf_wiki_repo/.okf/ledger.jsonl</code> — Line 8, 15-Field RFC 8785 JCS Eq. 1a)</summary>
+          <div class="code-block">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>{
   &quot;approved_by&quot;: &quot;risk-governance-committee@enterprise.example.com&quot;,
   &quot;author&quot;: &quot;Corporate Credit Policy Board&quot;,
   &quot;concept_path&quot;: &quot;policies/credit_tier_platinum.md&quot;,
@@ -1401,7 +1578,8 @@ This document specifies the official corporate underwriting parameters for Plati
   &quot;signing_key_id&quot;: &quot;k2026-risk-board&quot;,
   &quot;supersedes_delta_id&quot;: &quot;delta-2026-01-10-0019&quot;
 }</pre>
-        </div>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -1430,7 +1608,7 @@ gcloud auth application-default login</pre>
         <h3>Step 2 — Onboard Your Own KBs (Generalizable CLI) or Rebuild Reference Artifact 2</h3>
         <div class="code-block">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre># A. Onboard ANY organization's Markdown/text KBs using your own config/okf_gov.yaml:
+          <pre># A. Onboard ANY organization's PDF, Markdown, or text KBs using your own config/okf_gov.yaml:
 .venv/bin/python -m okf_gov.cli init --target ./my_okf_repo --config config/okf_gov.yaml
 .venv/bin/python -m okf_gov.cli import-kbs --source ./raw_kbs --target ./my_okf_repo --bootstrap-sign
 .venv/bin/python -m okf_gov.cli verify --target ./my_okf_repo
@@ -1487,13 +1665,31 @@ gcloud auth application-default login</pre>
       </div>
     </section>
   </main>
+  </div>
 
   <footer>
     OKF-Gov Alpha (<code>0.4.0-alpha</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
-    Benchmark: <code>2026-12-01T00:45:08Z</code> &bull; Pytest updated at <code>2026-12-01T00:17:41Z</code> &bull; HTML Rendered: <code>2026-12-01T01:07:38Z</code>.
+    Benchmark: <code>2026-12-01T00:45:08Z</code> &bull; Pytest updated at <code>2026-12-01T21:01:41Z</code> &bull; HTML Rendered: <code>2026-12-01T21:01:41Z</code>.
   </footer>
 
   <script>
+    function setReportViewMode(mode) {
+      const isTech = mode === 'technical';
+      document.body.dataset.viewMode = isTech ? 'technical' : 'guided';
+      const gBtn = document.getElementById('report-view-guided');
+      const tBtn = document.getElementById('report-view-tech');
+      if (gBtn) gBtn.setAttribute('aria-pressed', String(!isTech));
+      if (tBtn) tBtn.setAttribute('aria-pressed', String(isTech));
+      for (const det of document.querySelectorAll('details.tech-drawer')) {
+        det.open = isTech;
+      }
+      try { localStorage.setItem('okf_gov_report_view_mode', isTech ? 'technical' : 'guided'); } catch (e) {}
+    }
+    (function initReportMode() {
+      let saved = 'guided';
+      try { saved = localStorage.getItem('okf_gov_report_view_mode') || 'guided'; } catch (e) {}
+      setReportViewMode(saved);
+    })();
     function copyCode(btn) {
       const pre = btn.parentElement.querySelector('pre');
       if (!pre) return;

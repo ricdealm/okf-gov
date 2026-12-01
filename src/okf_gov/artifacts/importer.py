@@ -13,11 +13,13 @@ Allows any organization to:
 from __future__ import annotations
 
 import asyncio
+import base64
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
+from okf_gov.artifacts.pdf_extractor import extract_pdf_bytes_to_okf_collateral
 from okf_gov.core.config import OkfRepositoryConfig, load_repository_config, utc_now_iso
 from okf_gov.core.crypto import build_domain_manifest
 from okf_gov.core.index_builder import load_index_template_spec, write_progressive_indexes
@@ -39,6 +41,8 @@ class ImportedDocumentOutcome:
     committed_delta_id: str | None = None
     discovered_links: list[str] = field(default_factory=list)
     quarantined_injections: list[str] = field(default_factory=list)
+    source_format: str = "markdown"
+    source_pages: int | None = None
     error: str | None = None
 
 
@@ -136,29 +140,68 @@ async def import_kb_documents_async(
     quarantined_total = 0
 
     for idx, doc in enumerate(documents, start=1):
-        raw_content = str(doc.get("raw_collateral") or doc.get("content") or "").strip()
-        if not raw_content:
-            continue
+        raw_path_hint = str(
+            doc.get("concept_path") or doc.get("filename") or f"{default_domain_dir}/doc_{idx:03d}.md"
+        ).strip()
+        raw_path_hint = raw_path_hint.replace("\\", "/").lstrip("/")
 
-        raw_path = str(doc.get("concept_path") or doc.get("filename") or f"{default_domain_dir}/doc_{idx:03d}.md").strip()
-        raw_path = raw_path.replace("\\", "/").lstrip("/")
-        if "/" not in raw_path:
-            raw_path = f"{default_domain_dir}/{raw_path}"
-        if raw_path.endswith(".txt"):
-            raw_path = raw_path[:-4] + ".md"
-        elif not raw_path.endswith(".md"):
-            raw_path = raw_path + ".md"
+        pdf_bytes: bytes | None = doc.get("pdf_bytes")
+        b64_payload = doc.get("content_base64")
+        is_pdf = (
+            pdf_bytes is not None
+            or str(doc.get("source_format") or "").lower() == "pdf"
+            or (bool(b64_payload) and raw_path_hint.lower().endswith(".pdf"))
+        )
+
+        source_format = "pdf" if is_pdf else ("text" if raw_path_hint.lower().endswith(".txt") else "markdown")
+        source_pages: int | None = None
+        doc_title = doc.get("title")
+        doc_type = doc.get("concept_type")
+        doc_rationale = doc.get("rationale")
 
         try:
+            if is_pdf:
+                if pdf_bytes is None:
+                    if not b64_payload:
+                        raise ValueError(f"PDF item '{raw_path_hint}' is missing pdf_bytes/content_base64.")
+                    pdf_bytes = base64.b64decode(str(b64_payload), validate=False)
+                extracted = extract_pdf_bytes_to_okf_collateral(
+                    pdf_bytes,
+                    filename=raw_path_hint,
+                    default_domain_dir=default_domain_dir,
+                    concept_path_override=raw_path_hint if "/" in raw_path_hint else None,
+                    title_override=doc_title,
+                    concept_type_override=doc_type,
+                )
+                raw_content = extracted.markdown_collateral
+                raw_path = extracted.suggested_path
+                doc_title = doc_title or extracted.title
+                doc_type = doc_type or extracted.concept_type
+                doc_rationale = doc_rationale or extracted.rationale
+                source_pages = extracted.page_count
+            else:
+                raw_content = str(doc.get("raw_collateral") or doc.get("content") or "").strip()
+                if not raw_content:
+                    continue
+                raw_path = raw_path_hint
+                if "/" not in raw_path:
+                    raw_path = f"{default_domain_dir}/{raw_path}"
+                if raw_path.lower().endswith(".txt"):
+                    raw_path = raw_path[:-4] + ".md"
+                elif raw_path.lower().endswith(".markdown"):
+                    raw_path = raw_path[:-9] + ".md"
+                elif not raw_path.lower().endswith(".md"):
+                    raw_path = raw_path + ".md"
+
             safe_path = validate_safe_concept_path(raw_path)
             res = await run_ingestion_via_adk(
                 gateway,
                 concept_path=safe_path,
                 raw_collateral=raw_content,
-                title=doc.get("title"),
-                concept_type=str(doc.get("concept_type") or "Knowledge Concept"),
+                title=doc_title,
+                concept_type=str(doc_type or "Knowledge Concept"),
                 author=str(doc.get("author") or "KB Importer"),
-                rationale=str(doc.get("rationale") or f"Imported knowledge document {safe_path}"),
+                rationale=str(doc_rationale or f"Imported knowledge document {safe_path}"),
                 effective_from=doc.get("effective_from") or utc_now_iso(),
                 proposed_by=cfg.producer_id,
                 prefer_live=prefer_live,
@@ -198,16 +241,20 @@ async def import_kb_documents_async(
                     committed_delta_id=committed_delta_id,
                     discovered_links=list(res.discovered_links),
                     quarantined_injections=list(res.quarantined_injections),
+                    source_format=source_format,
+                    source_pages=source_pages,
                 )
             )
         except Exception as exc:
             outcomes.append(
                 ImportedDocumentOutcome(
-                    concept_path=raw_path,
+                    concept_path=raw_path_hint,
                     proposal_id="",
                     workflow_state="failed",
                     governance_tier="Tier B",
                     epistemic_status="proposed",
+                    source_format=source_format,
+                    source_pages=source_pages,
                     error=str(exc),
                 )
             )
@@ -244,7 +291,7 @@ def import_kb_directory(
     model_name: str | None = None,
     default_domain_dir: str = "concepts",
 ) -> ImportSummary:
-    """Walk a local folder of ``.md`` / ``.txt`` KBs and onboard them into a governed OKF repository."""
+    """Walk a local folder of ``.md`` / ``.markdown`` / ``.txt`` / ``.pdf`` KBs and onboard them into a governed OKF repository."""
     from okf_gov.artifacts.builder import load_okf_bundle
 
     cfg = repo_config or load_repository_config()
@@ -264,7 +311,8 @@ def import_kb_directory(
 
     docs: list[dict[str, Any]] = []
     for file_path in sorted(source_dir.rglob("*")):
-        if not file_path.is_file() or file_path.suffix.lower() not in (".md", ".txt"):
+        suffix = file_path.suffix.lower()
+        if not file_path.is_file() or suffix not in (".md", ".markdown", ".txt", ".pdf"):
             continue
         rel = file_path.relative_to(source_dir)
         if any(part.startswith(".") for part in rel.parts):
@@ -272,13 +320,22 @@ def import_kb_directory(
         if file_path.name.lower() in ("index.md", "log.md", "readme.md"):
             continue
         rel_posix = rel.as_posix()
-        docs.append(
-            {
-                "concept_path": rel_posix,
-                "raw_collateral": file_path.read_text(encoding="utf-8"),
-                "rationale": f"Onboarded KB file {rel_posix} from {source_dir.name}",
-            }
-        )
+        if suffix == ".pdf":
+            docs.append(
+                {
+                    "concept_path": rel_posix,
+                    "pdf_bytes": file_path.read_bytes(),
+                    "source_format": "pdf",
+                }
+            )
+        else:
+            docs.append(
+                {
+                    "concept_path": rel_posix,
+                    "raw_collateral": file_path.read_text(encoding="utf-8"),
+                    "rationale": f"Onboarded KB file {rel_posix} from {source_dir.name}",
+                }
+            )
 
     return asyncio.run(
         import_kb_documents_async(

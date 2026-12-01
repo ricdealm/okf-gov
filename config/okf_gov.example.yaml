@@ -25,3 +25,24 @@ keys:
     public_key: null
     valid_from: null
     revoked_at: null
+
+# Local disk persistence & server-side Git Pull Request integration (service bot model for business users)
+publishing:
+  persist_to_disk: false                 # Set true to write approved KBs directly to target_repo_dir on disk
+  target_repo_dir: "artifacts/okf_wiki_repo"
+  git:
+    enabled: false
+    provider: "github"                   # "github" or "gitlab"
+    api_base_url: "https://api.github.com"
+    repository: ""                       # e.g. "your-org/okf-knowledge-base"
+    base_branch: "main"
+    repo_subpath: ""                     # Subdirectory inside the Git repo (or "" if repo root)
+    branch_prefix: "okf-kb/"
+    token_env_var: "OKF_GOV_GIT_TOKEN"   # Bot token read from environment variable (never stored in YAML)
+    bot_committer_name: "OKF-Gov Governance Bot"
+    bot_committer_email: "okf-gov-bot@noreply.local"
+    allow_user_token_override: true
+    pr_labels:
+      - "okf-gov"
+      - "kb-update"
+    pr_reviewers: []

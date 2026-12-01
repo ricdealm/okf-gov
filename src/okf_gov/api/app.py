@@ -7,17 +7,20 @@ import copy
 import hmac
 import json
 import os
+import re
 import threading
 import time
+import unicodedata
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import httpx
 from pydantic import BaseModel, Field
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
@@ -31,6 +34,17 @@ from okf_gov.artifacts.builder import (
     load_okf_bundle,
 )
 from okf_gov.artifacts.importer import import_kb_documents_async, init_governed_repository
+from okf_gov.artifacts.pdf_extractor import extract_pdf_bytes_to_okf_collateral
+from okf_gov.artifacts.publisher import (
+    PreparedChangeSet,
+    build_draft_proposal_changeset,
+    build_signed_full_ledger_changeset,
+    export_changeset_zip_bytes,
+    open_git_pull_request_async,
+    persist_approved_concept_to_disk,
+    prepare_signed_changeset_against_remote_async,
+    resolve_human_actor,
+)
 from okf_gov.core.config import (
     OkfRepositoryConfig,
     RepositoryKeyConfig,
@@ -99,6 +113,35 @@ class StewardApprovalRequest(BaseModel):
     signing_key_id: str | None = Field(default=None, min_length=1, max_length=128)
     ed25519_signature: str | None = Field(default=None, max_length=256)
     expected_prev_hash: str | None = Field(default=None, max_length=128)
+    persist_to_disk: bool | None = None
+    open_git_pr: bool = False
+    dry_run: bool = False
+    author_name: str | None = Field(default=None, max_length=160)
+    author_email: str | None = Field(default=None, max_length=256)
+    user_git_token: str | None = Field(default=None, max_length=512)
+
+
+class SaveDiskRequest(BaseModel):
+    concept_path: str = Field(..., min_length=1, max_length=256)
+    rationale: str | None = Field(default=None, max_length=1_000)
+
+
+class GitPrPublishRequest(BaseModel):
+    proposal_id: str | None = Field(default=None, max_length=128)
+    concept_path: str | None = Field(default=None, max_length=256)
+    dry_run: bool = False
+    author_name: str | None = Field(default=None, max_length=160)
+    author_email: str | None = Field(default=None, max_length=256)
+    user_git_token: str | None = Field(default=None, max_length=512)
+    repository_override: str | None = Field(default=None, max_length=256)
+    base_branch_override: str | None = Field(default=None, max_length=128)
+
+
+class BundleZipRequest(BaseModel):
+    proposal_id: str | None = Field(default=None, max_length=128)
+    concept_path: str | None = Field(default=None, max_length=256)
+    author_name: str | None = Field(default=None, max_length=160)
+    author_email: str | None = Field(default=None, max_length=256)
 
 
 class BenchmarkRunRequest(BaseModel):
@@ -152,9 +195,11 @@ class RepoInitRequest(BaseModel):
 
 class BatchKbImportItem(BaseModel):
     concept_path: str = Field(..., min_length=1, max_length=256)
-    raw_collateral: str = Field(..., min_length=1, max_length=65_536)
+    raw_collateral: str = Field(default="", max_length=120_000)
+    content_base64: str | None = Field(default=None, max_length=35_000_000)
+    source_format: str | None = Field(default=None, max_length=32)
     title: str | None = Field(default=None, max_length=256)
-    concept_type: str = Field(default="Knowledge Concept", max_length=128)
+    concept_type: str | None = Field(default=None, max_length=128)
     rationale: str | None = Field(default=None, max_length=1_000)
 
 
@@ -169,6 +214,34 @@ class BatchKbImportRequest(BaseModel):
 class StewardRejectRequest(BaseModel):
     proposal_id: str = Field(..., min_length=1, max_length=128)
     reason: str = Field(default="Rejected during human Steward validation", max_length=1_000)
+
+
+class DomainCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=96)
+
+
+_DOMAIN_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,95}$")
+
+
+def _resolve_target_repo_dir(repo_cfg: OkfRepositoryConfig, artifacts_dir: Path) -> Path:
+    raw = (repo_cfg.publishing.target_repo_dir or "").strip()
+    if not raw or raw == "artifacts/okf_wiki_repo":
+        return artifacts_dir / "okf_wiki_repo"
+    return repo_cfg.publishing.resolved_target_repo_dir
+
+
+def _list_repository_domains(bundle: Any, custom_domains: set[str]) -> list[dict[str, Any]]:
+    counts: dict[str, int] = {}
+    for cpath in bundle.nodes.keys():
+        if "/" in cpath:
+            dom = cpath.split("/", 1)[0].strip()
+            if dom:
+                counts[dom] = counts.get(dom, 0) + 1
+    for dom in custom_domains:
+        counts.setdefault(dom, 0)
+    if not counts:
+        counts["concepts"] = 0
+    return [{"name": name, "count": counts[name]} for name in sorted(counts.keys())]
 
 
 _FORBIDDEN_CRYPTO_FM_KEYS = {
@@ -429,6 +502,8 @@ def create_app(
         state["retriever"] = ThreeStageDeterministicRetriever()
         state["verify_cache"] = None
         state["live_eval_sessions"] = []
+        state["custom_domains"] = set()
+        state["published_prs"] = {}
         state["repo_config"] = load_repository_config()
         state["profile"] = load_benchmark_profile()
 
@@ -449,15 +524,38 @@ def create_app(
     _reset_state()
 
     @application.get("/api/health")
-    def health() -> dict[str, Any]:
+    def health(request: Request) -> dict[str, Any]:
         bundle = state["bundle"]
         gateway: GovernanceGateway = state["gateway"]
         repo_cfg: OkfRepositoryConfig = state["repo_config"]
         prof = state["profile"]
         ok, errs = _verify_bundle_cached()
         llm_cfg = load_llm_config()
+        git_cfg = repo_cfg.publishing.git
+        git_token, _ = git_cfg.resolve_token()
+        sso_actor = resolve_human_actor(
+            request.headers, fallback_domain=bundle.manifest.canonical_domain
+        )
         tier_b_keys = [k.key_id for k in bundle.manifest.list_active_keys(GovernanceTier.TIER_B)]
         tier_a_keys = [k.key_id for k in bundle.manifest.list_active_keys(GovernanceTier.TIER_A)]
+        active_keys_detail = [
+            {
+                "key_id": k.key_id,
+                "role_scope": k.role_scope,
+                "algorithm": k.algorithm,
+                "public_key": k.public_key,
+                "valid_from": k.valid_from,
+                "revoked_at": k.revoked_at,
+                "tier": (
+                    GovernanceTier.TIER_A.value
+                    if "tier a" in k.role_scope.lower()
+                    else GovernanceTier.TIER_B.value
+                ),
+            }
+            for k in bundle.manifest.keys
+        ]
+        domains = _list_repository_domains(bundle, state.get("custom_domains", set()))
+        file_repo_cfg = load_repository_config()
         sorted_paths = sorted(bundle.nodes.keys())
         primary_path = str(prof.suite_targets.get("primary_concept_path") or "")
         default_concept = primary_path if primary_path in bundle.nodes else (sorted_paths[0] if sorted_paths else "")
@@ -480,17 +578,42 @@ def create_app(
             "default_tau": default_tau,
             "historical_tau": historical_tau,
             "default_concept_path": default_concept,
+            "domains": domains,
             "active_keys": {
                 "tier_b_key_id": tier_b_keys[0] if tier_b_keys else None,
                 "tier_a_key_id": tier_a_keys[0] if tier_a_keys else None,
                 "tier_b_keys": tier_b_keys,
                 "tier_a_keys": tier_a_keys,
             },
+            "active_keys_detail": active_keys_detail,
+            "config_defaults": {
+                "repo_config_path": "config/okf_gov.yaml",
+                "llm_config_path": "config/llm_config.yaml",
+                "canonical_domain": file_repo_cfg.canonical_domain,
+                "steward_id": file_repo_cfg.effective_steward_id,
+                "producer_id": file_repo_cfg.producer_id,
+                "keys": [
+                    {"key_id": k.key_id, "role_scope": k.role_scope, "algorithm": k.algorithm}
+                    for k in file_repo_cfg.keys
+                ],
+            },
             "concepts_count": len(bundle.nodes),
             "deltas_count": len(bundle.ledger.records),
             "auxiliary_docs_count": len(state["index_a"]),
             "cryptographically_verified": ok,
             "verification_errors": errs,
+            "publishing": {
+                "persist_to_disk": repo_cfg.publishing.persist_to_disk,
+                "target_repo_dir": str(_resolve_target_repo_dir(repo_cfg, artifacts_dir)),
+                "git_enabled": git_cfg.enabled,
+                "git_provider": git_cfg.provider,
+                "git_repository": git_cfg.repository,
+                "git_base_branch": git_cfg.base_branch,
+                "git_repo_subpath": git_cfg.repo_subpath,
+                "git_token_configured": bool(git_token),
+                "allow_user_token_override": git_cfg.allow_user_token_override,
+                "detected_sso_email": sso_actor.email if sso_actor.source == "sso_header" else None,
+            },
             "llm_config": {
                 "default_mode": llm_cfg.default_mode.value,
                 "live_provider": llm_cfg.live_provider.value,
@@ -583,11 +706,26 @@ def create_app(
                 {
                     "proposal_id": pid,
                     "concept_path": prop.concept_node.path,
+                    "title": prop.concept_node.frontmatter.title or prop.concept_node.path,
+                    "concept_type": prop.concept_node.frontmatter.type,
                     "rationale": prop.rationale,
                     "effective_from": prop.effective_from,
                     "classification": assess.classification,
                     "reasons": assess.reasons,
                     "impacted_neighbors": assess.impacted_neighbors,
+                    "links": list(prop.concept_node.links),
+                    "frontmatter": prop.concept_node.frontmatter.model_dump(
+                        mode="json", by_alias=True, exclude_none=True
+                    ),
+                    "body": prop.concept_node.body,
+                    "markdown": serialize_concept_markdown(prop.concept_node),
+                    "is_update": prop.concept_node.path in bundle.nodes,
+                    "previous_markdown": (
+                        serialize_concept_markdown(bundle.nodes[prop.concept_node.path])
+                        if prop.concept_node.path in bundle.nodes
+                        else None
+                    ),
+                    "published_pr": state.get("published_prs", {}).get(pid),
                 }
                 for pid, (prop, assess) in gateway.pending_proposals.items()
             ],
@@ -681,17 +819,102 @@ def create_app(
                 "delta_id": out.delta_record.delta_id if out.delta_record else None,
             }
 
+    async def _build_changeset_for_request(
+        *,
+        proposal_id: str | None,
+        concept_path: str | None,
+        request: Request,
+        author_name: str | None = None,
+        author_email: str | None = None,
+        user_git_token: str | None = None,
+        repository_override: str | None = None,
+        base_branch_override: str | None = None,
+        dry_run: bool = False,
+    ) -> tuple[PreparedChangeSet, Any]:
+        gateway: GovernanceGateway = state["gateway"]
+        bundle = state["bundle"]
+        repo_cfg: OkfRepositoryConfig = state["repo_config"]
+        git_cfg = repo_cfg.publishing.git.model_copy(deep=True)
+        if repository_override and repository_override.strip():
+            git_cfg.repository = repository_override.strip()
+        if base_branch_override and base_branch_override.strip():
+            git_cfg.base_branch = base_branch_override.strip()
+
+        actor = resolve_human_actor(
+            request.headers,
+            author_name=author_name,
+            author_email=author_email,
+            fallback_domain=bundle.manifest.canonical_domain,
+        )
+
+        if proposal_id and proposal_id in gateway.pending_proposals:
+            prop, assess = gateway.pending_proposals[proposal_id]
+            existing_pr = state.get("published_prs", {}).get(proposal_id)
+            cs = build_draft_proposal_changeset(
+                prop,
+                assess.reasons,
+                canonical_domain=bundle.manifest.canonical_domain,
+                actor=actor,
+                git_cfg=git_cfg,
+                branch_name_override=existing_pr.get("branch_name") if existing_pr else None,
+            )
+            return cs, git_cfg
+
+        if concept_path and concept_path in bundle.nodes:
+            node = bundle.nodes[concept_path]
+            latest = bundle.ledger.latest_governing_record(concept_path)
+            steward_id = (
+                (latest.approved_by if latest else None)
+                or node.frontmatter.verified
+                or repo_cfg.effective_steward_id
+            )
+            signing_key = (
+                (latest.signing_key_id if latest else None)
+                or bundle.manifest.resolve_active_key_id(GovernanceTier.TIER_B)
+            )
+            existing_pr = state.get("published_prs", {}).get(concept_path)
+            cs = await prepare_signed_changeset_against_remote_async(
+                bundle,
+                concept_node=node,
+                rationale=(latest.rationale if latest else None) or f"Publish {concept_path}",
+                author=(latest.author if latest else None) or f"{actor.name} <{actor.email}>",
+                proposed_by=(latest.proposed_by if latest else None) or repo_cfg.producer_id,
+                effective_from=(latest.effective_from if latest else None) or utc_now_iso(),
+                steward_id=steward_id,
+                signing_key_id=signing_key,
+                actor=actor,
+                git_cfg=git_cfg,
+                repo_config=repo_cfg,
+                user_git_token=user_git_token,
+                dry_run=dry_run,
+                branch_name_override=existing_pr.get("branch_name") if existing_pr else None,
+            )
+            return cs, git_cfg
+
+        raise HTTPException(
+            status_code=404,
+            detail=f"Target proposal ({proposal_id}) or concept ({concept_path}) not found.",
+        )
+
     @application.post("/api/steward/approve")
     async def approve_steward(req: StewardApprovalRequest, request: Request) -> dict[str, Any]:
         _require_api_token(request)
         async with mutation_lock:
             gateway: GovernanceGateway = state["gateway"]
             bundle = state["bundle"]
+            repo_cfg: OkfRepositoryConfig = state["repo_config"]
+            pending_tuple = gateway.pending_proposals.get(req.proposal_id)
+            if pending_tuple is None:
+                raise HTTPException(status_code=404, detail=f"Pending proposal not found: {req.proposal_id}")
+            prop, _ = pending_tuple
+            resolved_steward = req.steward_id or repo_cfg.effective_steward_id
+            resolved_key = req.signing_key_id or bundle.manifest.resolve_active_key_id(GovernanceTier.TIER_B)
+
             try:
                 out = gateway.approve_tier_b_proposal(
                     req.proposal_id,
-                    steward_id=req.steward_id,
-                    signing_key_id=req.signing_key_id,
+                    steward_id=resolved_steward,
+                    signing_key_id=resolved_key,
                     ed25519_signature=req.ed25519_signature,
                     expected_prev_hash=req.expected_prev_hash,
                 )
@@ -705,8 +928,10 @@ def create_app(
             bundle.nodes = gateway.nodes_by_path
             bundle.index_summaries = gateway.index_summaries
             state["verify_cache"] = None
-            return {
+
+            response_payload: dict[str, Any] = {
                 "proposal_id": out.proposal_id,
+                "concept_path": prop.concept_node.path,
                 "workflow_state": out.workflow_state.value,
                 "governance_tier": out.governance_tier.value,
                 "epistemic_status": out.epistemic_status.value,
@@ -714,7 +939,161 @@ def create_app(
                 "reasons": out.reasons,
                 "delta_id": out.delta_record.delta_id if out.delta_record else None,
                 "signing_key_id": out.delta_record.signing_key_id if out.delta_record else None,
+                "disk_persistence": None,
+                "git_pr": None,
             }
+
+            should_persist = (
+                req.persist_to_disk
+                if req.persist_to_disk is not None
+                else repo_cfg.publishing.persist_to_disk
+            )
+            if should_persist:
+                target_dir = _resolve_target_repo_dir(repo_cfg, artifacts_dir)
+                approved_node = bundle.nodes.get(prop.concept_node.path, prop.concept_node)
+                disk_res = persist_approved_concept_to_disk(
+                    target_dir,
+                    concept_node=approved_node,
+                    rationale=prop.rationale,
+                    author=prop.author,
+                    proposed_by=prop.proposed_by,
+                    effective_from=prop.effective_from,
+                    steward_id=resolved_steward,
+                    signing_key_id=resolved_key,
+                    repo_config=repo_cfg,
+                    proposal_id=req.proposal_id,
+                )
+                response_payload["disk_persistence"] = disk_res
+
+            existing_draft_pr = state.get("published_prs", {}).get(req.proposal_id)
+            user_tok = req.user_git_token or request.headers.get("X-Git-User-Token")
+            if req.open_git_pr or (existing_draft_pr and repo_cfg.publishing.git.enabled):
+                actor = resolve_human_actor(
+                    request.headers,
+                    author_name=req.author_name or prop.author,
+                    author_email=req.author_email,
+                    fallback_domain=bundle.manifest.canonical_domain,
+                )
+                approved_node = bundle.nodes.get(prop.concept_node.path, prop.concept_node)
+                cs = await prepare_signed_changeset_against_remote_async(
+                    bundle,
+                    concept_node=approved_node,
+                    rationale=prop.rationale,
+                    author=prop.author,
+                    proposed_by=prop.proposed_by,
+                    effective_from=prop.effective_from,
+                    steward_id=resolved_steward,
+                    signing_key_id=resolved_key,
+                    actor=actor,
+                    git_cfg=repo_cfg.publishing.git,
+                    repo_config=repo_cfg,
+                    user_git_token=user_tok,
+                    dry_run=req.dry_run,
+                    branch_name_override=(
+                        existing_draft_pr.get("branch_name") if existing_draft_pr else None
+                    ),
+                    cleanup_proposal_id=req.proposal_id if existing_draft_pr else None,
+                )
+                pr_res = await open_git_pull_request_async(
+                    cs,
+                    repo_cfg.publishing.git,
+                    user_git_token=user_tok,
+                    dry_run=req.dry_run,
+                )
+                state.setdefault("published_prs", {})[prop.concept_node.path] = pr_res
+                response_payload["git_pr"] = pr_res
+
+            return response_payload
+
+    @application.post("/api/publish/save-disk")
+    async def publish_save_disk(req: SaveDiskRequest, request: Request) -> dict[str, Any]:
+        """Persist an active governed concept + full ledger, history, index.md & log.md to disk."""
+        _require_api_token(request)
+        async with mutation_lock:
+            bundle = state["bundle"]
+            repo_cfg: OkfRepositoryConfig = state["repo_config"]
+            node = bundle.nodes.get(req.concept_path)
+            if node is None:
+                raise HTTPException(status_code=404, detail=f"Concept not found: {req.concept_path}")
+            latest = bundle.ledger.latest_governing_record(req.concept_path)
+            target_dir = _resolve_target_repo_dir(repo_cfg, artifacts_dir)
+            steward_id = (
+                (latest.approved_by if latest else None)
+                or node.frontmatter.verified
+                or repo_cfg.effective_steward_id
+            )
+            signing_key = (
+                (latest.signing_key_id if latest else None)
+                or bundle.manifest.resolve_active_key_id(GovernanceTier.TIER_B)
+            )
+            res = persist_approved_concept_to_disk(
+                target_dir,
+                concept_node=node,
+                rationale=req.rationale or (latest.rationale if latest else None) or f"Saved {req.concept_path} to disk",
+                author=(latest.author if latest else None) or "KB Validation Studio",
+                proposed_by=(latest.proposed_by if latest else None) or repo_cfg.producer_id,
+                effective_from=(latest.effective_from if latest else None) or utc_now_iso(),
+                steward_id=steward_id,
+                signing_key_id=signing_key,
+                repo_config=repo_cfg,
+            )
+            return res
+
+    @application.post("/api/publish/git-pr")
+    async def publish_git_pr(req: GitPrPublishRequest, request: Request) -> dict[str, Any]:
+        """Open or preview a GitHub PR / GitLab MR (Draft Proposal OR Signed Full-Ledger PR)."""
+        _require_api_token(request)
+        async with mutation_lock:
+            user_tok = req.user_git_token or request.headers.get("X-Git-User-Token")
+            cs, git_cfg = await _build_changeset_for_request(
+                proposal_id=req.proposal_id,
+                concept_path=req.concept_path,
+                request=request,
+                author_name=req.author_name,
+                author_email=req.author_email,
+                user_git_token=user_tok,
+                repository_override=req.repository_override,
+                base_branch_override=req.base_branch_override,
+                dry_run=req.dry_run,
+            )
+            try:
+                pr_res = await open_git_pull_request_async(
+                    cs,
+                    git_cfg,
+                    user_git_token=user_tok,
+                    dry_run=req.dry_run,
+                )
+            except httpx.HTTPStatusError as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Git API returned HTTP {exc.response.status_code}: {exc.response.text[:300]}",
+                ) from exc
+            key = req.proposal_id if cs.mode == "draft_proposal" and req.proposal_id else cs.concept_path
+            state.setdefault("published_prs", {})[key] = pr_res
+            return pr_res
+
+    @application.post("/api/publish/bundle-zip")
+    async def publish_bundle_zip(req: BundleZipRequest, request: Request) -> Response:
+        """Download a ready-to-submit ZIP archive with full ledger, history, index.md & PR description."""
+        _require_api_token(request)
+        async with mutation_lock:
+            cs, _ = await _build_changeset_for_request(
+                proposal_id=req.proposal_id,
+                concept_path=req.concept_path,
+                request=request,
+                author_name=req.author_name,
+                author_email=req.author_email,
+                dry_run=True,
+            )
+            zip_bytes = export_changeset_zip_bytes(cs)
+            slug = cs.concept_path.replace("/", "_").replace(".md", "")
+            return Response(
+                content=zip_bytes,
+                media_type="application/zip",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{slug}_okf_pr_bundle.zip"'
+                },
+            )
 
     @application.get("/api/benchmarks")
     def get_benchmarks() -> dict[str, Any]:
@@ -893,6 +1272,8 @@ def create_app(
             state["retriever"] = ThreeStageDeterministicRetriever()
             state["verify_cache"] = None
             state["live_eval_sessions"] = []
+            state["custom_domains"] = set()
+            state["published_prs"] = {}
             state["repo_config"] = repo_cfg
 
             return {
@@ -902,9 +1283,39 @@ def create_app(
                 "keys": [k.model_dump(mode="json") for k in working.manifest.keys],
             }
 
+    @application.get("/api/kb/domains")
+    def list_kb_domains() -> dict[str, Any]:
+        """List all existing domain folders in the active repository (with KB counts)."""
+        return {"domains": _list_repository_domains(state["bundle"], state.get("custom_domains", set()))}
+
+    @application.post("/api/kb/domains")
+    async def create_kb_domain(req: DomainCreateRequest, request: Request) -> dict[str, Any]:
+        """Register a new target domain folder so users can select it directly in the KB Wizard."""
+        _require_api_token(request)
+        raw = req.name.strip()
+        if ".." in raw or "/" in raw or "\\" in raw:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid domain folder name: path separators ('/', '\\', '..') are not allowed.",
+            )
+        ascii_norm = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode("ascii")
+        slug = re.sub(r"[^a-z0-9_-]+", "_", ascii_norm.lower()).strip("_-")
+        if not _DOMAIN_SLUG_RE.match(slug):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Invalid domain folder name. Use 1-96 letters, digits, hyphens, or underscores "
+                    "(e.g. 'contracts', 'compliance', or 'hr_policies')."
+                ),
+            )
+        async with mutation_lock:
+            state.setdefault("custom_domains", set()).add(slug)
+            domains = _list_repository_domains(state["bundle"], state["custom_domains"])
+            return {"created": slug, "domains": domains}
+
     @application.post("/api/kb/import-batch")
     async def import_kb_batch_endpoint(req: BatchKbImportRequest, request: Request) -> dict[str, Any]:
-        """Batch-onboard arbitrary user KB files through the 3-Stage ADK Ingestion Skill."""
+        """Batch-onboard arbitrary user KB files (.md, .txt, or base64 .pdf) through the 3-Stage ADK Ingestion Skill."""
         _require_api_token(request)
         async with mutation_lock:
             gateway: GovernanceGateway = state["gateway"]
@@ -920,6 +1331,95 @@ def create_app(
                 prefer_live=req.prefer_live,
                 model_name=req.model_name,
                 default_domain_dir=req.default_domain_dir,
+            )
+            state["verify_cache"] = None
+            return summary.to_dict()
+
+    @application.post("/api/kb/extract-pdf")
+    async def extract_pdf_to_kb_draft(
+        request: Request,
+        file: UploadFile = File(...),
+        default_domain_dir: str = Form("concepts"),
+        concept_path: str | None = Form(None),
+        title: str | None = Form(None),
+        concept_type: str | None = Form(None),
+    ) -> dict[str, Any]:
+        """Extract text, metadata, and structured Key: Value facts from a PDF into pure OKF v0.2 draft Markdown."""
+        _require_api_token(request)
+        filename = file.filename or "document.pdf"
+        raw_bytes = await file.read()
+        try:
+            extracted = extract_pdf_bytes_to_okf_collateral(
+                raw_bytes,
+                filename=filename,
+                default_domain_dir=default_domain_dir.strip() or "concepts",
+                concept_path_override=(concept_path or "").strip() or None,
+                title_override=(title or "").strip() or None,
+                concept_type_override=(concept_type or "").strip() or None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+        payload = extracted.to_dict()
+        payload["effective_from"] = utc_now_iso()
+        return payload
+
+    @application.post("/api/kb/upload-batch")
+    async def upload_kb_batch_endpoint(
+        request: Request,
+        files: list[UploadFile] = File(...),
+        bootstrap_sign: bool = Form(False),
+        prefer_live: bool = Form(False),
+        model_name: str | None = Form(None),
+        default_domain_dir: str = Form("concepts"),
+    ) -> dict[str, Any]:
+        """Multipart batch upload supporting mixed .md, .markdown, .txt, and .pdf files."""
+        _require_api_token(request)
+        if not files:
+            raise HTTPException(status_code=422, detail="At least one file is required.")
+        if len(files) > 100:
+            raise HTTPException(status_code=422, detail="Maximum 100 files per batch upload.")
+
+        docs: list[dict[str, Any]] = []
+        for up in files:
+            fname = (up.filename or "document.md").replace("\\", "/").lstrip("/")
+            raw_bytes = await up.read()
+            lower = fname.lower()
+            if lower.endswith(".pdf") or (up.content_type or "").lower() == "application/pdf":
+                docs.append(
+                    {
+                        "concept_path": fname,
+                        "pdf_bytes": raw_bytes,
+                        "source_format": "pdf",
+                    }
+                )
+            else:
+                try:
+                    text = raw_bytes.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = raw_bytes.decode("latin-1", errors="replace")
+                docs.append(
+                    {
+                        "concept_path": fname,
+                        "raw_collateral": text,
+                    }
+                )
+
+        async with mutation_lock:
+            gateway: GovernanceGateway = state["gateway"]
+            bundle = state["bundle"]
+            repo_cfg: OkfRepositoryConfig = state["repo_config"]
+            summary = await import_kb_documents_async(
+                docs,
+                gateway=gateway,
+                bundle=bundle,
+                repo_config=repo_cfg,
+                bootstrap_sign=bootstrap_sign,
+                prefer_live=prefer_live,
+                model_name=(model_name or "").strip() or None,
+                default_domain_dir=default_domain_dir.strip() or "concepts",
             )
             state["verify_cache"] = None
             return summary.to_dict()
@@ -1218,6 +1718,7 @@ def create_app(
                 "links": node.links,
                 "markdown": serialize_concept_markdown(node),
                 "latest_delta": latest.model_dump(mode="json") if latest else None,
+                "published_pr": state.get("published_prs", {}).get(path),
             }
         items = []
         for cpath, node in sorted(bundle.nodes.items()):

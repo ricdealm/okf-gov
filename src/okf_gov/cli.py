@@ -36,9 +36,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p_imp = sub.add_parser(
         "import-kbs",
-        help="Import a folder of Markdown/text KBs via the 3-Stage ADK Ingestion Skill.",
+        help="Import a folder of Markdown, text, or PDF KBs via the 3-Stage ADK Ingestion Skill.",
     )
-    p_imp.add_argument("--source", type=Path, required=True, help="Source folder of .md/.txt KBs.")
+    p_imp.add_argument("--source", type=Path, required=True, help="Source folder of .md/.markdown/.txt/.pdf KBs.")
     p_imp.add_argument("--target", type=Path, required=True, help="Target OKF-Gov repository directory.")
     p_imp.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
     p_imp.add_argument("--domain", type=str, default=None, help="Override canonical_domain.")
@@ -65,6 +65,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Cryptographically verify .okf/ledger.jsonl, Ed25519 signatures, .okf/history/, and working .md files.",
     )
     p_ver.add_argument("--target", type=Path, required=True, help="Target OKF-Gov repository directory.")
+    p_ver.add_argument(
+        "--strict-working-tree",
+        action="store_true",
+        help="Also verify zero pending .okf/proposals/*.json, all .md files governed & asserted, and synced index.md files.",
+    )
+
+    p_prom = sub.add_parser(
+        "promote-proposal",
+        help="Promote a staged .okf/proposals/<id>.json draft into full .okf/ledger.jsonl, .okf/history/, and index.md.",
+    )
+    p_prom.add_argument("--target", type=Path, required=True, help="Target OKF-Gov repository directory.")
+    p_prom.add_argument("--proposal", type=Path, required=True, help="Path to .okf/proposals/<id>.json file.")
+    p_prom.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
+    p_prom.add_argument("--steward", type=str, default=None, help="Override Steward ID.")
+    p_prom.add_argument("--signing-key", type=str, default=None, help="Override Tier B signing key ID.")
 
     args = parser.parse_args(argv)
 
@@ -110,9 +125,35 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if summary.verified and summary.succeeded == summary.total_files else 1
 
     if args.command == "verify":
-        ok, errs = verify_okf_bundle_on_disk(args.target)
-        print(json.dumps({"target": str(args.target), "verified": ok, "errors": errs}, indent=2))
+        ok, errs = verify_okf_bundle_on_disk(
+            args.target, strict_working_tree=args.strict_working_tree
+        )
+        print(
+            json.dumps(
+                {
+                    "target": str(args.target),
+                    "strict_working_tree": args.strict_working_tree,
+                    "verified": ok,
+                    "errors": errs,
+                },
+                indent=2,
+            )
+        )
         return 0 if ok else 1
+
+    if args.command == "promote-proposal":
+        from okf_gov.artifacts.publisher import promote_proposal_file_on_disk
+
+        cfg = load_repository_config(args.config)
+        res = promote_proposal_file_on_disk(
+            args.target,
+            args.proposal,
+            repo_config=cfg,
+            steward_id=args.steward,
+            signing_key_id=args.signing_key,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res.get("verified") else 1
 
     return 2
 
