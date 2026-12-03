@@ -25,13 +25,13 @@ keys:
 
 # Local disk persistence & server-side Git Pull Request integration (no business-user Git permissions required)
 publishing:
-  persist_to_disk: false
+  persist_to_disk: true
   target_repo_dir: "artifacts/okf_wiki_repo"
   git:
-    enabled: false
+    enabled: true
     provider: "github"                   # "github" or "gitlab"
     api_base_url: "https://api.github.com"
-    repository: ""                       # e.g. "your-org/okf-knowledge-base"
+    repository: "ricdealm/okf-gov"                       # e.g. "your-org/okf-knowledge-base"
     base_branch: "main"
     repo_subpath: "artifacts/okf_wiki_repo"
     branch_prefix: "okf-kb/"

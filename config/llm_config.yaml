@@ -39,3 +39,32 @@ local_endpoint:
   api_key_env: "LOCAL_LLM_API_KEY"
   model: null
   embedding_model: null
+
+prompt_guard:
+  enabled: true
+  provider: google_model_armor  # google_model_armor | openai_compatible_guard | http_webhook_guard | local_heuristic
+  cache_path: ".okf_cache/prompt_guard.sqlite"
+  fallback_to_heuristic: true
+  fail_closed_on_error: false
+  screen_untrusted_context: true
+  screen_model_responses: true
+  google_model_armor:
+    project_id: "nonprod-svc-1k9s"
+    quota_project_id: "nonprod-svc-1k9s"
+    location: "us-central1"
+    prompt_template_id: "consorcio-prompt-armor"
+    response_template_id: "consorcio-prompt-armor"
+    api_endpoint: null
+    timeout_seconds: 10.0
+  openai_compatible:
+    mode: "chat_classifier"  # chat_classifier (Llama Guard / ShieldGemma) | moderations
+    base_url: "http://127.0.0.1:11434/v1"
+    api_key_env: "PROMPT_GUARD_API_KEY"
+    model: "llama-guard3:8b"
+    timeout_seconds: 10.0
+  http_webhook:
+    url: ""
+    api_key_env: "PROMPT_GUARD_WEBHOOK_KEY"
+    auth_header: "Authorization"
+    auth_scheme: "Bearer"
+    timeout_seconds: 10.0

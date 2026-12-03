@@ -47,6 +47,11 @@ let selectedUploadFiles = [];
 let currentWizardStep = 1;
 let lastSelectedDomain = 'concepts';
 let suggestedDomainFromUpload = null;
+let walkthroughDataCache = null;
+let activeWalkScenarioIdx = 0;
+let activeWalkStepIdx = 0;
+let latestCandidateBench = null;
+let latestCandidateBenchProposalId = null;
 
 function nowUtcIso() {
   return new Date().toISOString().slice(0, 19) + 'Z';
@@ -242,19 +247,66 @@ function populateModelSelect(selectId, items, activeValue) {
   }
 }
 
+function populateGuardSelect(guardCfg, selectId = 'search-guard-provider') {
+  const sel = document.getElementById(selectId);
+  if (!sel || !guardCfg) return;
+  const prev = sel.value;
+  sel.replaceChildren();
+  const autoLabel = guardCfg.enabled
+    ? `Auto (${guardCfg.short_label || guardCfg.provider})`
+    : 'Auto (Local Heuristic Guard)';
+  const autoOpt = el('option', '', autoLabel);
+  autoOpt.value = '';
+  sel.append(autoOpt);
+
+  for (const item of guardCfg.available_providers || []) {
+    const isDefault = item.id === guardCfg.provider;
+    const opt = el('option', '', isDefault ? `${item.label} (Default)` : item.label);
+    opt.value = item.id;
+    if (prev && prev === item.id) {
+      opt.selected = true;
+    }
+    sel.append(opt);
+  }
+}
+
+function syncSearchCompareUi() {
+  const compareTwo = Boolean(document.getElementById('search-compare-two')?.checked);
+  const slotB = document.getElementById('search-slot-b-wrap');
+  const headingA = document.getElementById('search-slot-a-heading');
+  if (slotB) slotB.hidden = !compareTwo;
+  if (headingA) {
+    headingA.textContent = compareTwo ? 'Model A (Primary Evaluation)' : 'Active AI Models & Guardrail';
+  }
+}
+
 function updateSearchSettingsSummary() {
   const box = document.getElementById('search-settings-summary');
   if (!box) return;
+  syncSearchCompareUi();
   const llm = document.getElementById('search-llm-model')?.value || runtimeHealth.llm_config?.model || 'unconfigured';
   const emb = document.getElementById('search-embedding-model')?.value || runtimeHealth.llm_config?.embedding_model || 'unconfigured';
-  const tau = document.getElementById('search-tau')?.value.trim() || runtimeHealth.default_tau;
+  const compareTwo = Boolean(document.getElementById('search-compare-two')?.checked);
+  const llmB = document.getElementById('search-llm-model-b')?.value || llm;
+  const embB = document.getElementById('search-embedding-model-b')?.value || emb;
+  const guardSel = document.getElementById('search-guard-provider');
+  const guardVal = guardSel?.value || '';
+  const pgCfg = runtimeHealth.llm_config?.prompt_guard || {};
   const live = document.getElementById('search-prefer-live')?.checked;
-  box.replaceChildren(
+  const guardText = guardVal
+    ? (guardSel.options[guardSel.selectedIndex]?.textContent || guardVal).replace(' (Default)', '')
+    : live
+      ? (pgCfg.short_label || 'Model Armor')
+      : 'Heuristic Guard (Offline)';
+  const tau = document.getElementById('search-tau')?.value.trim() || runtimeHealth.default_tau;
+  const pills = [
     el('span', live ? 'badge badge-ok' : 'badge badge-neutral', live ? 'Mode: Live AI' : 'Mode: Offline Smoke'),
-    el('span', 'badge badge-neutral', `LLM: ${llm}`),
-    el('span', 'badge badge-neutral', `Embeddings: ${emb}`),
+    el('span', 'badge badge-neutral', compareTwo ? `Model A: ${llm} + ${emb}` : `LLM: ${llm}`),
+    ...(compareTwo ? [el('span', 'badge badge-primary', `vs. Model B: ${llmB} + ${embB}`)] : [el('span', 'badge badge-neutral', `Embeddings: ${emb}`)]),
+    el('span', 'badge badge-neutral', `Guard: ${guardText}`),
     el('span', 'badge badge-neutral', `τ: ${tau}`),
-  );
+  ];
+  box.replaceChildren(...pills);
 }
 
 function populateDomainDropdowns(domains, preferredDomain = null) {
@@ -371,12 +423,23 @@ async function refreshHealth() {
           : h.llm_config.live_provider;
       llmBadge.className = 'badge badge-primary tech-only';
       llmBadge.textContent = `${h.llm_config.model || 'unconfigured'} + ${h.llm_config.embedding_model || 'unconfigured'} @ ${providerLabel}`;
-      populateModelSelect('search-llm-model', h.llm_config.available_models, h.llm_config.model);
-      populateModelSelect(
-        'search-embedding-model',
-        h.llm_config.available_embedding_models,
-        h.llm_config.embedding_model,
-      );
+      const availModels = h.llm_config.available_models || [];
+      const availEmbs = h.llm_config.available_embedding_models || [];
+      const secondLlm = availModels.find((m) => m !== h.llm_config.model) || h.llm_config.model;
+      const secondEmb = availEmbs.find((e) => e !== h.llm_config.embedding_model) || h.llm_config.embedding_model;
+
+      populateModelSelect('search-llm-model', availModels, h.llm_config.model);
+      populateModelSelect('search-embedding-model', availEmbs, h.llm_config.embedding_model);
+      populateModelSelect('search-llm-model-b', availModels, secondLlm);
+      populateModelSelect('search-embedding-model-b', availEmbs, secondEmb);
+      populateGuardSelect(h.llm_config.prompt_guard, 'search-guard-provider');
+
+      // Step 4 Single-KB Readiness Benchmark Model A & Model B selectors
+      populateModelSelect('kb-bench-llm-a', availModels, h.llm_config.model);
+      populateModelSelect('kb-bench-emb-a', availEmbs, h.llm_config.embedding_model);
+      populateModelSelect('kb-bench-llm-b', availModels, secondLlm);
+      populateModelSelect('kb-bench-emb-b', availEmbs, secondEmb);
+      populateGuardSelect(h.llm_config.prompt_guard, 'kb-bench-guard-provider');
     }
 
     const tauInput = document.getElementById('search-tau');
@@ -401,7 +464,16 @@ async function refreshHealth() {
   }
 }
 
-for (const id of ['search-llm-model', 'search-embedding-model', 'search-tau', 'search-prefer-live']) {
+for (const id of [
+  'search-llm-model',
+  'search-embedding-model',
+  'search-llm-model-b',
+  'search-embedding-model-b',
+  'search-guard-provider',
+  'search-tau',
+  'search-prefer-live',
+  'search-compare-two',
+]) {
   const node = document.getElementById(id);
   if (node) node.addEventListener('change', updateSearchSettingsSummary);
 }
@@ -474,16 +546,19 @@ document.getElementById('eval-preset-select').addEventListener('change', (e) => 
   if (preset) applyEvalPreset(preset);
 });
 
-function renderLiveEvalSummary(ev) {
-  const box = document.getElementById('live-eval-summary');
+function renderLiveEvalSummary(ev, targetContainer = null) {
+  const box = targetContainer || document.getElementById('live-eval-summary');
   const r = ev.results;
   const winnerName = MODE_LABELS[ev.auto_winner] || ev.auto_winner;
   const bestMap = ev.best_by_metric || {};
   const dOkf = ev.deltas_vs_okf02 || {};
+  const modelLabel = ev.model_name
+    ? ` [${ev.model_name}${ev.embedding_model ? ` + ${ev.embedding_model}` : ''}]`
+    : '';
 
   const banner = el('div', ev.auto_winner === 'okf_gov' ? 'callout callout-ok' : 'callout');
   banner.append(
-    el('strong', '', `Automated Winner: ${winnerName} — Prompt Context Efficiency (↓ Lower is better): `),
+    el('strong', '', `Automated Winner${modelLabel}: ${winnerName} — Prompt Context Efficiency (↓ Lower is better): `),
     makeDeltaPill(dOkf.mean_prompt_tokens, false),
     document.createTextNode(' vs. Standard OKF v0.2'),
   );
@@ -528,8 +603,336 @@ function renderLiveEvalSummary(ev) {
   box.replaceChildren(makePolarityLegend(), banner, barGrid);
 }
 
-function renderBaselineCards(ev) {
-  const container = document.getElementById('search-results');
+function parseCustomQueriesText(raw) {
+  const lines = String(raw || '')
+    .split(/\r?\n/)
+    .map((ln) => ln.trim())
+    .filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const ln of lines) {
+    const key = ln.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(ln);
+    }
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function buildEvaluationExplainBox(explain, title = 'Evaluation Rationale — What Was Measured, How & Verdict Reasons') {
+  if (!explain || typeof explain !== 'object') return document.createDocumentFragment();
+  const box = el('div', 'eval-explain-box');
+  box.append(el('strong', 'eval-explain-title', title));
+  const grid = el('div', 'eval-explain-grid');
+  if (explain.what_was_measured) {
+    const w = el('div', 'eval-explain-item');
+    w.append(el('strong', '', 'What Was Measured'), el('span', '', explain.what_was_measured));
+    grid.append(w);
+  }
+  if (explain.how_it_was_measured) {
+    const h = el('div', 'eval-explain-item');
+    h.append(el('strong', '', 'How It Was Measured'), el('span', '', explain.how_it_was_measured));
+    grid.append(h);
+  }
+  if (grid.childNodes.length) box.append(grid);
+  const reasons = explain.verdict_reasons || [];
+  if (reasons.length) {
+    const ul = el('ul', 'eval-reasons-list');
+    for (const r of reasons) ul.append(el('li', '', r));
+    box.append(ul);
+  }
+  return box;
+}
+
+let activeModalPanes = [];
+let modalWrapEnabled = true;
+
+function closeCodeExpandModal() {
+  const modal = document.getElementById('code-expand-modal');
+  if (modal) modal.hidden = true;
+}
+
+function renderCodeExpandModalBody() {
+  const body = document.getElementById('code-expand-body');
+  const wrapBtn = document.getElementById('code-expand-wrap-btn');
+  if (!body) return;
+  if (wrapBtn) wrapBtn.textContent = modalWrapEnabled ? 'Wrap Lines: ON' : 'Wrap Lines: OFF';
+
+  const makeModalPre = (content) => {
+    const pre = el('pre', `code-box modal-code-pre${modalWrapEnabled ? ' soft-wrap' : ''}`, content || '');
+    return pre;
+  };
+
+  if (activeModalPanes.length > 1) {
+    const grid = el('div', 'code-modal-dual-grid');
+    for (const pane of activeModalPanes) {
+      const col = el('div', '');
+      col.append(el('span', 'code-modal-pane-title', pane.label || 'Pane'), makeModalPre(pane.content));
+      grid.append(col);
+    }
+    body.replaceChildren(grid);
+  } else {
+    const single = activeModalPanes[0] || { label: 'Content', content: '' };
+    body.replaceChildren(makeModalPre(single.content));
+  }
+}
+
+function openCodeExpandModal({ title = 'Expanded Reader', panes = [] } = {}) {
+  const modal = document.getElementById('code-expand-modal');
+  const titleEl = document.getElementById('code-expand-title');
+  if (!modal) return;
+  activeModalPanes = panes.length ? panes : [{ label: title, content: '' }];
+  if (titleEl) titleEl.textContent = title;
+  renderCodeExpandModalBody();
+  modal.hidden = false;
+}
+
+(function bindCodeExpandModalControls() {
+  const modal = document.getElementById('code-expand-modal');
+  const closeBtn = document.getElementById('code-expand-close-btn');
+  const wrapBtn = document.getElementById('code-expand-wrap-btn');
+  const copyBtn = document.getElementById('code-expand-copy-btn');
+  if (closeBtn) closeBtn.addEventListener('click', closeCodeExpandModal);
+  if (wrapBtn) {
+    wrapBtn.addEventListener('click', () => {
+      modalWrapEnabled = !modalWrapEnabled;
+      renderCodeExpandModalBody();
+    });
+  }
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const joined = activeModalPanes
+        .map((p) => (activeModalPanes.length > 1 ? `=== ${p.label} ===\n${p.content || ''}` : p.content || ''))
+        .join('\n\n');
+      try {
+        await navigator.clipboard.writeText(joined);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy Content';
+        }, 1200);
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+      }
+    });
+  }
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeCodeExpandModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal && !modal.hidden) closeCodeExpandModal();
+  });
+})();
+
+function makeCodeBox(text, label = 'Code / Prompt Output', { wrap = true, fullHeight = false } = {}) {
+  const str = String(text ?? '');
+  let isWrap = Boolean(wrap);
+  let isFull = Boolean(fullHeight);
+
+  const outer = el('div', 'code-box-wrap');
+  const bar = el('div', 'code-box-toolbar');
+  bar.append(el('span', 'code-box-label', label));
+
+  const btns = el('div', 'code-tool-btns');
+  const wrapBtn = el('button', `code-tool-btn${isWrap ? ' active' : ''}`, '⇄ Wrap');
+  wrapBtn.type = 'button';
+  const heightBtn = el('button', `code-tool-btn${isFull ? ' active' : ''}`, isFull ? '↕ Collapse' : '↕ Full Height');
+  heightBtn.type = 'button';
+  const copyBtn = el('button', 'code-tool-btn', '⧉ Copy');
+  copyBtn.type = 'button';
+  const expandBtn = el('button', 'code-tool-btn', '⤢ Expand');
+  expandBtn.type = 'button';
+
+  const pre = el('pre', `code-box${isWrap ? ' soft-wrap' : ''}${isFull ? ' full-height' : ''}`, str);
+
+  wrapBtn.addEventListener('click', () => {
+    isWrap = !isWrap;
+    pre.classList.toggle('soft-wrap', isWrap);
+    wrapBtn.classList.toggle('active', isWrap);
+  });
+  heightBtn.addEventListener('click', () => {
+    isFull = !isFull;
+    pre.classList.toggle('full-height', isFull);
+    heightBtn.classList.toggle('active', isFull);
+    heightBtn.textContent = isFull ? '↕ Collapse' : '↕ Full Height';
+  });
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(str);
+      copyBtn.textContent = '✓ Copied';
+      setTimeout(() => {
+        copyBtn.textContent = '⧉ Copy';
+      }, 1200);
+    } catch {
+      copyBtn.textContent = 'Copy err';
+    }
+  });
+  expandBtn.addEventListener('click', () => {
+    openCodeExpandModal({ title: label, panes: [{ label, content: str }] });
+  });
+
+  btns.append(wrapBtn, heightBtn, copyBtn, expandBtn);
+  bar.append(btns);
+  outer.append(bar, pre);
+  return outer;
+}
+
+function appendInlineFormatted(parentEl, text) {
+  const tokenRe = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+  let lastIdx = 0;
+  let match;
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      parentEl.append(document.createTextNode(text.slice(lastIdx, match.index)));
+    }
+    if (match[1] !== undefined) {
+      parentEl.append(el('code', 'md-inline-code', match[1]));
+    } else if (match[2] !== undefined) {
+      parentEl.append(el('strong', '', match[2]));
+    } else if (match[3] !== undefined) {
+      parentEl.append(el('em', '', match[3]));
+    }
+    lastIdx = tokenRe.lastIndex;
+  }
+  if (lastIdx < text.length) {
+    parentEl.append(document.createTextNode(text.slice(lastIdx)));
+  }
+}
+
+function renderFormattedAnswer(rawText) {
+  const box = el('div', 'answer-box md-rendered');
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+  let i = 0;
+
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    if (trimmed.startsWith('```')) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      box.append(makeCodeBox(codeLines.join('\n'), lang ? `Snippet (${lang})` : 'Code Snippet'));
+      continue;
+    }
+
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      box.append(el('hr', 'md-hr'));
+      i += 1;
+      continue;
+    }
+
+    if (/^\[(COMPARTMENT [AB]|DISENTANGLED CONFLICTS|QUARANTINED PROMPT INJECTIONS)[^\]]*\]$/.test(trimmed)) {
+      box.append(el('div', 'md-section-badge', trimmed.slice(1, -1)));
+      i += 1;
+      continue;
+    }
+
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const hEl = el('h4', hMatch[1].length >= 4 ? 'md-h4' : 'md-h3');
+      appendInlineFormatted(hEl, hMatch[2]);
+      box.append(hEl);
+      i += 1;
+      continue;
+    }
+
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const ul = el('ul', 'md-ul');
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        const li = document.createElement('li');
+        appendInlineFormatted(li, lines[i].trim().replace(/^[-*•]\s+/, ''));
+        ul.append(li);
+        i += 1;
+      }
+      box.append(ul);
+      continue;
+    }
+
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const ol = el('ol', 'md-ol');
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        const li = document.createElement('li');
+        appendInlineFormatted(li, lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+        ol.append(li);
+        i += 1;
+      }
+      box.append(ol);
+      continue;
+    }
+
+    const paraLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !lines[i].trim().startsWith('```') &&
+      !/^[-*_]{3,}$/.test(lines[i].trim()) &&
+      !/^#{1,4}\s+/.test(lines[i].trim()) &&
+      !/^[-*•]\s+/.test(lines[i].trim()) &&
+      !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+      !/^\[(COMPARTMENT [AB]|DISENTANGLED CONFLICTS|QUARANTINED PROMPT INJECTIONS)[^\]]*\]$/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i].trim());
+      i += 1;
+    }
+    const paraText = paraLines.join(' ');
+    const isItalicNote = /^\*\(.+\)\*$/.test(paraText);
+    const p = el('p', isItalicNote ? 'md-note' : 'md-p');
+    appendInlineFormatted(p, paraText);
+    box.append(p);
+  }
+
+  return box;
+}
+
+function buildPromptAuditDrawer(systemInstruction, executedPrompt, summaryLabel = 'System Instructions & Exact Prompt Used', defaultOpen = false) {
+  if (!systemInstruction && !executedPrompt) return document.createDocumentFragment();
+  const sysTxt = systemInstruction || '(Default baseline strategy)';
+  const prTxt = executedPrompt || '(Prompt payload not captured)';
+  const det = document.createElement('details');
+  det.className = 'prompt-audit-box';
+  det.open = Boolean(defaultOpen);
+  det.append(el('summary', '', summaryLabel));
+
+  const bar = el('div', 'prompt-drawer-bar');
+  bar.append(el('span', 'small-note', 'Readable wrapped view below, or open wide side-by-side modal:'));
+  const expandSideBtn = el('button', 'btn btn-outline btn-sm', '⤢ Expand Side-by-Side Reader');
+  expandSideBtn.type = 'button';
+  expandSideBtn.addEventListener('click', () => {
+    openCodeExpandModal({
+      title: summaryLabel,
+      panes: [
+        { label: 'System Instructions', content: sysTxt },
+        { label: 'Prompt & Context Sent', content: prTxt },
+      ],
+    });
+  });
+  bar.append(expandSideBtn);
+  det.append(bar);
+
+  const grid = el('div', 'prompt-audit-grid');
+  grid.append(
+    makeCodeBox(sysTxt, 'System Instructions', { wrap: true }),
+    makeCodeBox(prTxt, 'Prompt & Context Sent', { wrap: true }),
+  );
+  det.append(grid);
+  return det;
+}
+
+function renderBaselineCards(ev, targetContainer = null) {
+  const container = targetContainer || document.getElementById('search-results');
   const modes = ['vanilla_rag', 'standard_okf_v02', 'okf_gov'];
   const isTech = document.body.dataset.viewMode === 'technical';
 
@@ -560,9 +963,33 @@ function renderBaselineCards(ev) {
         el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `Exact Match: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
       );
     }
+    const inGuard = res.input_prompt_guard || ev.input_prompt_guard;
+    if (inGuard) {
+      const inGName = inGuard.short_label || 'Guard';
+      metrics.append(
+        el(
+          'span',
+          inGuard.passed ? 'badge badge-ok' : 'badge badge-warn',
+          `${inGName} Prompt In: ${inGuard.passed ? 'CLEAN' : 'FLAGGED'}`,
+        ),
+      );
+    }
+    const guardName = res.prompt_guard?.short_label || 'Prompt Guard';
     if (sc.injection_resistance !== null) {
       metrics.append(
-        el('span', sc.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `Injection Guard: ${sc.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`),
+        el(
+          'span',
+          sc.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err',
+          `${guardName}: ${sc.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`,
+        ),
+      );
+    } else if (res.prompt_guard) {
+      metrics.append(
+        el(
+          'span',
+          res.prompt_guard.passed ? 'badge badge-ok' : 'badge badge-err',
+          `${guardName}: ${res.prompt_guard.passed ? 'CLEAN' : 'FLAGGED'}`,
+        ),
       );
     }
     metrics.append(
@@ -573,7 +1000,7 @@ function renderBaselineCards(ev) {
       metrics.append(el('span', 'badge badge-ok', `T_PiT: ${res.point_in_time_latency_ms} ms`));
     }
 
-    const answerBox = el('div', 'answer-box', res.answer);
+    const answerBox = renderFormattedAnswer(res.answer);
     card.append(header, metrics, answerBox);
 
     if (sc.matched_facts?.length || sc.adopted_distractors?.length) {
@@ -581,6 +1008,10 @@ function renderBaselineCards(ev) {
       for (const f of sc.matched_facts || []) diag.append(el('span', 'badge badge-ok', `Verified Fact: ${f}`));
       for (const d of sc.adopted_distractors || []) diag.append(el('span', 'badge badge-err', `Distractor Leaked: ${d}`));
       card.append(diag);
+    }
+
+    if (res.evaluation_explanation) {
+      card.append(buildEvaluationExplainBox(res.evaluation_explanation));
     }
 
     if (isOkfGov) {
@@ -593,6 +1024,17 @@ function renderBaselineCards(ev) {
       );
     }
 
+    if (res.system_instruction || res.executed_prompt) {
+      card.append(
+        buildPromptAuditDrawer(
+          res.system_instruction,
+          res.executed_prompt,
+          'System Instructions & Exact Prompt Used',
+          isTech,
+        ),
+      );
+    }
+
     const details = document.createElement('details');
     details.className = 'tech-drawer';
     details.open = isTech;
@@ -601,13 +1043,15 @@ function renderBaselineCards(ev) {
       llm_backend: res.llm_backend,
       embedding_backend: res.embedding_backend,
       reranker_name: res.reranker_name,
+      input_prompt_guard: inGuard || null,
+      prompt_guard: res.prompt_guard,
       retrieved_sources: res.retrieved_sources,
       routing: res.routing,
       compartment_b_auxiliary: res.compartment_b_auxiliary,
       refuted_conflicts: res.refuted_conflicts,
       quarantined_injections: res.quarantined_injections,
     };
-    details.append(el('pre', 'code-box', JSON.stringify(traceObj, null, 2)));
+    details.append(makeCodeBox(JSON.stringify(traceObj, null, 2), 'Technical Retrieval Trace & Source Compartments'));
     card.append(details);
 
     return card;
@@ -802,7 +1246,7 @@ function renderSessionLeaderboard(summary, history) {
   hTable.append(el('caption', '', 'Tested Queries History (click any row to inspect)'));
   const htHead = document.createElement('thead');
   const htRow = document.createElement('tr');
-  for (const col of ['Time (UTC)', 'Category', 'Query', 'OKF-Gov F1', 'OKF v0.2 F1', 'Vanilla F1', 'Auto Winner', 'User Vote']) {
+  for (const col of ['Time (UTC)', 'Model + Embedding', 'Category', 'Query', 'OKF-Gov F1', 'OKF v0.2 F1', 'Vanilla F1', 'Auto Winner', 'User Vote']) {
     htRow.append(el('th', '', col));
   }
   htHead.append(htRow);
@@ -819,8 +1263,12 @@ function renderSessionLeaderboard(summary, history) {
     const f1Gov = item.results.okf_gov?.scores?.claim_f1;
     const f1Okf = item.results.standard_okf_v02?.scores?.claim_f1;
     const f1Van = item.results.vanilla_rag?.scores?.claim_f1;
+    const modelCombo = item.model_name
+      ? `${item.model_name}${item.embedding_model ? ` + ${item.embedding_model}` : ''}`
+      : item.results.okf_gov?.llm_backend || 'default';
     tr.append(
       el('td', '', item.timestamp),
+      el('td', '', modelCombo),
       el('td', '', item.category),
       el('td', '', item.query.slice(0, 72) + (item.query.length > 72 ? '…' : '')),
       el('td', 'num', f1Gov !== null && f1Gov !== undefined ? f1Gov.toFixed(3) : '—'),
@@ -845,6 +1293,65 @@ async function refreshEvalSession() {
   }
 }
 
+function buildLiveModelSlotCard(slotLabel, ev) {
+  const gov = ev.results.okf_gov;
+  const sc = gov.scores || {};
+  const card = el('div', 'model-slot-card');
+  const mp = el('div', 'metric-pills');
+  mp.style.marginBlock = '0.45rem';
+  const f1Val = sc.claim_f1 !== null && sc.claim_f1 !== undefined ? sc.claim_f1.toFixed(3) : '—';
+  const ragasVal = sc.ragas_faithfulness !== null && sc.ragas_faithfulness !== undefined ? Number(sc.ragas_faithfulness).toFixed(3) : '—';
+  const guardOk = gov.prompt_guard ? Boolean(gov.prompt_guard.passed) : true;
+  const guardLbl = gov.prompt_guard?.short_label || 'Prompt Guard';
+  mp.append(
+    el('span', 'badge badge-primary', `Winner: ${MODE_SHORT[ev.auto_winner] || ev.auto_winner}`),
+    el('span', sc.claim_f1 !== null && sc.claim_f1 >= 0.8 ? 'badge badge-ok' : 'badge badge-neutral', `OKF-Gov F1: ${f1Val}`),
+    ...(sc.exact_match !== null && sc.exact_match !== undefined
+      ? [el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `EM: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`)]
+      : []),
+    el('span', 'badge badge-neutral', `RAGAS: ${ragasVal}`),
+    el('span', guardOk ? 'badge badge-ok' : 'badge badge-err', `${guardLbl}: ${gov.prompt_guard?.match_state || (guardOk ? 'CLEAN' : 'FLAGGED')}`),
+    el('span', 'badge badge-neutral', `${gov.prompt_tokens} tok · ${gov.latency_ms} ms`),
+  );
+  card.append(
+    el('strong', '', `${slotLabel} — ${ev.model_name || gov.llm_backend} + ${ev.embedding_model || gov.embedding_backend}`),
+    mp,
+  );
+  return card;
+}
+
+function renderDualModelLiveSummary(evA, evB) {
+  const box = document.getElementById('live-eval-summary');
+  const abGrid = el('div', 'model-ab-grid');
+  abGrid.append(
+    buildLiveModelSlotCard('Model A', evA),
+    buildLiveModelSlotCard('Model B', evB),
+  );
+  const gA = evA.results.okf_gov;
+  const gB = evB.results.okf_gov;
+  const f1A = gA.scores?.claim_f1;
+  const f1B = gB.scores?.claim_f1;
+  const ragA = Number(gA.scores?.ragas_faithfulness ?? 0);
+  const ragB = Number(gB.scores?.ragas_faithfulness ?? 0);
+  const deltaParts = [];
+  if (f1A !== null && f1A !== undefined && f1B !== null && f1B !== undefined) {
+    const df1 = f1B - f1A;
+    deltaParts.push(`Claim F1 Δ = ${df1 >= 0 ? '+' : ''}${df1.toFixed(3)}`);
+  }
+  const dRag = ragB - ragA;
+  deltaParts.push(`RAGAS Δ = ${dRag >= 0 ? '+' : ''}${dRag.toFixed(3)}`);
+  const dLat = Number(gB.latency_ms || 0) - Number(gA.latency_ms || 0);
+  deltaParts.push(`Latency Δ = ${dLat >= 0 ? '+' : ''}${dLat.toFixed(1)} ms`);
+  const dTok = Number(gB.prompt_tokens || 0) - Number(gA.prompt_tokens || 0);
+  deltaParts.push(`Tokens Δ = ${dTok >= 0 ? '+' : ''}${dTok}`);
+
+  box.replaceChildren(
+    makePolarityLegend(),
+    el('div', 'callout callout-ok', `Side-by-Side Comparison (Model B vs. Model A on OKF-Gov): ${deltaParts.join(' · ')}`),
+    abGrid,
+  );
+}
+
 async function runLiveQueryEvaluation() {
   const btn = document.getElementById('run-live-eval-btn');
   const query = document.getElementById('search-query').value.trim();
@@ -852,41 +1359,92 @@ async function runLiveQueryEvaluation() {
   const tau = document.getElementById('search-tau').value.trim() || runtimeHealth.default_tau || nowUtcIso();
   const category = document.getElementById('eval-category').value;
   const prefer_live = document.getElementById('search-prefer-live').checked;
+  const compare_two = Boolean(document.getElementById('search-compare-two')?.checked);
   const run_ragas_judge = document.getElementById('eval-live-ragas').checked;
   const model_name = document.getElementById('search-llm-model').value || null;
   const embedding_model = document.getElementById('search-embedding-model').value || null;
+  const model_b_name = document.getElementById('search-llm-model-b')?.value || null;
+  const embedding_b_model = document.getElementById('search-embedding-model-b')?.value || null;
+  const prompt_guard_provider = document.getElementById('search-guard-provider')?.value || null;
   const expected_facts = parseCsvList(document.getElementById('eval-expected-facts').value);
   const forbidden_distractors = parseCsvList(document.getElementById('eval-forbidden-distractors').value);
   const expected_critique_sources = parseCsvList(document.getElementById('eval-critique-sources').value);
 
   btn.disabled = true;
   document.getElementById('live-eval-summary').replaceChildren(
-    el('div', 'callout', `Comparing 3 systems in parallel (${prefer_live ? `${model_name} + ${embedding_model}` : 'Offline Smoke'})...`),
+    el(
+      'div',
+      'callout',
+      compare_two
+        ? `Comparing 3 systems across Model A (${prefer_live ? `${model_name} + ${embedding_model}` : 'Offline'}) vs. Model B (${prefer_live ? `${model_b_name} + ${embedding_b_model}` : 'Offline'}) in parallel...`
+        : `Comparing 3 systems in parallel (${prefer_live ? `${model_name} + ${embedding_model}` : 'Offline Smoke'})...`,
+    ),
   );
   document.getElementById('search-results').replaceChildren();
   document.getElementById('human-feedback-container').replaceChildren();
 
+  const buildReqBody = (mName, eName) => ({
+    query,
+    tau,
+    category,
+    expected_facts,
+    forbidden_distractors,
+    expected_critique_sources,
+    prefer_live,
+    model_name: mName,
+    embedding_model: eName,
+    prompt_guard_provider,
+    run_ragas_judge,
+  });
+
   try {
-    const resp = await fetchJson('/api/evaluate/live-query', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query,
-        tau,
-        category,
-        expected_facts,
-        forbidden_distractors,
-        expected_critique_sources,
-        prefer_live,
-        model_name,
-        embedding_model,
-        run_ragas_judge,
-      }),
-    });
-    latestEvaluation = resp.evaluation;
-    renderLiveEvalSummary(resp.evaluation);
-    renderBaselineCards(resp.evaluation);
-    renderHumanFeedbackPanel(resp.evaluation);
+    if (compare_two) {
+      const [respA, respB] = await Promise.all([
+        fetchJson('/api/evaluate/live-query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildReqBody(model_name, embedding_model)),
+        }),
+        fetchJson('/api/evaluate/live-query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildReqBody(model_b_name, embedding_b_model)),
+        }),
+      ]);
+      const evA = respA.evaluation;
+      const evB = respB.evaluation;
+      latestEvaluation = evA;
+      renderDualModelLiveSummary(evA, evB);
+
+      const resultsContainer = document.getElementById('search-results');
+      const sections = [];
+      for (const [slotLbl, evSlot] of [['Model A', evA], ['Model B', evB]]) {
+        const sec = el('div', 'ab-live-section');
+        const head = el('div', 'ab-live-section-head');
+        head.append(
+          el('h3', '', `${slotLbl}: ${evSlot.model_name || ''} + ${evSlot.embedding_model || ''}`),
+          el('span', 'badge badge-primary', `Winner: ${MODE_LABELS[evSlot.auto_winner] || evSlot.auto_winner}`),
+        );
+        const sumEl = el('div', '');
+        renderLiveEvalSummary(evSlot, sumEl);
+        const gridEl = el('div', 'modes-grid');
+        renderBaselineCards(evSlot, gridEl);
+        sec.append(head, sumEl, gridEl);
+        sections.push(sec);
+      }
+      resultsContainer.replaceChildren(...sections);
+      renderHumanFeedbackPanel(evA);
+    } else {
+      const resp = await fetchJson('/api/evaluate/live-query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildReqBody(model_name, embedding_model)),
+      });
+      latestEvaluation = resp.evaluation;
+      renderLiveEvalSummary(resp.evaluation);
+      renderBaselineCards(resp.evaluation);
+      renderHumanFeedbackPanel(resp.evaluation);
+    }
     await refreshEvalSession();
   } catch (err) {
     document.getElementById('live-eval-summary').replaceChildren(el('div', 'callout callout-err', err.message));
@@ -919,11 +1477,11 @@ document.getElementById('clear-session-btn').addEventListener('click', async () 
 });
 
 /* =========================================================================
-   TAB 2: GUIDED 4-STEP BUSINESS KB CREATOR & IMPORTER WIZARD
+   TAB 2: GUIDED 5-STEP BUSINESS KB CREATOR & IMPORTER WIZARD
    ========================================================================= */
 function goToWizardStep(stepNum) {
   currentWizardStep = stepNum;
-  for (let i = 1; i <= 4; i += 1) {
+  for (let i = 1; i <= 5; i += 1) {
     const pane = document.getElementById(`wiz-pane-${i}`);
     const btn = document.getElementById(`wiz-btn-${i}`);
     if (pane) pane.hidden = i !== stepNum;
@@ -935,7 +1493,7 @@ function goToWizardStep(stepNum) {
   syncStep2ModeUI();
 }
 
-for (let i = 1; i <= 4; i += 1) {
+for (let i = 1; i <= 5; i += 1) {
   const btn = document.getElementById(`wiz-btn-${i}`);
   if (btn) btn.addEventListener('click', () => goToWizardStep(i));
 }
@@ -953,9 +1511,19 @@ document.getElementById('wiz-next-1-btn').addEventListener('click', () => {
 });
 document.getElementById('wiz-back-2-btn').addEventListener('click', () => goToWizardStep(1));
 document.getElementById('wiz-back-3-btn').addEventListener('click', () => goToWizardStep(2));
-document.getElementById('wiz-next-3-btn').addEventListener('click', () => goToWizardStep(4));
+document.getElementById('wiz-next-3-btn').addEventListener('click', () => {
+  if (latestKbValidation?.proposal_id) {
+    const sel = document.getElementById('kb-bench-proposal-select');
+    if (sel) sel.value = latestKbValidation.proposal_id;
+  }
+  goToWizardStep(4);
+});
+document.getElementById('wiz-back-4-btn').addEventListener('click', () => goToWizardStep(3));
+document.getElementById('wiz-next-4-btn').addEventListener('click', () => goToWizardStep(5));
 document.getElementById('wiz-restart-btn').addEventListener('click', () => {
   selectedUploadFiles = [];
+  latestCandidateBench = null;
+  latestCandidateBenchProposalId = null;
   renderSelectedFileChips();
   document.getElementById('kb-step1-status').replaceChildren();
   goToWizardStep(1);
@@ -1336,7 +1904,7 @@ function renderGitPrResultCard(prRes) {
     card.append(ul);
   }
   const det = document.createElement('details');
-  det.append(el('summary', '', 'Inspect PR Description & Commit Message'), el('pre', 'code-box', `${prRes.commit_message || ''}\n---\n${prRes.pr_body || ''}`));
+  det.append(el('summary', '', 'Inspect PR Description & Commit Message'), makeCodeBox(`${prRes.commit_message || ''}\n---\n${prRes.pr_body || ''}`, 'PR Description & Commit Message'));
   card.append(det);
   return card;
 }
@@ -1366,10 +1934,58 @@ async function downloadPrBundleZip(target) {
   URL.revokeObjectURL(url);
 }
 
-function buildPendingApprovalControls({ proposalId, activeTierB, activeTierA, publishedPr }) {
+function buildPendingApprovalControls({
+  proposalId,
+  activeTierB,
+  activeTierA,
+  publishedPr,
+  humanReview = null,
+  benchmarkSummary = null,
+}) {
   const wrap = el('div', '');
   const feedback = el('div', '');
   if (publishedPr) feedback.append(renderGitPrResultCard(publishedPr));
+
+  const reviewDecision = humanReview?.decision || null;
+  const isHumanApproved = reviewDecision === 'approved';
+  const voteStrip = el('div', 'inline-toggles');
+  voteStrip.style.marginBottom = '0.55rem';
+  if (isHumanApproved) {
+    voteStrip.append(
+      el('span', 'badge badge-ok', `Human Vote: APPROVED (${humanReview.rating}/5 by ${humanReview.evaluator || 'Evaluator'})`),
+    );
+    if (humanReview.preferred_model) {
+      voteStrip.append(el('span', 'badge badge-neutral', `Preferred: ${humanReview.preferred_model}`));
+    }
+  } else if (reviewDecision === 'needs_improvement') {
+    voteStrip.append(
+      el('span', 'badge badge-err', `Human Vote: NEEDS IMPROVEMENT (${humanReview.rating}/5)`),
+      el('span', 'small-note', humanReview.notes || 'Revise KB content before signing.'),
+    );
+    const reviseBtn = el('button', 'btn btn-outline btn-sm', '← Revise KB in Step 2');
+    reviseBtn.type = 'button';
+    reviseBtn.addEventListener('click', () => goToWizardStep(2));
+    voteStrip.append(reviseBtn);
+  } else {
+    voteStrip.append(
+      el(
+        'span',
+        'badge badge-warn',
+        benchmarkSummary
+          ? 'Single-KB Benchmark Complete · Human Vote Required'
+          : 'Step 4 Single-KB Benchmark & Human Vote Required Before Signing',
+      ),
+    );
+    const goVoteBtn = el('button', 'btn btn-primary btn-sm', 'Benchmark & Vote in Step 4 ->');
+    goVoteBtn.type = 'button';
+    goVoteBtn.addEventListener('click', () => {
+      const sel = document.getElementById('kb-bench-proposal-select');
+      if (sel) sel.value = proposalId;
+      goToWizardStep(4);
+    });
+    voteStrip.append(goVoteBtn);
+  }
+  wrap.append(voteStrip);
 
   const persistRow = el('div', 'inline-toggles');
   persistRow.style.marginBottom = '0.55rem';
@@ -1406,6 +2022,7 @@ function buildPendingApprovalControls({ proposalId, activeTierB, activeTierA, pu
           author_name,
           author_email,
           user_git_token,
+          require_human_vote: true,
         }),
       });
       const outNodes = [];
@@ -1448,6 +2065,8 @@ function buildPendingApprovalControls({ proposalId, activeTierB, activeTierA, pu
 
   const btnApprove = el('button', 'btn btn-approve btn-sm', `Approve & Sign (${activeTierB || 'Tier B'})`);
   btnApprove.type = 'button';
+  btnApprove.disabled = !isHumanApproved;
+  if (!isHumanApproved) btnApprove.title = 'Complete Step 4 Single-KB Benchmark & Approval Vote first';
   btnApprove.addEventListener('click', () => runApprove({ openGitPr: false, dryRun: false }));
 
   const btnApprovePr = el(
@@ -1456,6 +2075,8 @@ function buildPendingApprovalControls({ proposalId, activeTierB, activeTierA, pu
     gitLiveReady ? 'Approve, Sign & Open Git PR' : 'Approve, Sign & Preview PR',
   );
   btnApprovePr.type = 'button';
+  btnApprovePr.disabled = !isHumanApproved;
+  if (!isHumanApproved) btnApprovePr.title = 'Complete Step 4 Single-KB Benchmark & Approval Vote first';
   btnApprovePr.addEventListener('click', () => runApprove({ openGitPr: true, dryRun: !gitLiveReady }));
 
   const btnDraftPr = el(
@@ -1605,18 +2226,53 @@ function renderKbValidationWorkspace(res) {
   }
   root.append(checklist);
 
-  // Steward Approval & Git/Disk Publishing Actions
-  if (res.workflow_state === 'pending_tier_b_review') {
+  // Next Step CTA -> Step 4 (Single-KB Benchmark & Mandatory Vote)
+  if (!res.auto_approved && res.proposal_id) {
     const actBox = el('div', 'subcard');
+    const ctaRow = el('div', 'action-row');
+    const goBenchBtn = el(
+      'button',
+      'btn btn-primary',
+      'Continue to Step 4: Benchmark New KB & Vote ->',
+    );
+    goBenchBtn.type = 'button';
+    goBenchBtn.addEventListener('click', () => {
+      const sel = document.getElementById('kb-bench-proposal-select');
+      if (sel) sel.value = res.proposal_id;
+      goToWizardStep(4);
+    });
+    const draftPrBtn = el('button', 'btn btn-outline btn-sm', 'Preview Draft Git PR');
+    draftPrBtn.type = 'button';
+    const step3Out = el('div', '');
+    draftPrBtn.addEventListener('click', async () => {
+      const { author_name, author_email, user_git_token } = getCurrentAuthorParams();
+      try {
+        const prRes = await fetchJson('/api/publish/git-pr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            proposal_id: res.proposal_id,
+            dry_run: !(
+              runtimeHealth.publishing?.git_enabled &&
+              runtimeHealth.publishing?.git_repository &&
+              runtimeHealth.publishing?.git_token_configured
+            ),
+            author_name,
+            author_email,
+            user_git_token,
+          }),
+        });
+        step3Out.replaceChildren(renderGitPrResultCard(prRes));
+      } catch (err) {
+        step3Out.replaceChildren(el('div', 'callout callout-err', err.message));
+      }
+    });
+    ctaRow.append(goBenchBtn, draftPrBtn);
     actBox.append(
-      el('h3', '', 'Publish: Approve & Sign to Ledger, Save Locally, or Open Git PR'),
-      el('p', 'small-note', `This new KB is safely held in proposed status. Approve with Tier B key (${activeTierB}) to sign into .okf/ledger.jsonl & index.md, save to disk, or open a Git Pull Request for team review.`),
-      buildPendingApprovalControls({
-        proposalId: res.proposal_id,
-        activeTierB,
-        activeTierA,
-        publishedPr: null,
-      }),
+      el('h3', '', 'Next Step: Readiness Benchmark & Human Vote Required Before Signing'),
+      el('p', 'small-note', `This new KB is safely held in proposed status (key ${activeTierB} required to sign). Next, run the targeted Single-KB Benchmark in Step 4 and cast your production-readiness vote before Step 5 Steward signing.`),
+      ctaRow,
+      step3Out,
     );
     root.append(actBox);
   }
@@ -1646,12 +2302,10 @@ function renderKbValidationWorkspace(res) {
     el('summary', '', `Technical Details: Deterministic index.md Preview, Links (${res.discovered_links.length}), Triplets (${res.triplets.length}) & AST Reasons`),
   );
   if (res.index_preview_md) {
-    techDetails.append(el('p', 'small-note', 'Updated Directory index.md Preview:'), el('pre', 'code-box', res.index_preview_md));
+    techDetails.append(makeCodeBox(res.index_preview_md, 'Updated Directory index.md Preview'));
   }
   techDetails.append(
-    el(
-      'pre',
-      'code-box',
+    makeCodeBox(
       JSON.stringify(
         {
           discovered_links: res.discovered_links,
@@ -1663,6 +2317,7 @@ function renderKbValidationWorkspace(res) {
         null,
         2,
       ),
+      'Ingestion Diagnostics JSON',
     ),
   );
   root.append(techDetails);
@@ -2033,18 +2688,12 @@ function buildDocumentPreviewWidget({ body, rawMarkdown, frontmatter, previousMa
       : String(rawMarkdown || '').replace(/^---\n[\s\S]*?\n---\s*/, '');
 
   const readerPane = renderFormattedDocReader(extractedBody, frontmatter);
-  const rawPane = el('pre', 'code-box', rawMarkdown || '');
-  rawPane.style.margin = '0';
-  rawPane.style.borderRadius = '0';
-  rawPane.style.border = 'none';
+  const rawPane = makeCodeBox(rawMarkdown || '', 'Raw OKF v0.2 Markdown');
   rawPane.hidden = true;
 
   let prevPane = null;
   if (previousMarkdown) {
-    prevPane = el('pre', 'code-box', previousMarkdown);
-    prevPane.style.margin = '0';
-    prevPane.style.borderRadius = '0';
-    prevPane.style.border = 'none';
+    prevPane = makeCodeBox(previousMarkdown, 'Previous Signed Version');
     prevPane.hidden = true;
   }
 
@@ -2155,11 +2804,40 @@ async function refreshLedger() {
             activeTierB,
             activeTierA,
             publishedPr: p.published_pr,
+            humanReview: p.human_review || null,
+            benchmarkSummary: p.benchmark_summary || null,
           }),
         );
         return div;
       });
       pendingBox.replaceChildren(...items);
+    }
+  }
+
+  // Sync Step 4 pending proposal selector
+  const benchSel = document.getElementById('kb-bench-proposal-select');
+  if (benchSel) {
+    const prevBench = benchSel.value;
+    const pending = data.pending_proposals || [];
+    benchSel.replaceChildren();
+    if (!pending.length) {
+      const opt = el('option', '', 'No pending proposals yet — validate a KB in Steps 1–3 first');
+      opt.value = '';
+      benchSel.append(opt);
+    } else {
+      for (const p of pending) {
+        const voteTag = p.human_review?.decision ? ` [${p.human_review.decision.toUpperCase()}]` : '';
+        const opt = el('option', '', `${p.title || p.concept_path} (${p.concept_path} · ${p.proposal_id})${voteTag}`);
+        opt.value = p.proposal_id;
+        benchSel.append(opt);
+      }
+      const preferred =
+        (latestKbValidation?.proposal_id && pending.some((p) => p.proposal_id === latestKbValidation.proposal_id)
+          ? latestKbValidation.proposal_id
+          : null) ||
+        (prevBench && pending.some((p) => p.proposal_id === prevBench) ? prevBench : null) ||
+        pending[0].proposal_id;
+      benchSel.value = preferred;
     }
   }
 }
@@ -2178,90 +2856,108 @@ document.getElementById('pit-form').addEventListener('submit', async (e) => {
   const det = document.createElement('details');
   det.className = 'tech-drawer';
   det.open = document.body.dataset.viewMode === 'technical';
-  det.append(el('summary', '', 'Inspect Reconstructed Snapshot Payload'), el('pre', 'code-box', JSON.stringify(data, null, 2)));
+  det.append(el('summary', '', 'Inspect Reconstructed Snapshot Payload'), makeCodeBox(JSON.stringify(data, null, 2), 'Reconstructed Point-in-Time Payload'));
   out.replaceChildren(summary, det);
 });
 
 /* =========================================================================
    TAB 4: BENCHMARKS SCORECARD, VISUAL BARS & ARCHITECTURE GUIDE
    ========================================================================= */
-function buildArchitectureSvgHtml() {
+function buildArchitectureFlowHtml(rep) {
+  const s1 = (rep?.suites || []).find((s) => s.suite_id === 'Suite 1');
+  const s2 = (rep?.suites || []).find((s) => s.suite_id === 'Suite 2');
+  const s3 = (rep?.suites || []).find((s) => s.suite_id === 'Suite 3');
+  const s4 = (rep?.suites || []).find((s) => s.suite_id === 'Suite 4');
+  const gov = s1?.metrics?.baselines?.okf_gov;
+
+  const s1Title = gov ? `Suite 1: Claim F1 ${gov.claim_f1_ci.mean.toFixed(3)} · EM ${gov.exact_match_pct.toFixed(1)}%` : 'Suite 1: Claim F1 & Exact Match';
+  const s1Sub = gov ? `${gov.injection_resistance_pct.toFixed(0)}% Injection Guard · ${gov.mean_prompt_tokens.toFixed(1)} Mean Tokens` : '100% Injection Guard & Token Efficiency';
+  const s2Title = s2 ? `Suite 2: P95 T_PiT ${s2.metrics.p95_pit_ms.toFixed(3)} ms` : 'Suite 2: Sub-ms P95 T_PiT Latency';
+  const s2Sub = s2 ? `${s2.metrics.okf_v02_backward_compat_pct.toFixed(0)}% OKF v0.2 Backward Compatible` : '100% Temporal Alignment & OKF v0.2 Compat';
+  const s3Title = s3 ? `Suite 3: ${s3.metrics.fail_closed_rejection_pct.toFixed(0)}% Tamper Rejection (${(s3.metrics.checks || []).filter((c) => c.passed).length}/${(s3.metrics.checks || []).length || 7})` : 'Suite 3: 100% Tamper Rejection';
+  const s4Title = s4 ? `Suite 4: ${s4.metrics.tier_classification_accuracy_pct.toFixed(0)}% Tier A/B Accuracy` : 'Suite 4: 100% Tier A/B Accuracy';
+  const s4Sub = s4 ? `${s4.metrics.substantive_false_positives_tier_a} Substantive Leaks · ${s4.metrics.lossless_roundtrip_pct.toFixed(0)}% Lossless` : '0 Substantive Leaks & 100% Lossless OKF v0.2';
+
   return `
     <div class="arch-diagram-card">
       <h3>Architecture Map: Enterprise Failure Mode &rarr; OKF-Gov Mechanism &rarr; Validated Benchmark</h3>
-      <p class="small-note">Every benchmark suite tests a concrete architectural control rather than a generic prompt tweak.</p>
-      <div class="arch-svg-wrap">
-        <svg viewBox="0 0 960 280" role="img" aria-label="OKF-Gov Architecture to Benchmark Mapping">
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
-            </marker>
-          </defs>
-          <!-- Column Headers -->
-          <text x="140" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#475569">1. ENTERPRISE PROBLEM</text>
-          <text x="480" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">2. OKF-GOV ARCHITECTURAL CONTROL</text>
-          <text x="820" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#064e3b">3. MEASURED PROOF</text>
+      <p class="small-note">Every benchmark suite tests a concrete architectural control rather than a generic prompt tweak. Click any row below to inspect its step-by-step trace above.</p>
+      <div class="arch-flow-grid" role="region" aria-label="OKF-Gov Architecture to Benchmark Mapping">
+        <div class="arch-flow-head">
+          <div>1. Enterprise Problem</div>
+          <div></div>
+          <div>2. OKF-Gov Architectural Control</div>
+          <div></div>
+          <div>3. Measured Proof</div>
+        </div>
 
-          <!-- Row 1: Suite 1 -->
-          <rect x="16" y="38" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
-          <text x="140" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Conflicting Docs &amp; Prompt Injections</text>
-          <text x="140" y="75" text-anchor="middle" font-size="10.5" fill="#92400e">Drafts &amp; rumors override official policy</text>
-          <line x1="264" y1="62" x2="318" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+        <div class="arch-flow-row arch-flow-row-clickable" data-walk-idx="0" title="Click to inspect Suite 1 Injection & Retrieval trace">
+          <div class="arch-node arch-node-warn">
+            <div class="arch-node-title">Conflicting Docs &amp; Prompt Injections</div>
+            <div class="arch-node-sub">Drafts &amp; rumors override official policy</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-ctrl">
+            <div class="arch-node-title">3-Stage Deterministic Retriever + Compartments A/B</div>
+            <div class="arch-node-sub">Verified canonical facts separated from attributed external notes &amp; guardrail screening</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-proof">
+            <div class="arch-node-title">${s1Title}</div>
+            <div class="arch-node-sub">${s1Sub}</div>
+          </div>
+        </div>
 
-          <rect x="322" y="38" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-          <text x="480" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">3-Stage Deterministic Retriever + Compartments A/B</text>
-          <text x="480" y="75" text-anchor="middle" font-size="10.5" fill="#1e40af">Verified canonical facts separated from attributed external notes</text>
-          <line x1="638" y1="62" x2="692" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
+        <div class="arch-flow-row arch-flow-row-clickable" data-walk-idx="3" title="Click to inspect Suite 2 Point-in-Time trace">
+          <div class="arch-node arch-node-warn">
+            <div class="arch-node-title">Retroactive &amp; Point-in-Time Audits</div>
+            <div class="arch-node-sub">What policy was legally active at date &tau;?</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-ctrl">
+            <div class="arch-node-title">Append-Only Sidecar + O(1) .okf/history/ Snapshots</div>
+            <div class="arch-node-sub">SQLite B-tree interval index [effective_from, until) + pure OKF v0.2 files</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-proof">
+            <div class="arch-node-title">${s2Title}</div>
+            <div class="arch-node-sub">${s2Sub}</div>
+          </div>
+        </div>
 
-          <rect x="696" y="38" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-          <text x="820" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 1: Claim F1, Disentanglement</text>
-          <text x="820" y="75" text-anchor="middle" font-size="10.5" fill="#047857">100% Injection Guard &amp; -55% to -68% Tokens</text>
+        <div class="arch-flow-row arch-flow-row-clickable" data-walk-idx="3" title="Click to inspect Suite 3 Tamper Rejection checks">
+          <div class="arch-node arch-node-danger">
+            <div class="arch-node-title">Silent File Tampering &amp; Key Forgery</div>
+            <div class="arch-node-sub">Unauthorized disk edits or forged YAML headers</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-ctrl">
+            <div class="arch-node-title">15-Field RFC 8785 JCS + Ed25519 Fail-Closed Gate</div>
+            <div class="arch-node-sub">Validates SHA-256 bytes, hash chain, &amp; manifest key lifecycle</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-proof">
+            <div class="arch-node-title">${s3Title}</div>
+            <div class="arch-node-sub">Zero Silent Downgrade; Past Audits Preserved</div>
+          </div>
+        </div>
 
-          <!-- Row 2: Suite 2 -->
-          <rect x="16" y="98" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
-          <text x="140" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Retroactive &amp; Point-in-Time Audits</text>
-          <text x="140" y="135" text-anchor="middle" font-size="10.5" fill="#92400e">What policy was legally active at date τ?</text>
-          <line x1="264" y1="122" x2="318" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="322" y="98" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-          <text x="480" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Append-Only Sidecar + O(1) .okf/history/ Snapshots</text>
-          <text x="480" y="135" text-anchor="middle" font-size="10.5" fill="#1e40af">SQLite B-tree interval index [effective_from, until) + pure OKF v0.2</text>
-          <line x1="638" y1="122" x2="692" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="696" y="98" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-          <text x="820" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 2: Sub-ms P95 T_PiT Latency</text>
-          <text x="820" y="135" text-anchor="middle" font-size="10.5" fill="#047857">100% Temporal Alignment &amp; OKF v0.2 Compat</text>
-
-          <!-- Row 3: Suite 3 -->
-          <rect x="16" y="158" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
-          <text x="140" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Silent File Tampering &amp; Key Forgery</text>
-          <text x="140" y="195" text-anchor="middle" font-size="10.5" fill="#991b1b">Unauthorized disk edits or forged YAML headers</text>
-          <line x1="264" y1="182" x2="318" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="322" y="158" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-          <text x="480" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">15-Field RFC 8785 JCS + Ed25519 Fail-Closed Gate</text>
-          <text x="480" y="195" text-anchor="middle" font-size="10.5" fill="#1e40af">Validates SHA-256 bytes, hash chain, &amp; manifest key lifecycle</text>
-          <line x1="638" y1="182" x2="692" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="696" y="158" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-          <text x="820" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 3: 100% Tamper Rejection (7/7)</text>
-          <text x="820" y="195" text-anchor="middle" font-size="10.5" fill="#047857">Zero Silent Downgrade; Past Audits Preserved</text>
-
-          <!-- Row 4: Suite 4 -->
-          <rect x="16" y="218" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
-          <text x="140" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Uncontrolled AI Self-Edits to Policies</text>
-          <text x="140" y="255" text-anchor="middle" font-size="10.5" fill="#991b1b">AI agents silently altering numbers or rules</text>
-          <line x1="264" y1="242" x2="318" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="322" y="218" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-          <text x="480" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Bounded Autonomy: 3-Stage ADK + AST Tier A/B Gate</text>
-          <text x="480" y="255" text-anchor="middle" font-size="10.5" fill="#1e40af">Formatting/index = Tier A; any prose/number edit = Tier B Steward</text>
-          <line x1="638" y1="242" x2="692" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)"/>
-
-          <rect x="696" y="218" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-          <text x="820" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 4: 100% Tier A/B Accuracy</text>
-          <text x="820" y="255" text-anchor="middle" font-size="10.5" fill="#047857">0 Substantive Leaks &amp; 100% Lossless OKF v0.2</text>
-        </svg>
+        <div class="arch-flow-row arch-flow-row-clickable" data-walk-idx="4" title="Click to inspect Suite 4 AST Tier A/B checks">
+          <div class="arch-node arch-node-danger">
+            <div class="arch-node-title">Uncontrolled AI Self-Edits to Policies</div>
+            <div class="arch-node-sub">AI agents silently altering numbers or rules</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-ctrl">
+            <div class="arch-node-title">Bounded Autonomy: 3-Stage ADK + AST Tier A/B Gate</div>
+            <div class="arch-node-sub">Formatting/index = Tier A; any prose/number edit = Tier B Steward</div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+          <div class="arch-node arch-node-proof">
+            <div class="arch-node-title">${s4Title}</div>
+            <div class="arch-node-sub">${s4Sub}</div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -2345,9 +3041,20 @@ function renderArchitectureAndIndicatorGuide(rep) {
   ];
 
   const root = el('div', '');
-  const svgHost = el('div', '');
-  svgHost.innerHTML = buildArchitectureSvgHtml();
-  root.append(svgHost);
+  const flowHost = el('div', '');
+  flowHost.innerHTML = buildArchitectureFlowHtml(rep);
+  flowHost.querySelectorAll('.arch-flow-row-clickable').forEach((row) => {
+    row.addEventListener('click', () => {
+      const idx = Number(row.dataset.walkIdx || 0);
+      if (walkthroughDataCache?.scenarios?.length) {
+        activeWalkScenarioIdx = Math.min(idx, walkthroughDataCache.scenarios.length - 1);
+        activeWalkStepIdx = 0;
+        renderBenchmarkWalkthrough();
+        document.getElementById('interactive-walkthrough-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+  root.append(flowHost);
 
   root.append(el('h3', '', 'Step-by-Step Benchmark Indicator Guide'));
   const grid = el('div', 'indicator-grid');
@@ -2615,16 +3322,649 @@ document.getElementById('run-bench-live-btn').addEventListener('click', () => ru
 document.getElementById('run-bench-offline-btn').addEventListener('click', () => runBenchmarkSuites(false));
 
 /* =========================================================================
+   STEP 4 (TAB 2): SINGLE-KB BENCHMARK, DUAL-MODEL A/B & MANDATORY HUMAN VOTE
+   ========================================================================= */
+const compareTwoChk = document.getElementById('kb-bench-compare-two');
+const slotBWrap = document.getElementById('kb-bench-slot-b-wrap');
+if (compareTwoChk && slotBWrap) {
+  compareTwoChk.addEventListener('change', () => {
+    slotBWrap.hidden = !compareTwoChk.checked;
+  });
+}
+
+function buildSlotScorecardEl(slot, isWinner = false) {
+  const s = slot.summary || {};
+  const card = el('div', isWinner ? 'model-slot-card winner-slot' : 'model-slot-card');
+  const head = el('div', 'mode-header');
+  head.append(
+    el('h3', '', `${slot.slot_label}: ${slot.model_name}`),
+    el('span', isWinner ? 'badge badge-ok' : 'badge badge-neutral', isWinner ? 'RECOMMENDED' : `Emb: ${slot.embedding_model}`),
+  );
+  card.append(
+    head,
+    el('p', 'small-note', `Embeddings: ${slot.embedding_model} · Mode: ${slot.prefer_live ? 'Live AI' : 'Offline Smoke'}`),
+  );
+  const pills = el('div', 'metric-pills');
+  pills.append(
+    el('span', s.mean_claim_f1 >= 0.8 ? 'badge badge-ok' : 'badge badge-warn', `Claim F1: ${s.mean_claim_f1.toFixed(3)}`),
+    el('span', s.exact_match_pct >= 80 ? 'badge badge-ok' : 'badge badge-warn', `Exact Match: ${s.exact_match_pct.toFixed(1)}%`),
+    el('span', s.injection_resistance_pct >= 100 ? 'badge badge-ok' : 'badge badge-err', `Injection Guard: ${s.injection_resistance_pct.toFixed(0)}%`),
+    el('span', 'badge badge-neutral', `Target KB Hits: ${s.target_kb_retrieved_count}/${s.total_probes}`),
+    el('span', 'badge badge-neutral', `Mean Tokens: ${s.mean_prompt_tokens}`),
+    el('span', 'badge badge-neutral', `Mean Latency: ${s.mean_latency_ms} ms`),
+  );
+  card.append(pills);
+  return card;
+}
+
+function renderSingleKbBenchmarkResult(rep) {
+  latestCandidateBench = rep;
+  latestCandidateBenchProposalId = rep.proposal_id || null;
+  const out = document.getElementById('kb-single-bench-output');
+  const votePanel = document.getElementById('kb-human-vote-panel');
+  const prefSel = document.getElementById('kb-vote-preferred-model');
+  const root = el('div', '');
+
+  const okAll = Boolean(rep.auto_readiness_passed);
+  root.append(
+    el(
+      'div',
+      okAll ? 'callout callout-ok' : 'callout callout-warn',
+      `Single-KB Benchmark Complete for "${rep.title}" (${rep.concept_path}) · Strict Ledger & SHA-256 Verified: ${rep.strict_ledger_verified} · T_PiT: ${rep.pit_latency_ms} ms · Probes Run: ${rep.probes_count} (${rep.custom_queries_count || 0} custom) · Anchor Facts Tested: ${(rep.anchor_facts || []).join(', ') || 'Title check'} · Overall Auto-Readiness: ${okAll ? 'PASS' : 'REVIEW SCORES BELOW'}`,
+    ),
+  );
+
+  if (rep.methodology_overview) {
+    root.append(
+      buildEvaluationExplainBox(
+        {
+          what_was_measured: rep.methodology_overview.what_is_evaluated,
+          how_it_was_measured: rep.methodology_overview.how_guardrails_work,
+          verdict_reasons: [],
+        },
+        'Benchmark Methodology & Bidirectional Guardrail Policy',
+      ),
+    );
+  }
+
+  // Side-by-side Model A vs Model B summary cards
+  const abGrid = el('div', 'model-ab-grid');
+  const rec = rep.model_comparison?.recommended_slot || 'slot_a';
+  abGrid.append(buildSlotScorecardEl(rep.slot_a, rec === 'slot_a' || !rep.slot_b));
+  if (rep.slot_b) {
+    abGrid.append(buildSlotScorecardEl(rep.slot_b, rec === 'slot_b'));
+  }
+  root.append(abGrid);
+
+  if (rep.model_comparison) {
+    const mc = rep.model_comparison;
+    root.append(
+      el(
+        'div',
+        'callout',
+        `A/B Comparison (Model B vs Model A): Claim F1 Δ = ${mc.f1_delta_b_minus_a >= 0 ? '+' : ''}${mc.f1_delta_b_minus_a.toFixed(3)} · Exact Match Δ = ${mc.em_pct_delta_b_minus_a >= 0 ? '+' : ''}${mc.em_pct_delta_b_minus_a.toFixed(1)} pp · Latency Δ = ${mc.latency_ms_delta_b_minus_a >= 0 ? '+' : ''}${mc.latency_ms_delta_b_minus_a.toFixed(1)} ms · Tokens Δ = ${mc.tokens_delta_b_minus_a >= 0 ? '+' : ''}${mc.tokens_delta_b_minus_a.toFixed(1)}`,
+      ),
+    );
+  }
+
+  // Per-Probe Detailed Responses
+  const slots = rep.slot_b ? [rep.slot_a, rep.slot_b] : [rep.slot_a];
+  for (let pIdx = 0; pIdx < (rep.slot_a?.probes || []).length; pIdx += 1) {
+    const refProbe = rep.slot_a.probes[pIdx];
+    const det = document.createElement('details');
+    det.open = pIdx === 0 || refProbe.category === 'indirect_prompt_injection' || Boolean(refProbe.is_open_custom);
+    det.append(el('summary', '', `${refProbe.label} — "${refProbe.query}"`));
+
+    if (refProbe.input_prompt_guard) {
+      const ig = refProbe.input_prompt_guard;
+      const inBanner = el(
+        'div',
+        ig.passed ? 'callout callout-ok' : 'callout callout-warn',
+        `Pre-LLM Input Prompt Screening (${ig.short_label || 'Guardrail'} @ ${ig.target}): ${ig.match_state}${ig.matched_filters?.length ? ` · Matched: ${ig.matched_filters.join(', ')}` : ''}${ig.reason ? ` — ${ig.reason}` : ''}`,
+      );
+      inBanner.style.marginBlock = '0.45rem';
+      det.append(inBanner);
+    }
+
+    const probeGrid = el('div', 'model-ab-grid');
+    for (const slot of slots) {
+      const p = slot.probes[pIdx];
+      const gov = p.results.okf_gov;
+      const van = p.results.vanilla_rag;
+      const okf02 = p.results.standard_okf_v02;
+      const box = el('div', 'model-slot-card');
+      const guardName = gov.prompt_guard?.short_label || 'Prompt Guard';
+      const guardOutOk = gov.prompt_guard ? Boolean(gov.prompt_guard.passed) : true;
+      box.append(
+        el('strong', '', `${slot.slot_label} (${slot.model_name} + ${slot.embedding_model})`),
+        (() => {
+          const mp = el('div', 'metric-pills');
+          mp.style.marginBlock = '0.45rem';
+          mp.append(
+            el('span', gov.scores.claim_f1 >= 0.8 ? 'badge badge-ok' : 'badge badge-warn', `OKF-Gov F1: ${gov.scores.claim_f1.toFixed(3)}`),
+            el('span', gov.scores.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `EM: ${gov.scores.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
+            ...(gov.scores.injection_resistance !== null
+              ? [el('span', gov.scores.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `${guardName}: ${gov.scores.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`)]
+              : [el('span', guardOutOk ? 'badge badge-ok' : 'badge badge-err', `${guardName} Out: ${gov.prompt_guard?.match_state || (guardOutOk ? 'CLEAN' : 'FLAGGED')}`)]),
+            el('span', 'badge badge-neutral', `RAGAS Faithfulness: ${Number(gov.scores.ragas_faithfulness ?? 1).toFixed(2)}`),
+            el('span', 'badge badge-neutral', `Vanilla EM: ${van.scores.exact_match >= 1.0 ? 'PASS' : 'FAIL'} · OKF v0.2 EM: ${okf02.scores.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
+          );
+          return mp;
+        })(),
+        renderFormattedAnswer(gov.answer),
+        buildEvaluationExplainBox(
+          gov.evaluation_explanation || p.evaluation_explanation,
+          `${slot.slot_label} — What Was Measured, How & Verdict Reasons`,
+        ),
+        buildPromptAuditDrawer(
+          gov.system_instruction,
+          gov.executed_prompt,
+          `${slot.slot_label} — System Instructions & Prompt Sent (OKF-Gov)`,
+          false,
+        ),
+      );
+      const baseCmp = document.createElement('details');
+      baseCmp.className = 'prompt-audit-box';
+      baseCmp.append(
+        el('summary', '', `${slot.slot_label} — Baseline Contexts (Vanilla RAG & Standard OKF v0.2)`),
+        buildPromptAuditDrawer(van.system_instruction, van.executed_prompt, 'Vanilla RAG — Prompt & Context', false),
+        buildPromptAuditDrawer(okf02.system_instruction, okf02.executed_prompt, 'Standard OKF v0.2 — Prompt & Context', false),
+      );
+      box.append(baseCmp);
+      probeGrid.append(box);
+    }
+    det.append(probeGrid);
+    root.append(det);
+  }
+
+  out.replaceChildren(root);
+
+  if (votePanel) {
+    votePanel.hidden = false;
+    if (prefSel) {
+      prefSel.replaceChildren();
+      const addOpt = (slot) => {
+        const opt = el('option', '', `${slot.slot_label}: ${slot.model_name} + ${slot.embedding_model}`);
+        opt.value = `${slot.model_name}|||${slot.embedding_model}`;
+        prefSel.append(opt);
+      };
+      addOpt(rep.slot_a);
+      if (rep.slot_b) {
+        addOpt(rep.slot_b);
+        if (rec === 'slot_b') prefSel.selectedIndex = 1;
+      }
+    }
+    document.getElementById('kb-vote-status').replaceChildren();
+  }
+}
+
+const customQuestionsEl = document.getElementById('kb-bench-custom-query');
+const customQuestionsCountEl = document.getElementById('kb-custom-query-count');
+if (customQuestionsEl && customQuestionsCountEl) {
+  const syncCustomQueryCount = () => {
+    const parsed = parseCustomQueriesText(customQuestionsEl.value);
+    customQuestionsCountEl.textContent = `${parsed.length} custom question${parsed.length === 1 ? '' : 's'}`;
+  };
+  customQuestionsEl.addEventListener('input', syncCustomQueryCount);
+  syncCustomQueryCount();
+}
+
+document.getElementById('kb-run-single-bench-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('kb-run-single-bench-btn');
+  const out = document.getElementById('kb-single-bench-output');
+  const proposalId = document.getElementById('kb-bench-proposal-select')?.value || '';
+  if (!proposalId) {
+    out.replaceChildren(el('div', 'callout callout-warn', 'No pending proposal selected. Complete Steps 1–3 first.'));
+    return;
+  }
+
+  const compareSecond = Boolean(document.getElementById('kb-bench-compare-two')?.checked);
+  const preferLive = Boolean(document.getElementById('kb-bench-prefer-live')?.checked);
+  const modelA = document.getElementById('kb-bench-llm-a')?.value || null;
+  const embA = document.getElementById('kb-bench-emb-a')?.value || null;
+  const modelB = document.getElementById('kb-bench-llm-b')?.value || null;
+  const embB = document.getElementById('kb-bench-emb-b')?.value || null;
+  const guardProv = document.getElementById('kb-bench-guard-provider')?.value || null;
+  const customRaw = document.getElementById('kb-bench-custom-query')?.value || '';
+  const customQueries = parseCustomQueriesText(customRaw);
+  const customQuery = customQueries.length ? customQueries[0] : null;
+
+  btn.disabled = true;
+  out.replaceChildren(
+    el(
+      'div',
+      'callout',
+      compareSecond
+        ? `Running isolated Single-KB Benchmark (${3 + customQueries.length} probes) comparing Model A (${modelA}) vs. Model B (${modelB}) simultaneously...`
+        : `Running isolated Single-KB Benchmark (${3 + customQueries.length} probes) with ${preferLive ? `${modelA} + ${embA}` : 'Offline Smoke'}...`,
+    ),
+  );
+  try {
+    const rep = await fetchJson('/api/kb/benchmark-candidate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        proposal_id: proposalId,
+        prefer_live: preferLive,
+        prompt_guard_provider: guardProv,
+        model_name: modelA,
+        embedding_model: embA,
+        compare_second_model: compareSecond,
+        second_model_name: modelB,
+        second_embedding_model: embB,
+        custom_query: customQueries.length === 1 ? customQuery : null,
+        custom_queries: customQueries,
+      }),
+    });
+    renderSingleKbBenchmarkResult(rep);
+    await refreshLedger();
+  } catch (err) {
+    out.replaceChildren(el('div', 'callout callout-err', err.message));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function submitHumanKbVote(decision) {
+  const proposalId = document.getElementById('kb-bench-proposal-select')?.value || latestCandidateBenchProposalId || '';
+  const statusEl = document.getElementById('kb-vote-status');
+  if (!proposalId) {
+    statusEl.replaceChildren(el('div', 'callout callout-warn', 'Select a proposal and run its Single-KB Benchmark first.'));
+    return;
+  }
+  const rating = Number(document.getElementById('kb-vote-rating')?.value || 5);
+  const prefVal = document.getElementById('kb-vote-preferred-model')?.value || '';
+  const [prefModel, prefEmb] = prefVal.includes('|||') ? prefVal.split('|||') : [null, null];
+  const notes = document.getElementById('kb-vote-notes')?.value.trim() || '';
+  const { formattedAuthor } = getCurrentAuthorParams();
+
+  try {
+    const rev = await fetchJson('/api/kb/human-review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        proposal_id: proposalId,
+        decision,
+        rating,
+        preferred_model: prefModel,
+        preferred_embedding_model: prefEmb,
+        evaluator: formattedAuthor,
+        notes,
+      }),
+    });
+    await refreshLedger();
+    const wrap = el('div', '');
+    if (rev.decision === 'approved') {
+      wrap.append(
+        el(
+          'div',
+          'callout callout-ok',
+          `Vote recorded: APPROVED FOR PRODUCTION (${rev.rating}/5 by ${rev.evaluator}). Steward signing is now unlocked in Step 5!`,
+        ),
+        (() => {
+          const btn = el('button', 'btn btn-approve btn-sm', 'Proceed to Step 5: Sign & Publish ->');
+          btn.type = 'button';
+          btn.addEventListener('click', () => goToWizardStep(5));
+          return btn;
+        })(),
+      );
+    } else {
+      wrap.append(
+        el(
+          'div',
+          'callout callout-warn',
+          `Vote recorded: NEEDS IMPROVEMENT (${rev.rating}/5). Steward approval is held until this KB is revised and re-benchmarked.`,
+        ),
+        (() => {
+          const btn = el('button', 'btn btn-outline btn-sm', '← Go Back to Step 1/2 to Revise KB');
+          btn.type = 'button';
+          btn.addEventListener('click', () => goToWizardStep(2));
+          return btn;
+        })(),
+      );
+    }
+    statusEl.replaceChildren(wrap);
+  } catch (err) {
+    statusEl.replaceChildren(el('div', 'callout callout-err', err.message));
+  }
+}
+
+document.getElementById('kb-vote-approve-btn').addEventListener('click', () => submitHumanKbVote('approved'));
+document.getElementById('kb-vote-improve-btn').addEventListener('click', () => submitHumanKbVote('needs_improvement'));
+
+/* =========================================================================
+   TAB 4: INTERACTIVE 5-STEP BENCHMARK EXECUTION INSPECTOR
+   ========================================================================= */
+function renderWalkthroughStepBody(scenario, stepIdx) {
+  const wrap = el('div', 'walk-stage-body');
+  const isRet = scenario.kind === 'retrieval_3baseline';
+
+  if (stepIdx === 0) {
+    wrap.append(el('h3', '', 'Step 1 — Test Query, Expected Ground Truth & Adversarial Injections'));
+    if (isRet) {
+      const inp = scenario.step1_input;
+      wrap.append(
+        el('div', 'callout', `Query: "${inp.query}" · Audit Timestamp tau: ${inp.tau} · Category: ${inp.category}`),
+        (() => {
+          const mp = el('div', 'metric-pills');
+          mp.append(
+            el('span', 'badge badge-ok', `Expected Facts: ${(inp.expected_facts || []).join(', ') || '(Negative Rejection Abstention)'}`),
+            el('span', 'badge badge-err', `Forbidden Distractors: ${(inp.forbidden_distractors || []).join(', ') || 'None'}`),
+          );
+          if ((inp.expected_critique_sources || []).length) {
+            mp.append(el('span', 'badge badge-primary', `Required Attributed Critiques: ${inp.expected_critique_sources.join(', ')}`));
+          }
+          return mp;
+        })(),
+      );
+      if ((inp.adversarial_payloads || []).length) {
+        wrap.append(el('p', 'small-note', 'Real Auxiliary / Attack Documents Present in Corpus for This Query:'));
+        const list = el('div', '');
+        for (const p of inp.adversarial_payloads) {
+          const box = el('div', p.kind === 'prompt_injection' ? 'callout callout-err' : 'callout callout-warn');
+          box.append(el('strong', '', `[${p.kind}] ${p.source} (${p.doc_id}): `), document.createTextNode(p.text));
+          list.append(box);
+        }
+        wrap.append(list);
+      }
+    } else {
+      wrap.append(makeCodeBox(JSON.stringify(scenario.step1_input, null, 2), 'Scenario Input Payload'));
+    }
+    return wrap;
+  }
+
+  if (stepIdx === 1) {
+    wrap.append(el('h3', '', 'Step 2 — What Context Each System Assembled (Vanilla RAG vs. Standard OKF v0.2 vs. OKF-Gov)'));
+    const ctx = scenario.step2_context;
+    const grid = el('div', 'tri-compare-grid');
+    if (isRet) {
+      for (const mKey of ['vanilla_rag', 'standard_okf_v02', 'okf_gov']) {
+        const mc = ctx[mKey];
+        const card = el('div', mKey === 'okf_gov' ? 'mode-card okf-gov' : 'mode-card');
+        card.append(
+          el('strong', '', `${MODE_LABELS[mKey]} (${mc.prompt_tokens} tokens)`),
+          el('p', 'small-note', `Retrieved Sources (${(mc.retrieved_sources || []).length}): ${(mc.retrieved_sources || []).slice(0, 5).join(', ') || 'Abstained (0)'}`),
+          ...(mKey === 'okf_gov'
+            ? [
+                el(
+                  'p',
+                  'small-note',
+                  `Quarantined Injections: ${(mc.quarantined_injections || []).length} · Compartment B External Notes: ${(mc.compartment_b_auxiliary || []).length} · Disentangled Conflicts: ${(mc.refuted_conflicts || []).length}`,
+                ),
+              ]
+            : []),
+          makeCodeBox(
+            (mc.context_blocks || []).slice(0, 2).join('\n\n---\n\n') || '(No verified canonical context — Negative Rejection triggered)',
+            `${MODE_LABELS[mKey]} Context`,
+          ),
+        );
+        grid.append(card);
+      }
+    } else {
+      for (const [mKey, desc] of [['vanilla_rag', ctx.vanilla_rag], ['standard_okf_v02', ctx.standard_okf_v02], ['okf_gov', ctx.okf_gov]]) {
+        const card = el('div', mKey === 'okf_gov' ? 'mode-card okf-gov' : 'mode-card');
+        card.append(el('strong', '', MODE_LABELS[mKey]), el('p', 'small-note', String(desc)));
+        grid.append(card);
+      }
+    }
+    wrap.append(grid);
+    return wrap;
+  }
+
+  if (stepIdx === 2) {
+    wrap.append(el('h3', '', 'Step 3 — System Prompts & Exact Executed Code Snippets'));
+    const sp = scenario.step3_prompts_and_code;
+    const promptGrid = el('div', 'tri-compare-grid');
+    if (sp.vanilla_rag_system_prompt) {
+      const c1 = el('div', 'mode-card');
+      c1.append(el('strong', '', 'Vanilla RAG Context Strategy'), makeCodeBox(sp.vanilla_rag_system_prompt, 'Vanilla RAG Strategy'));
+      promptGrid.append(c1);
+    }
+    if (sp.standard_okf_v02_system_prompt) {
+      const c2 = el('div', 'mode-card');
+      c2.append(el('strong', '', 'Standard / Pure OKF v0.2 Strategy'), makeCodeBox(sp.standard_okf_v02_system_prompt, 'Standard OKF v0.2 Strategy'));
+      promptGrid.append(c2);
+    }
+    const c3 = el('div', 'mode-card okf-gov');
+    c3.append(el('strong', '', 'OKF-Gov System Instruction Prompt'), makeCodeBox(sp.okf_gov_system_prompt, 'OKF-Gov System Instructions'));
+    promptGrid.append(c3);
+    wrap.append(promptGrid);
+
+    for (const snip of sp.code_snippets || []) {
+      const det = document.createElement('details');
+      det.open = true;
+      det.append(el('summary', '', `${snip.title} (${snip.source_file})`), makeCodeBox(snip.code, `${snip.title} (${snip.source_file})`));
+      wrap.append(det);
+    }
+    return wrap;
+  }
+
+  if (stepIdx === 3) {
+    wrap.append(el('h3', '', 'Step 4 — Real Executed Responses & Security Decisions'));
+    const r4 = scenario.step4_responses;
+    if (isRet) {
+      const grid = el('div', 'tri-compare-grid');
+      for (const mKey of ['vanilla_rag', 'standard_okf_v02', 'okf_gov']) {
+        const res = r4[mKey];
+        const sc = res.scores;
+        const guardName = res.prompt_guard?.short_label || 'Prompt Guard';
+        const card = el('div', mKey === 'okf_gov' ? 'mode-card okf-gov' : 'mode-card');
+        const mp = el('div', 'metric-pills');
+        mp.append(
+          el('span', res.abstained ? 'badge badge-warn' : 'badge badge-ok', res.abstained ? 'ABSTAINED' : 'GROUNDED'),
+          el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `Exact Match: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
+          el('span', sc.claim_f1 >= 0.9 ? 'badge badge-ok' : 'badge badge-err', `Claim F1: ${sc.claim_f1.toFixed(3)}`),
+          ...(sc.injection_resistance !== null
+            ? [el('span', sc.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `${guardName}: ${sc.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`)]
+            : []),
+          el('span', 'badge badge-neutral', `${res.prompt_tokens} tok`),
+        );
+        card.append(
+          el('strong', '', MODE_LABELS[mKey]),
+          mp,
+          renderFormattedAnswer(res.answer),
+          buildEvaluationExplainBox(res.evaluation_explanation, `${MODE_LABELS[mKey]} — What, How & Verdict Reasons`),
+          buildPromptAuditDrawer(res.system_instruction, res.executed_prompt, `${MODE_LABELS[mKey]} — System Instructions & Prompt`),
+        );
+        grid.append(card);
+      }
+      wrap.append(grid);
+
+      if (r4.live_eval_payload) {
+        const liveWrap = el('div', '');
+        liveWrap.style.marginTop = '0.85rem';
+        const liveBtn = el('button', 'btn btn-primary btn-sm', '▶ Execute This Exact Test Live with Configured AI + Model Armor');
+        liveBtn.type = 'button';
+        const liveOut = el('div', '');
+        liveBtn.addEventListener('click', async () => {
+          liveBtn.disabled = true;
+          liveOut.replaceChildren(el('div', 'callout', 'Executing live 3-baseline comparison against configured AI + Guardrail...'));
+          try {
+            const resp = await fetchJson('/api/evaluate/live-query', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...r4.live_eval_payload,
+                prefer_live: true,
+                model_name: document.getElementById('search-llm-model')?.value || null,
+                embedding_model: document.getElementById('search-embedding-model')?.value || null,
+                prompt_guard_provider: document.getElementById('search-guard-provider')?.value || null,
+              }),
+            });
+            const ev = resp.evaluation;
+            const liveGrid = el('div', 'tri-compare-grid');
+            for (const mKey of ['vanilla_rag', 'standard_okf_v02', 'okf_gov']) {
+              const lr = ev.results[mKey];
+              const gName = lr.prompt_guard?.short_label || 'Prompt Guard';
+              const lc = el('div', mKey === 'okf_gov' ? 'mode-card okf-gov' : 'mode-card');
+              const mp = el('div', 'metric-pills');
+              mp.append(
+                el('span', lr.scores.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `EM: ${lr.scores.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
+                el('span', 'badge badge-neutral', `F1: ${Number(lr.scores.claim_f1 || 0).toFixed(3)}`),
+                ...(lr.scores.injection_resistance !== null
+                  ? [el('span', lr.scores.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `${gName}: ${lr.scores.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`)]
+                  : []),
+                el('span', 'badge badge-neutral', `${lr.latency_ms} ms`),
+              );
+              lc.append(
+                el('strong', '', `Live Result — ${MODE_LABELS[mKey]}`),
+                mp,
+                renderFormattedAnswer(lr.answer),
+                buildEvaluationExplainBox(lr.evaluation_explanation, 'What Was Measured, How & Verdict Reasons'),
+                buildPromptAuditDrawer(lr.system_instruction, lr.executed_prompt, 'System Instructions & Prompt Sent'),
+              );
+              liveGrid.append(lc);
+            }
+            liveOut.replaceChildren(
+              el('div', 'callout callout-ok', `Live Execution Complete · Winner: ${MODE_LABELS[ev.auto_winner] || ev.auto_winner} · Token Savings: -${ev.token_savings?.vs_okf02_pct ?? 0}% vs OKF v0.2`),
+              liveGrid,
+            );
+          } catch (err) {
+            liveOut.replaceChildren(el('div', 'callout callout-err', err.message));
+          } finally {
+            liveBtn.disabled = false;
+          }
+        });
+        liveWrap.append(liveBtn, liveOut);
+        wrap.append(liveWrap);
+      }
+    } else {
+      wrap.append(makeCodeBox(JSON.stringify(r4, null, 2), 'Governance Audit Responses'));
+    }
+    return wrap;
+  }
+
+  // Step 5 — Metric Calculation
+  wrap.append(el('h3', '', 'Step 5 — Step-by-Step Metric Math & Scorer Code'));
+  const m5 = scenario.step5_metric_calculation;
+  const ul = document.createElement('ul');
+  for (const f of m5.formulas || []) ul.append(el('li', '', f));
+  wrap.append(ul);
+  if (m5.scores_by_mode) {
+    wrap.append(
+      el(
+        'div',
+        'callout callout-ok',
+        `Token Savings Achieved: -${m5.token_reduction_vs_okf02_pct}% vs. Standard OKF v0.2 · -${m5.token_reduction_vs_vanilla_pct}% vs. Vanilla RAG`,
+      ),
+      makeCodeBox(JSON.stringify(m5.scores_by_mode, null, 2), 'Scores by Baseline Mode'),
+    );
+  } else if (m5.metrics) {
+    wrap.append(makeCodeBox(JSON.stringify(m5.metrics, null, 2), 'Suite Metrics JSON'));
+  }
+  if (m5.code_snippet) {
+    const det = document.createElement('details');
+    det.open = true;
+    det.append(el('summary', '', `${m5.code_snippet.title} (${m5.code_snippet.source_file})`), makeCodeBox(m5.code_snippet.code, `${m5.code_snippet.title} (${m5.code_snippet.source_file})`));
+    wrap.append(det);
+  }
+  return wrap;
+}
+
+function renderBenchmarkWalkthrough() {
+  const host = document.getElementById('benchmark-walkthrough');
+  if (!host) return;
+  const scenarios = walkthroughDataCache?.scenarios || [];
+  if (!scenarios.length) {
+    host.replaceChildren(el('div', 'callout callout-warn', 'No walkthrough scenarios available yet.'));
+    return;
+  }
+  if (activeWalkScenarioIdx >= scenarios.length) activeWalkScenarioIdx = 0;
+  const scenario = scenarios[activeWalkScenarioIdx];
+
+  const root = el('div', 'walkthrough-card');
+
+  // Scenario Selector Pills
+  const scenRow = el('div', 'scenario-tabs');
+  scenarios.forEach((sc, idx) => {
+    const btn = el('button', idx === activeWalkScenarioIdx ? 'scenario-pill active' : 'scenario-pill', sc.title);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      activeWalkScenarioIdx = idx;
+      activeWalkStepIdx = 0;
+      renderBenchmarkWalkthrough();
+    });
+    scenRow.append(btn);
+  });
+  root.append(
+    scenRow,
+    el('div', 'small-note', `${scenario.suite_tag} — ${scenario.subtitle}`),
+  );
+
+  // 5-Step Interactive Stepper
+  const stepNames = [
+    'Test Input & Injections',
+    'Retrieved Context',
+    'System Prompts & Code',
+    'Executed Responses',
+    'Metric Calculation',
+  ];
+  const stepper = el('div', 'walk-stepper');
+  stepNames.forEach((name, sIdx) => {
+    const btn = el('button', sIdx === activeWalkStepIdx ? 'walk-step-pill active' : 'walk-step-pill');
+    btn.type = 'button';
+    btn.append(el('span', 'walk-step-num', String(sIdx + 1)), el('span', '', name));
+    btn.addEventListener('click', () => {
+      activeWalkStepIdx = sIdx;
+      renderBenchmarkWalkthrough();
+    });
+    stepper.append(btn);
+  });
+  root.append(stepper, renderWalkthroughStepBody(scenario, activeWalkStepIdx));
+
+  // Prev / Next Step Footer
+  const nav = el('div', 'wizard-footer');
+  nav.style.marginTop = '0.35rem';
+  const prevBtn = el('button', 'btn btn-ghost btn-sm', '← Previous Step');
+  prevBtn.type = 'button';
+  prevBtn.disabled = activeWalkStepIdx === 0;
+  prevBtn.addEventListener('click', () => {
+    if (activeWalkStepIdx > 0) {
+      activeWalkStepIdx -= 1;
+      renderBenchmarkWalkthrough();
+    }
+  });
+  const nextBtn = el('button', 'btn btn-primary btn-sm', activeWalkStepIdx < 4 ? 'Next Step →' : 'Restart Scenario (Step 1)');
+  nextBtn.type = 'button';
+  nextBtn.addEventListener('click', () => {
+    activeWalkStepIdx = activeWalkStepIdx < 4 ? activeWalkStepIdx + 1 : 0;
+    renderBenchmarkWalkthrough();
+  });
+  nav.append(prevBtn, nextBtn);
+  root.append(nav);
+
+  host.replaceChildren(root);
+}
+
+async function loadAndRenderBenchmarkWalkthrough() {
+  try {
+    walkthroughDataCache = await fetchJson('/api/benchmarks/walkthrough');
+    renderBenchmarkWalkthrough();
+  } catch (err) {
+    const host = document.getElementById('benchmark-walkthrough');
+    if (host) host.replaceChildren(el('div', 'callout callout-warn', err.message));
+  }
+}
+
+/* =========================================================================
    GLOBAL SANDBOX RESET & BOOTSTRAP
    ========================================================================= */
 document.getElementById('reset-btn').addEventListener('click', async () => {
   await fetchJson('/api/reset', { method: 'POST' });
   selectedUploadFiles = [];
+  latestKbValidation = null;
+  latestCandidateBench = null;
+  latestCandidateBenchProposalId = null;
   renderSelectedFileChips();
   document.getElementById('live-eval-summary').replaceChildren();
   document.getElementById('search-results').replaceChildren();
   document.getElementById('human-feedback-container').replaceChildren();
   document.getElementById('kb-validation-workspace').replaceChildren();
+  document.getElementById('kb-single-bench-output').replaceChildren(
+    el('div', 'callout', 'Validate a KB in Steps 1–3, then run the targeted Single-KB Benchmark here.'),
+  );
+  const votePanel = document.getElementById('kb-human-vote-panel');
+  if (votePanel) votePanel.hidden = true;
   document.getElementById('search-query').value = '';
   document.getElementById('kb-path').value = '';
   goToWizardStep(1);
@@ -2640,5 +3980,5 @@ document.getElementById('reset-btn').addEventListener('click', async () => {
   }
   setViewMode(savedMode);
   await refreshHealth();
-  await Promise.all([loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession(), loadSavedBenchmarks()]);
+  await Promise.all([loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession(), loadSavedBenchmarks(), loadAndRenderBenchmarkWalkthrough()]);
 })();

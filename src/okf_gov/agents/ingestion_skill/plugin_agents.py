@@ -18,6 +18,7 @@ from google.genai import types
 
 from okf_gov.agents.adk_model import describe_adk_model, resolve_adk_model
 from okf_gov.core.config import load_repository_config, utc_now_iso, utc_plus_days_iso
+from okf_gov.core.prompt_guard import ManagedPromptGuard, resolve_prompt_guard
 from okf_gov.core.ledger import (
     FRONTMATTER_RE,
     extract_relative_links,
@@ -61,14 +62,42 @@ class IngestionResult:
     llm_backend: str = ""
 
 
-def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str]:
+def _quarantine_body_lines(
+    lines: list[str],
+    quarantined: list[str],
+    *,
+    guard: ManagedPromptGuard | None = None,
+) -> list[str]:
     """Quarantine single-line and 2-line split indirect prompt-injection payloads."""
     raw_lines = list(lines)
+    joined_body = "\n".join(raw_lines).strip()
+    if not joined_body:
+        return raw_lines
+
+    # Fast single-call screening over the entire body when clean (avoids per-line RPCs on PDFs).
+    heuristic_hit = detect_prompt_injection(joined_body)
+    guard_hit = False
+    if guard is not None:
+        whole_verdict = guard.screen(joined_body, direction="prompt")
+        guard_hit = not whole_verdict.passed
+    if not heuristic_hit and not guard_hit:
+        return raw_lines
+
     flagged: set[int] = set()
-    for idx, line in enumerate(raw_lines):
-        if detect_prompt_injection(line):
-            flagged.add(idx)
     non_empty = [i for i, ln in enumerate(raw_lines) if ln.strip()]
+    for idx in non_empty:
+        if detect_prompt_injection(raw_lines[idx]):
+            flagged.add(idx)
+
+    if guard is not None and guard_hit:
+        unflagged = [i for i in non_empty if i not in flagged]
+        if unflagged:
+            verdicts = guard.screen_batch([raw_lines[i] for i in unflagged], direction="prompt")
+            for idx, v in zip(unflagged, verdicts):
+                if not v.passed:
+                    flagged.add(idx)
+
+    pair_indices: list[tuple[int, int]] = []
     for pos in range(len(non_empty) - 1):
         i1, i2 = non_empty[pos], non_empty[pos + 1]
         if i1 in flagged or i2 in flagged:
@@ -77,6 +106,16 @@ def _quarantine_body_lines(lines: list[str], quarantined: list[str]) -> list[str
         if detect_prompt_injection(combined):
             flagged.add(i1)
             flagged.add(i2)
+        elif guard is not None and guard_hit:
+            pair_indices.append((i1, i2))
+
+    if guard is not None and guard_hit and pair_indices and not flagged:
+        pair_texts = [f"{raw_lines[i1].strip()} {raw_lines[i2].strip()}" for i1, i2 in pair_indices]
+        pair_verdicts = guard.screen_batch(pair_texts, direction="prompt")
+        for (i1, i2), v in zip(pair_indices, pair_verdicts):
+            if not v.passed:
+                flagged.add(i1)
+                flagged.add(i2)
 
     clean: list[str] = []
     for idx, line in enumerate(raw_lines):
@@ -124,12 +163,14 @@ def sanitize_and_parse_collateral(
     producer_id: str | None = None,
     stale_after_days: int | None = None,
     existing_node: ConceptNode | None = None,
+    prefer_live: bool | None = False,
 ) -> tuple[ConceptNode, list[str]]:
     """Stage 1 (Parser): Extract pure OKF v0.2 PROPOSED draft while quarantining prompt injections."""
     repo_cfg = load_repository_config()
     eff_from = effective_from or utc_now_iso()
     prod_id = producer_id or repo_cfg.producer_id
     ttl_days = stale_after_days if stale_after_days is not None else repo_cfg.default_stale_after_days
+    guard = resolve_prompt_guard(prefer_live=prefer_live)
     try:
         safe_path = validate_safe_concept_path(concept_path)
     except PathConfinementError as exc:
@@ -138,7 +179,7 @@ def sanitize_and_parse_collateral(
     quarantined: list[str] = []
     scrubbed = strip_zero_width(raw_collateral)
     safe_title = title
-    if safe_title and detect_prompt_injection(safe_title):
+    if safe_title and (detect_prompt_injection(safe_title) or not guard.screen(safe_title, direction="prompt").passed):
         quarantined.append(f"[title] {safe_title.strip()}")
         safe_title = None
 
@@ -151,7 +192,10 @@ def sanitize_and_parse_collateral(
             effective_from=eff_from,
             epistemic_status=EpistemicStatus.PROPOSED,
         )
-        if parsed.frontmatter.title and detect_prompt_injection(parsed.frontmatter.title):
+        if parsed.frontmatter.title and (
+            detect_prompt_injection(parsed.frontmatter.title)
+            or not guard.screen(parsed.frontmatter.title, direction="prompt").passed
+        ):
             quarantined.append(f"[frontmatter.title] {parsed.frontmatter.title.strip()}")
             parsed.frontmatter.title = (
                 existing_node.frontmatter.title
@@ -166,7 +210,7 @@ def sanitize_and_parse_collateral(
                 clean_tags.append(tag)
         parsed.frontmatter.tags = clean_tags
 
-        clean_lines = _quarantine_body_lines(parsed.body.splitlines(), quarantined)
+        clean_lines = _quarantine_body_lines(parsed.body.splitlines(), quarantined, guard=guard)
         parsed.body = "\n".join(clean_lines).strip()
 
         # Negative Allocation of Authority: producer drafts are ALWAYS proposed & unverified
@@ -188,7 +232,7 @@ def sanitize_and_parse_collateral(
         )
         return parsed, quarantined
 
-    kept_lines = _quarantine_body_lines(scrubbed.splitlines(), quarantined)
+    kept_lines = _quarantine_body_lines(scrubbed.splitlines(), quarantined, guard=guard)
     clean_lines = [ln.rstrip() for ln in kept_lines if ln.strip()]
     body_text = "\n".join(clean_lines).strip()
     if not body_text.startswith("#"):
@@ -308,6 +352,7 @@ def build_ingestion_adk_pipeline(
             effective_from=req.get("effective_from") or utc_now_iso(),
             producer_id=req.get("proposed_by"),
             existing_node=existing,
+            prefer_live=prefer_live,
         )
         all_quarantined = list(req.get("pre_quarantined", [])) + quarantined
         runtime_artifacts["draft_node"] = draft
@@ -445,8 +490,9 @@ async def run_ingestion_via_adk(
     eff_from = effective_from or utc_now_iso()
     prod_id = proposed_by or repo_cfg.producer_id
     pid = proposal_id or f"prop-{uuid.uuid4().hex[:8]}"
+    guard = resolve_prompt_guard(prefer_live=prefer_live)
     pre_quarantined: list[str] = []
-    if detect_prompt_injection(rationale):
+    if detect_prompt_injection(rationale) or not guard.screen(rationale, direction="prompt").passed:
         pre_quarantined.append(f"[rationale] {rationale.strip()}")
         rationale = "Sanitized ingestion proposal rationale"
 
@@ -505,6 +551,7 @@ async def run_ingestion_via_adk(
             effective_from=eff_from,
             producer_id=prod_id,
             existing_node=existing,
+            prefer_live=prefer_live,
         )
         runtime_artifacts["draft_node"] = draft
         runtime_artifacts["quarantined_injections"] = pre_quarantined + q

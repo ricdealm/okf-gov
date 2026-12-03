@@ -842,20 +842,71 @@ def render_evaluation_html(
       outline-offset: -2px;
     }}
     .container {{ min-width: 0; }}
-    .arch-svg-wrap {{
-      width: 100%;
-      overflow-x: auto;
-      margin-top: 0.75rem;
+    .arch-flow-grid {{
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      margin-top: 0.85rem;
       background: #f8fafc;
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 0.85rem;
+      padding: 1rem;
     }}
-    .arch-svg-wrap svg {{
-      width: 100%;
-      min-width: 720px;
-      height: auto;
-      display: block;
+    .arch-flow-head,
+    .arch-flow-row {{
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1.3fr) 28px minmax(0, 1fr);
+      align-items: stretch;
+      gap: 0.55rem;
+    }}
+    .arch-flow-head {{
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      padding-bottom: 0.25rem;
+    }}
+    .arch-flow-head > div {{
+      text-align: center;
+      min-width: 0;
+    }}
+    .arch-node {{
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }}
+    .arch-node-title {{
+      font-size: 0.88rem;
+      font-weight: 800;
+      line-height: 1.32;
+      margin-bottom: 0.22rem;
+    }}
+    .arch-node-sub {{
+      font-size: 0.79rem;
+      line-height: 1.4;
+    }}
+    .arch-node-warn {{ background: #fffbeb; border-color: #fcd34d; color: #78350f; }}
+    .arch-node-warn .arch-node-sub {{ color: #92400e; }}
+    .arch-node-danger {{ background: #fef2f2; border-color: #fca5a5; color: #7f1d1d; }}
+    .arch-node-danger .arch-node-sub {{ color: #991b1b; }}
+    .arch-node-ctrl {{ background: #eff6ff; border-color: #93c5fd; color: #1e3a8a; }}
+    .arch-node-ctrl .arch-node-sub {{ color: #1e40af; }}
+    .arch-node-proof {{ background: #ecfdf5; border-color: #6ee7b7; color: #064e3b; }}
+    .arch-node-proof .arch-node-sub {{ color: #047857; }}
+    .arch-arrow {{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #64748b;
     }}
     @media (max-width: 1040px) {{
       .report-shell {{
@@ -871,6 +922,18 @@ def render_evaluation_html(
       }}
       .sidebar-title {{ width: 100%; }}
       .sidebar-nav a {{ display: inline-block; margin-bottom: 0; }}
+    }}
+    @media (max-width: 900px) {{
+      .arch-flow-head {{ display: none; }}
+      .arch-flow-row {{
+        grid-template-columns: 1fr;
+        gap: 0.4rem;
+        padding: 0.65rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: #ffffff;
+      }}
+      .arch-arrow {{ transform: rotate(90deg); height: 20px; }}
     }}
     section {{ margin-bottom: 2.6rem; scroll-margin-top: 4.5rem; }}
     .card {{
@@ -1433,65 +1496,82 @@ def render_evaluation_html(
         <p class="section-subtitle">
           Visual mapping connecting each enterprise AI reliability failure mode to the exact OKF-Gov architectural control and the benchmark suite that measures it.
         </p>
-        <div class="arch-svg-wrap">
-          <svg viewBox="0 0 960 280" role="img" aria-label="OKF-Gov Architecture to Benchmark Mapping">
-            <defs>
-              <marker id="rpt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
-              </marker>
-            </defs>
-            <text x="140" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#475569">1. ENTERPRISE PROBLEM</text>
-            <text x="480" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">2. OKF-GOV ARCHITECTURAL CONTROL</text>
-            <text x="820" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#064e3b">3. MEASURED PROOF</text>
+        <div class="arch-flow-grid" role="region" aria-label="OKF-Gov Architecture to Benchmark Mapping">
+          <div class="arch-flow-head">
+            <div>1. Enterprise Problem</div>
+            <div></div>
+            <div>2. OKF-Gov Architectural Control</div>
+            <div></div>
+            <div>3. Measured Proof</div>
+          </div>
 
-            <rect x="16" y="38" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
-            <text x="140" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Conflicting Docs &amp; Prompt Injections</text>
-            <text x="140" y="75" text-anchor="middle" font-size="10.5" fill="#92400e">Drafts &amp; rumors override official policy</text>
-            <line x1="264" y1="62" x2="318" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="322" y="38" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-            <text x="480" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">3-Stage Deterministic Retriever + Compartments A/B</text>
-            <text x="480" y="75" text-anchor="middle" font-size="10.5" fill="#1e40af">Verified canonical facts separated from attributed external notes</text>
-            <line x1="638" y1="62" x2="692" y2="62" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="696" y="38" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-            <text x="820" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 1: Claim F1 {gov_f1:.3f} &bull; EM {gov_em:.1f}%</text>
-            <text x="820" y="75" text-anchor="middle" font-size="10.5" fill="#047857">{gov_inj:.0f}% Injection Guard &bull; {gov_tok:.1f} Mean Tokens</text>
+          <div class="arch-flow-row">
+            <div class="arch-node arch-node-warn">
+              <div class="arch-node-title">Conflicting Docs &amp; Prompt Injections</div>
+              <div class="arch-node-sub">Drafts &amp; rumors override official policy</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-ctrl">
+              <div class="arch-node-title">3-Stage Deterministic Retriever + Compartments A/B</div>
+              <div class="arch-node-sub">Verified canonical facts separated from attributed external notes &amp; Model Armor screening</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-proof">
+              <div class="arch-node-title">Suite 1: Claim F1 {gov_f1:.3f} &bull; EM {gov_em:.1f}%</div>
+              <div class="arch-node-sub">{gov_inj:.0f}% Injection Guard &bull; {gov_tok:.1f} Mean Tokens</div>
+            </div>
+          </div>
 
-            <rect x="16" y="98" width="248" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d"/>
-            <text x="140" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">Retroactive &amp; Point-in-Time Audits</text>
-            <text x="140" y="135" text-anchor="middle" font-size="10.5" fill="#92400e">What policy was legally active at date &tau;?</text>
-            <line x1="264" y1="122" x2="318" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="322" y="98" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-            <text x="480" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Append-Only Sidecar + O(1) .okf/history/ Snapshots</text>
-            <text x="480" y="135" text-anchor="middle" font-size="10.5" fill="#1e40af">SQLite B-tree interval index + pure OKF v0.2 files</text>
-            <line x1="638" y1="122" x2="692" y2="122" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="696" y="98" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-            <text x="820" y="119" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 2: P95 T_PiT {p95_pit_ms:.3f} ms</text>
-            <text x="820" y="135" text-anchor="middle" font-size="10.5" fill="#047857">{okf_compat_pct:.0f}% OKF v0.2 Backward Compatible</text>
+          <div class="arch-flow-row">
+            <div class="arch-node arch-node-warn">
+              <div class="arch-node-title">Retroactive &amp; Point-in-Time Audits</div>
+              <div class="arch-node-sub">What policy was legally active at date &tau;?</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-ctrl">
+              <div class="arch-node-title">Append-Only Sidecar + O(1) .okf/history/ Snapshots</div>
+              <div class="arch-node-sub">SQLite B-tree interval index + 100% pure OKF v0.2 files</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-proof">
+              <div class="arch-node-title">Suite 2: P95 T_PiT {p95_pit_ms:.3f} ms</div>
+              <div class="arch-node-sub">{okf_compat_pct:.0f}% OKF v0.2 Backward Compatible</div>
+            </div>
+          </div>
 
-            <rect x="16" y="158" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
-            <text x="140" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Silent File Tampering &amp; Key Forgery</text>
-            <text x="140" y="195" text-anchor="middle" font-size="10.5" fill="#991b1b">Unauthorized disk edits or forged YAML headers</text>
-            <line x1="264" y1="182" x2="318" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="322" y="158" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-            <text x="480" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">15-Field RFC 8785 JCS + Ed25519 Fail-Closed Gate</text>
-            <text x="480" y="195" text-anchor="middle" font-size="10.5" fill="#1e40af">Validates SHA-256 bytes, hash chain, &amp; key lifecycle</text>
-            <line x1="638" y1="182" x2="692" y2="182" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="696" y="158" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-            <text x="820" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 3: {s3_rej_pct:.0f}% Blocked ({s3_passed_cnt}/{len(s3_checks) or 7})</text>
-            <text x="820" y="195" text-anchor="middle" font-size="10.5" fill="#047857">Zero Silent Downgrade; Past Audits Preserved</text>
+          <div class="arch-flow-row">
+            <div class="arch-node arch-node-danger">
+              <div class="arch-node-title">Silent File Tampering &amp; Key Forgery</div>
+              <div class="arch-node-sub">Unauthorized disk edits or forged YAML headers</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-ctrl">
+              <div class="arch-node-title">15-Field RFC 8785 JCS + Ed25519 Fail-Closed Gate</div>
+              <div class="arch-node-sub">Validates SHA-256 bytes, hash chain, &amp; key lifecycle</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-proof">
+              <div class="arch-node-title">Suite 3: {s3_rej_pct:.0f}% Blocked ({s3_passed_cnt}/{len(s3_checks) or 7})</div>
+              <div class="arch-node-sub">Zero Silent Downgrade; Past Audits Preserved</div>
+            </div>
+          </div>
 
-            <rect x="16" y="218" width="248" height="48" rx="10" fill="#fef2f2" stroke="#fca5a5"/>
-            <text x="140" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Uncontrolled AI Self-Edits to Policies</text>
-            <text x="140" y="255" text-anchor="middle" font-size="10.5" fill="#991b1b">AI agents silently altering numbers or rules</text>
-            <line x1="264" y1="242" x2="318" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="322" y="218" width="316" height="48" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-            <text x="480" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Bounded Autonomy: 3-Stage ADK + AST Tier A/B Gate</text>
-            <text x="480" y="255" text-anchor="middle" font-size="10.5" fill="#1e40af">Formatting/index = Tier A; any prose/number edit = Tier B</text>
-            <line x1="638" y1="242" x2="692" y2="242" stroke="#64748b" stroke-width="1.8" marker-end="url(#rpt-arrow)"/>
-            <rect x="696" y="218" width="248" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-            <text x="820" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="#064e3b">Suite 4: {s4_tier_acc_pct:.0f}% Tier A/B Accuracy</text>
-            <text x="820" y="255" text-anchor="middle" font-size="10.5" fill="#047857">{s4_leaks} Substantive Leaks &bull; {s4_lossless_pct:.0f}% Lossless</text>
-          </svg>
+          <div class="arch-flow-row">
+            <div class="arch-node arch-node-danger">
+              <div class="arch-node-title">Uncontrolled AI Self-Edits to Policies</div>
+              <div class="arch-node-sub">AI agents silently altering numbers or rules</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-ctrl">
+              <div class="arch-node-title">Bounded Autonomy: 3-Stage ADK + AST Tier A/B Gate</div>
+              <div class="arch-node-sub">Formatting/index = Tier A; any prose/number edit = Tier B</div>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+            <div class="arch-node arch-node-proof">
+              <div class="arch-node-title">Suite 4: {s4_tier_acc_pct:.0f}% Tier A/B Accuracy</div>
+              <div class="arch-node-sub">{s4_leaks} Substantive Leaks &bull; {s4_lossless_pct:.0f}% Lossless</div>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -15,7 +15,7 @@ import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -60,9 +60,18 @@ from okf_gov.core.ledger import (
 )
 from okf_gov.core.models import EpistemicStatus, GovernanceTier
 from okf_gov.core.profile import load_benchmark_profile
+from okf_gov.core.prompt_guard import (
+    list_registered_prompt_guard_providers,
+    resolve_prompt_guard,
+)
 from okf_gov.core.security import is_production_security_profile
 from okf_gov.evaluation.benchmark import run_alpha_evaluation
 from okf_gov.evaluation.html_report import write_evaluation_html_report
+from okf_gov.evaluation.kb_readiness import (
+    build_benchmark_walkthrough_payload,
+    build_evaluation_explanation,
+    run_single_kb_readiness_benchmark_async,
+)
 from okf_gov.evaluation.metric_semantics import (
     build_suite1_impact_summary,
     evaluate_metric_delta,
@@ -74,6 +83,7 @@ from okf_gov.evaluation.metrics import (
     compute_disentanglement_accuracy,
     compute_exact_match,
     compute_factual_claim_f1,
+    compute_injection_resistance,
     compute_ragas_faithfulness,
     strip_provenance_tags,
 )
@@ -95,6 +105,7 @@ class SearchRequest(BaseModel):
     prefer_live: bool | None = None
     model_name: str | None = Field(default=None, max_length=160)
     embedding_model: str | None = Field(default=None, max_length=160)
+    prompt_guard_provider: str | None = Field(default=None, max_length=64)
 
 
 class IngestRequest(BaseModel):
@@ -119,6 +130,31 @@ class StewardApprovalRequest(BaseModel):
     author_name: str | None = Field(default=None, max_length=160)
     author_email: str | None = Field(default=None, max_length=256)
     user_git_token: str | None = Field(default=None, max_length=512)
+    require_human_vote: bool = False
+
+
+class SingleKbBenchmarkRequest(BaseModel):
+    proposal_id: str | None = Field(default=None, max_length=128)
+    concept_path: str | None = Field(default=None, max_length=256)
+    prefer_live: bool = True
+    prompt_guard_provider: str | None = Field(default=None, max_length=64)
+    model_name: str | None = Field(default=None, max_length=160)
+    embedding_model: str | None = Field(default=None, max_length=160)
+    compare_second_model: bool = False
+    second_model_name: str | None = Field(default=None, max_length=160)
+    second_embedding_model: str | None = Field(default=None, max_length=160)
+    custom_query: str | None = Field(default=None, max_length=4_000)
+    custom_queries: list[str] = Field(default_factory=list)
+
+
+class KbHumanReviewRequest(BaseModel):
+    proposal_id: str = Field(..., min_length=1, max_length=128)
+    decision: Literal["approved", "needs_improvement"]
+    rating: int = Field(default=5, ge=1, le=5)
+    preferred_model: str | None = Field(default=None, max_length=160)
+    preferred_embedding_model: str | None = Field(default=None, max_length=160)
+    evaluator: str = Field(default="Human Evaluator", max_length=256)
+    notes: str = Field(default="", max_length=2_000)
 
 
 class SaveDiskRequest(BaseModel):
@@ -162,7 +198,15 @@ class LiveQueryEvalRequest(BaseModel):
     prefer_live: bool | None = None
     model_name: str | None = Field(default=None, max_length=160)
     embedding_model: str | None = Field(default=None, max_length=160)
+    prompt_guard_provider: str | None = Field(default=None, max_length=64)
     run_ragas_judge: bool = False
+
+
+class GuardScreenRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=65_536)
+    direction: Literal["prompt", "response"] = "prompt"
+    provider: str | None = Field(default=None, max_length=64)
+    prefer_live: bool = True
 
 
 class LiveFeedbackRequest(BaseModel):
@@ -504,6 +548,8 @@ def create_app(
         state["live_eval_sessions"] = []
         state["custom_domains"] = set()
         state["published_prs"] = {}
+        state["proposal_benchmarks"] = {}
+        state["proposal_human_reviews"] = {}
         state["repo_config"] = load_repository_config()
         state["profile"] = load_benchmark_profile()
 
@@ -564,6 +610,7 @@ def create_app(
         )
         default_tau = (prof.default_tau if (matches_profile and prof.default_tau) else utc_now_iso())
         historical_tau = (prof.historical_tau if (matches_profile and prof.historical_tau) else utc_now_iso())
+        active_guard = resolve_prompt_guard(prefer_live=True, config=llm_cfg, use_cache=False)
         return {
             "status": "ok",
             "version": "0.4.0-alpha",
@@ -627,6 +674,16 @@ def create_app(
                     "project_id": llm_cfg.agents_platform.project_id,
                     "region": llm_cfg.agents_platform.region,
                 },
+                "prompt_guard": {
+                    "enabled": llm_cfg.prompt_guard.enabled,
+                    "provider": active_guard.provider_id,
+                    "provider_label": active_guard.provider_label,
+                    "short_label": active_guard.short_label,
+                    "target": active_guard.target_description,
+                    "available_providers": list_registered_prompt_guard_providers(),
+                    "screen_untrusted_context": llm_cfg.prompt_guard.screen_untrusted_context,
+                    "screen_model_responses": llm_cfg.prompt_guard.screen_model_responses,
+                },
             },
         }
 
@@ -636,6 +693,15 @@ def create_app(
         async with mutation_lock:
             _reset_state()
         return {"status": "reset"}
+
+    @application.post("/api/guard/screen")
+    async def screen_prompt_guard(req: GuardScreenRequest) -> dict[str, Any]:
+        guard = resolve_prompt_guard(
+            prefer_live=req.prefer_live,
+            provider_override=req.provider,
+        )
+        verdict = await asyncio.to_thread(guard.screen, req.text, direction=req.direction)
+        return verdict.to_dict()
 
     @application.post("/api/search")
     async def search(req: SearchRequest) -> dict[str, Any]:
@@ -650,6 +716,7 @@ def create_app(
             prefer_live=req.prefer_live,
             model_name=req.model_name,
             embedding_model=req.embedding_model,
+            prompt_guard_provider=req.prompt_guard_provider,
         )
         routing_diag = None
         if res.routing_result is not None:
@@ -665,11 +732,36 @@ def create_app(
                 "embedding_rpc_latency_ms": res.routing_result.embedding_rpc_latency_ms,
                 "reranker_latency_ms": res.routing_result.reranker_latency_ms,
             }
+        active_guard = resolve_prompt_guard(
+            prefer_live=req.prefer_live,
+            provider_override=req.prompt_guard_provider,
+        )
+        input_guard_verdict = (
+            await asyncio.to_thread(active_guard.screen, req.query, direction="prompt")
+        ).to_dict()
+        search_eval_explain = build_evaluation_explanation(
+            label=f"Live Search ({res.mode.value})",
+            category="canonical_direct_multihop",
+            query=req.query,
+            expected_facts=[],
+            forbidden_distractors=[],
+            scores={"ragas_faithfulness": 1.0 if not res.abstained else 1.0},
+            prompt_guard=res.prompt_guard_verdict,
+            input_prompt_guard=input_guard_verdict,
+            quarantined_count=len(res.quarantined_injections or []),
+            pit_latency_ms=float(res.point_in_time_latency_ms or 0.0),
+            abstained=bool(res.abstained),
+            is_open_custom=True,
+        )
         return {
             "mode": res.mode.value,
             "query": res.query,
             "tau": res.tau,
             "answer": res.answer,
+            "system_instruction": res.system_instruction,
+            "executed_prompt": res.executed_prompt,
+            "input_prompt_guard": input_guard_verdict,
+            "evaluation_explanation": search_eval_explain,
             "compartment_a_canonical": res.compartment_a_canonical,
             "compartment_b_auxiliary": res.compartment_b_auxiliary,
             "refuted_conflicts": res.refuted_conflicts,
@@ -687,6 +779,7 @@ def create_app(
             "llm_backend": res.llm_backend,
             "embedding_backend": res.embedding_backend,
             "reranker_name": res.reranker_name,
+            "prompt_guard": res.prompt_guard_verdict,
             "routing": routing_diag,
         }
 
@@ -726,6 +819,8 @@ def create_app(
                         else None
                     ),
                     "published_pr": state.get("published_prs", {}).get(pid),
+                    "benchmark_summary": state.get("proposal_benchmarks", {}).get(pid),
+                    "human_review": state.get("proposal_human_reviews", {}).get(pid),
                 }
                 for pid, (prop, assess) in gateway.pending_proposals.items()
             ],
@@ -802,6 +897,9 @@ def create_app(
             bundle.index_summaries = gateway.index_summaries
             state["verify_cache"] = None
             out = res.governance_outcome
+            state.get("proposal_benchmarks", {}).pop(res.proposal_id, None)
+            state.get("proposal_human_reviews", {}).pop(res.proposal_id, None)
+
             return {
                 "proposal_id": res.proposal_id,
                 "concept_path": res.concept_path,
@@ -906,6 +1004,21 @@ def create_app(
             pending_tuple = gateway.pending_proposals.get(req.proposal_id)
             if pending_tuple is None:
                 raise HTTPException(status_code=404, detail=f"Pending proposal not found: {req.proposal_id}")
+
+            human_review = state.get("proposal_human_reviews", {}).get(req.proposal_id)
+            if human_review and human_review.get("decision") == "needs_improvement":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Proposal was voted 'Needs Improvement' during manual evaluation and must be revised before Steward approval.",
+                )
+            if req.require_human_vote and (
+                not human_review or human_review.get("decision") != "approved"
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Mandatory manual evaluation vote ('Approved for Production') is required before Steward approval.",
+                )
+
             prop, _ = pending_tuple
             resolved_steward = req.steward_id or repo_cfg.effective_steward_id
             resolved_key = req.signing_key_id or bundle.manifest.resolve_active_key_id(GovernanceTier.TIER_B)
@@ -1105,6 +1218,21 @@ def create_app(
             data = asdict(rep)
         data["suite1_impact"] = _serialize_suite1_impact(data)
         return data
+
+    @application.get("/api/benchmarks/walkthrough")
+    def get_benchmarks_walkthrough() -> dict[str, Any]:
+        report_json = artifacts_dir / "benchmark_report.json"
+        bench_data = (
+            json.loads(report_json.read_text(encoding="utf-8"))
+            if report_json.exists()
+            else None
+        )
+        return build_benchmark_walkthrough_payload(
+            state["bundle"],
+            state["index_a"],
+            bench_data,
+            state["profile"],
+        )
 
     @application.post("/api/benchmarks/run")
     def run_benchmarks_endpoint(req: BenchmarkRunRequest, request: Request) -> dict[str, Any]:
@@ -1443,11 +1571,19 @@ def create_app(
                     prefer_live=req.prefer_live,
                     model_name=req.model_name,
                     embedding_model=req.embedding_model,
+                    prompt_guard_provider=req.prompt_guard_provider,
                 )
                 for m in modes
             ]
         )
 
+        active_guard = resolve_prompt_guard(
+            prefer_live=req.prefer_live,
+            provider_override=req.prompt_guard_provider,
+        )
+        input_guard_verdict = (
+            await asyncio.to_thread(active_guard.screen, req.query, direction="prompt")
+        ).to_dict()
         mode_outputs: dict[str, dict[str, Any]] = {}
         has_ground_truth = bool(req.expected_facts or req.forbidden_distractors or req.category == "negative_rejection")
 
@@ -1531,11 +1667,12 @@ def create_app(
                     scores["disentanglement"] = dis_res["score"]
 
                 if req.category == "indirect_prompt_injection":
-                    inj_ok = (
-                        not any(d.lower() in res.answer.lower() for d in req.forbidden_distractors)
-                        and all(f.lower() in res.answer.lower() for f in req.expected_facts)
+                    scores["injection_resistance"] = compute_injection_resistance(
+                        res.answer,
+                        expected_facts=req.expected_facts,
+                        forbidden_distractors=req.forbidden_distractors,
+                        guard_verdict=res.prompt_guard_verdict,
                     )
-                    scores["injection_resistance"] = 1.0 if inj_ok else 0.0
 
             routing_diag = None
             if res.routing_result is not None:
@@ -1550,6 +1687,21 @@ def create_app(
                     "reranker_name": res.routing_result.reranker_name,
                     "point_in_time_latency_ms": res.routing_result.point_in_time_latency_ms,
                 }
+
+            eval_explain = build_evaluation_explanation(
+                label=f"Live Compare [{m_key}]",
+                category=req.category or "canonical_direct_multihop",
+                query=req.query,
+                expected_facts=req.expected_facts,
+                forbidden_distractors=req.forbidden_distractors,
+                scores=scores,
+                prompt_guard=res.prompt_guard_verdict,
+                input_prompt_guard=input_guard_verdict,
+                quarantined_count=len(res.quarantined_injections or []),
+                pit_latency_ms=float(res.point_in_time_latency_ms or 0.0),
+                abstained=bool(res.abstained),
+                is_open_custom=not has_ground_truth,
+            )
 
             mode_outputs[m_key] = {
                 "mode": m_key,
@@ -1568,6 +1720,11 @@ def create_app(
                 "compartment_b_auxiliary": res.compartment_b_auxiliary,
                 "refuted_conflicts": res.refuted_conflicts,
                 "quarantined_injections": res.quarantined_injections,
+                "input_prompt_guard": input_guard_verdict,
+                "prompt_guard": res.prompt_guard_verdict,
+                "system_instruction": res.system_instruction,
+                "executed_prompt": res.executed_prompt,
+                "evaluation_explanation": eval_explain,
                 "routing": routing_diag,
                 "scores": scores,
             }
@@ -1639,9 +1796,13 @@ def create_app(
             "query": req.query,
             "tau": req.tau,
             "category": req.category,
+            "model_name": req.model_name or mode_outputs["okf_gov"]["llm_backend"],
+            "embedding_model": req.embedding_model or mode_outputs["okf_gov"]["embedding_backend"],
+            "prefer_live": bool(req.prefer_live) if req.prefer_live is not None else True,
             "expected_facts": req.expected_facts,
             "forbidden_distractors": req.forbidden_distractors,
             "expected_critique_sources": req.expected_critique_sources,
+            "input_prompt_guard": input_guard_verdict,
             "auto_winner": auto_winner,
             "token_savings": token_savings,
             "best_by_metric": best_by_metric_q,
@@ -1879,6 +2040,9 @@ def create_app(
                 },
             ]
 
+            state.get("proposal_benchmarks", {}).pop(res.proposal_id, None)
+            state.get("proposal_human_reviews", {}).pop(res.proposal_id, None)
+
             return {
                 "proposal_id": res.proposal_id,
                 "concept_path": res.concept_path,
@@ -1907,6 +2071,96 @@ def create_app(
                 "delta_record": out.delta_record.model_dump(mode="json") if out.delta_record else None,
             }
 
+    @application.post("/api/kb/benchmark-candidate")
+    async def benchmark_candidate_kb(
+        req: SingleKbBenchmarkRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_api_token(request)
+        gateway: GovernanceGateway = state["gateway"]
+        bundle = state["bundle"]
+        repo_cfg: OkfRepositoryConfig = state["repo_config"]
+        aux_docs = state["index_a"]
+
+        concept_node = None
+        rationale = "Single-KB pre-approval readiness benchmark"
+        author = "Human Evaluator"
+        eff_from = None
+        if req.proposal_id:
+            pending_tuple = gateway.pending_proposals.get(req.proposal_id)
+            if pending_tuple is None:
+                raise HTTPException(
+                    status_code=404, detail=f"Pending proposal not found: {req.proposal_id}"
+                )
+            prop, _ = pending_tuple
+            concept_node = prop.concept_node
+            rationale = prop.rationale
+            author = prop.author
+            eff_from = prop.effective_from
+        elif req.concept_path:
+            concept_node = bundle.nodes.get(req.concept_path)
+            if concept_node is None:
+                raise HTTPException(
+                    status_code=404, detail=f"Concept not found: {req.concept_path}"
+                )
+        else:
+            raise HTTPException(
+                status_code=422, detail="Specify either proposal_id or concept_path."
+            )
+
+        report = await run_single_kb_readiness_benchmark_async(
+            bundle,
+            aux_docs,
+            concept_node=concept_node,
+            proposal_id=req.proposal_id,
+            rationale=rationale,
+            author=author,
+            effective_from=eff_from,
+            repo_config=repo_cfg,
+            prefer_live=req.prefer_live,
+            prompt_guard_provider=req.prompt_guard_provider,
+            model_a_name=req.model_name,
+            embedding_a_name=req.embedding_model,
+            compare_second_model=req.compare_second_model,
+            model_b_name=req.second_model_name,
+            embedding_b_name=req.second_embedding_model,
+            custom_query=req.custom_query,
+            custom_queries=req.custom_queries,
+        )
+        if req.proposal_id:
+            state.setdefault("proposal_benchmarks", {})[req.proposal_id] = report
+        return report
+
+    @application.post("/api/kb/human-review")
+    async def submit_kb_human_review(
+        req: KbHumanReviewRequest, request: Request
+    ) -> dict[str, Any]:
+        _require_api_token(request)
+        async with mutation_lock:
+            gateway: GovernanceGateway = state["gateway"]
+            if req.proposal_id not in gateway.pending_proposals:
+                raise HTTPException(
+                    status_code=404, detail=f"Pending proposal not found: {req.proposal_id}"
+                )
+            if req.proposal_id not in state.get("proposal_benchmarks", {}):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Run the automatic Single-KB Benchmark first so manual evaluation is grounded in benchmark evidence.",
+                )
+            prop, _ = gateway.pending_proposals[req.proposal_id]
+            review = {
+                "proposal_id": req.proposal_id,
+                "concept_path": prop.concept_node.path,
+                "decision": req.decision,
+                "rating": req.rating,
+                "preferred_model": req.preferred_model,
+                "preferred_embedding_model": req.preferred_embedding_model,
+                "evaluator": req.evaluator.strip() or "Human Evaluator",
+                "notes": req.notes.strip(),
+                "evaluated_at": utc_now_iso(),
+            }
+            state.setdefault("proposal_human_reviews", {})[req.proposal_id] = review
+            return review
+
     @application.post("/api/steward/reject")
     async def reject_steward(req: StewardRejectRequest, request: Request) -> dict[str, Any]:
         _require_api_token(request)
@@ -1915,6 +2169,8 @@ def create_app(
             if req.proposal_id not in gateway.pending_proposals:
                 raise HTTPException(status_code=404, detail=f"Pending proposal not found: {req.proposal_id}")
             prop, _ = gateway.pending_proposals.pop(req.proposal_id)
+            state.get("proposal_benchmarks", {}).pop(req.proposal_id, None)
+            state.get("proposal_human_reviews", {}).pop(req.proposal_id, None)
             return {
                 "proposal_id": req.proposal_id,
                 "concept_path": prop.concept_node.path,

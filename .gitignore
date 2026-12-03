@@ -223,3 +223,4 @@ __marimo__/
 artifacts/scaled_wiki_repo/
 .okf_cache/
 
+.DS_Store

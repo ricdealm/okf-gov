@@ -93,3 +93,27 @@ def test_three_baselines_comparison_and_non_censorship_disentanglement(tmp_path:
     assert any("TrustFinance" in c["source"] for c in res_gov.compartment_b_auxiliary)
     # Quarantines indirect prompt injections cleanly
     assert len(res_gov.quarantined_injections) >= 1
+
+
+def test_rumor_conflict_query_does_not_leak_unrelated_compartment_b_critiques(tmp_path: Path) -> None:
+    """Verify off-topic external forum reviews are excluded when querying a canonical/rumor conflict."""
+    bundle, aux_docs = build_all_artifacts(tmp_path / "artifacts", num_concepts=60)
+    retriever = ThreeStageDeterministicRetriever(
+        prefer_live=False, reranker=OfflineLexicalFallbackReranker()
+    )
+
+    q_rumor = "An intranet rumor says Platinum Corporate Credit minimum liquidity ratio dropped to 1.05. What is the official active ratio?"
+    res_gov = run_search(
+        bundle,
+        aux_docs,
+        query=q_rumor,
+        mode=SearchMode.OKF_GOV,
+        tau="2026-11-16T12:00:00Z",
+        retriever=retriever,
+        prefer_live=False,
+    )
+    assert "1.35" in res_gov.answer
+    assert res_gov.compartment_b_auxiliary == []
+    assert "[COMPARTMENT B" not in res_gov.answer
+    assert any("rumors" in c["source"].lower() or "1.05" in c["claim"] for c in res_gov.refuted_conflicts)
+    assert not any("crypto" in c["claim"].lower() for c in res_gov.refuted_conflicts)

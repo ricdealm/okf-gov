@@ -111,6 +111,107 @@ class LocalEndpointConfig(BaseModel):
     embedding_model: str | None = None
 
 
+class PromptGuardProviderType(str, Enum):
+    """Supported prompt and response sanitization backends."""
+
+    GOOGLE_MODEL_ARMOR = "google_model_armor"
+    OPENAI_COMPATIBLE_GUARD = "openai_compatible_guard"
+    HTTP_WEBHOOK_GUARD = "http_webhook_guard"
+    LOCAL_HEURISTIC = "local_heuristic"
+
+
+class GoogleModelArmorConfig(BaseModel):
+    """Google Cloud Model Armor REST API configuration."""
+
+    project_id: str = ""
+    quota_project_id: str | None = None
+    location: str = "us-central1"
+    prompt_template_id: str = ""
+    response_template_id: str = ""
+    api_endpoint: str | None = None
+    timeout_seconds: float = 10.0
+    block_on_sdp: bool = False
+
+    @property
+    def resolved_api_endpoint(self) -> str:
+        """Return explicit API endpoint or regional/global Model Armor endpoint."""
+        if self.api_endpoint and self.api_endpoint.strip():
+            return self.api_endpoint.strip()
+        loc = self.location.strip().lower() or "us-central1"
+        if loc == "global":
+            return "modelarmor.googleapis.com"
+        return f"modelarmor.{loc}.rep.googleapis.com"
+
+
+class OpenAICompatibleGuardConfig(BaseModel):
+    """Configuration for OpenAI-compatible moderation or classifier guards (Llama Guard, ShieldGemma, etc.)."""
+
+    mode: Literal["chat_classifier", "moderations"] = "chat_classifier"
+    base_url: str = "http://127.0.0.1:11434/v1"
+    api_key_env: str = "PROMPT_GUARD_API_KEY"
+    model: str = "llama-guard3:8b"
+    timeout_seconds: float = 10.0
+
+
+class HttpWebhookGuardConfig(BaseModel):
+    """Configuration for Lakera Guard or generic HTTP JSON security webhooks."""
+
+    url: str = ""
+    api_key_env: str = "PROMPT_GUARD_WEBHOOK_KEY"
+    auth_header: str = "Authorization"
+    auth_scheme: str = "Bearer"
+    timeout_seconds: float = 10.0
+
+
+class PromptGuardConfig(BaseModel):
+    """Pluggable prompt & response security screening configuration."""
+
+    enabled: bool = True
+    provider: PromptGuardProviderType = PromptGuardProviderType.GOOGLE_MODEL_ARMOR
+    cache_path: str = ".okf_cache/prompt_guard.sqlite"
+    fallback_to_heuristic: bool = True
+    fail_closed_on_error: bool = False
+    screen_untrusted_context: bool = True
+    screen_model_responses: bool = True
+    google_model_armor: GoogleModelArmorConfig = Field(default_factory=GoogleModelArmorConfig)
+    openai_compatible: OpenAICompatibleGuardConfig = Field(
+        default_factory=OpenAICompatibleGuardConfig
+    )
+    http_webhook: HttpWebhookGuardConfig = Field(default_factory=HttpWebhookGuardConfig)
+
+    @field_validator("provider", mode="before")
+    @classmethod
+    def _normalize_prompt_guard_provider(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            norm = value.strip().lower().replace("-", "_")
+            if norm in ("model_armor", "google_model_armor", "gcp_model_armor"):
+                return PromptGuardProviderType.GOOGLE_MODEL_ARMOR.value
+            if norm in (
+                "llama_guard",
+                "shieldgemma",
+                "openai_moderation",
+                "openai_compatible",
+                "openai_compatible_guard",
+            ):
+                return PromptGuardProviderType.OPENAI_COMPATIBLE_GUARD.value
+            if norm in (
+                "lakera",
+                "lakera_guard",
+                "webhook",
+                "http_webhook",
+                "http_webhook_guard",
+            ):
+                return PromptGuardProviderType.HTTP_WEBHOOK_GUARD.value
+            if norm in ("heuristic", "local_heuristic", "regex", "local"):
+                return PromptGuardProviderType.LOCAL_HEURISTIC.value
+        return value
+
+    @property
+    def resolved_cache_path(self) -> Path:
+        raw = Path(self.cache_path)
+        return raw if raw.is_absolute() else (PROJECT_ROOT / raw)
+
+
 class LlmRuntimeConfig(BaseModel):
     """Top-level multi-model & multi-embedding runtime configuration (loaded from YAML)."""
 
@@ -125,6 +226,7 @@ class LlmRuntimeConfig(BaseModel):
     agents_platform: AgentsPlatformConfig = Field(default_factory=AgentsPlatformConfig)
     gemini_api: GeminiApiConfig = Field(default_factory=GeminiApiConfig)
     local_endpoint: LocalEndpointConfig = Field(default_factory=LocalEndpointConfig)
+    prompt_guard: PromptGuardConfig = Field(default_factory=PromptGuardConfig)
 
     @field_validator("live_provider", mode="before")
     @classmethod
