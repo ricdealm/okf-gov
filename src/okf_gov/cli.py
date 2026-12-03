@@ -13,9 +13,21 @@ import json
 import sys
 from pathlib import Path
 
-from okf_gov.artifacts.builder import verify_okf_bundle_on_disk
+from okf_gov.artifacts.builder import load_okf_bundle, verify_okf_bundle_on_disk
 from okf_gov.artifacts.importer import import_kb_directory, init_governed_repository
 from okf_gov.core.config import load_repository_config
+from okf_gov.core.profile import (
+    DEFAULT_PROFILES_DIR,
+    ProfileImmutabilityError,
+    resolve_benchmark_profile_by_id,
+)
+from okf_gov.evaluation.profile_builder import (
+    commit_profile_version_to_disk,
+    compose_next_profile_version,
+    evaluate_profile_statistical_readiness,
+    list_benchmark_profiles_detailed,
+    synthesize_kb_benchmark_contribution,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,6 +92,34 @@ def main(argv: list[str] | None = None) -> int:
     p_prom.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
     p_prom.add_argument("--steward", type=str, default=None, help="Override Steward ID.")
     p_prom.add_argument("--signing-key", type=str, default=None, help="Override Tier B signing key ID.")
+
+    p_bp = sub.add_parser(
+        "benchmark-profile",
+        help="Manage immutable versioned benchmark profiles and statistical readiness gates.",
+    )
+    bp_sub = p_bp.add_subparsers(dest="bp_action", required=True)
+
+    p_bp_list = bp_sub.add_parser("list", help="List benchmark profile families, versions, and statistical readiness.")
+    p_bp_list.add_argument("--profiles-dir", type=Path, default=DEFAULT_PROFILES_DIR, help="Profiles directory.")
+
+    p_bp_insp = bp_sub.add_parser("inspect", help="Inspect a benchmark profile's statistical readiness and lineage.")
+    p_bp_insp.add_argument("--profile", type=str, required=True, help="Profile ID or path to profile YAML.")
+    p_bp_insp.add_argument("--profiles-dir", type=Path, default=DEFAULT_PROFILES_DIR, help="Profiles directory.")
+
+    p_bp_add = bp_sub.add_parser(
+        "add-kb",
+        help="Synthesize benchmark probes from 1+ KBs and write a new immutable benchmark profile version.",
+    )
+    p_bp_add.add_argument("--target", type=Path, required=True, help="Governed OKF-Gov repository directory.")
+    p_bp_add.add_argument("--concept", action="append", required=True, help="Concept path inside target repo (repeatable).")
+    bp_mode_grp = p_bp_add.add_mutually_exclusive_group(required=True)
+    bp_mode_grp.add_argument("--extend", type=str, default=None, help="Existing profile ID or YAML path to extend (creates vN+1).")
+    bp_mode_grp.add_argument("--new-family", type=str, default=None, help="Brand-new benchmark family slug (creates v1).")
+    p_bp_add.add_argument("--profiles-dir", type=Path, default=DEFAULT_PROFILES_DIR, help="Profiles output directory.")
+    p_bp_add.add_argument("--author", type=str, default="CLI Steward", help="Author identity recorded on version.")
+    p_bp_add.add_argument("--rationale", type=str, default="", help="Changelog / version rationale.")
+    p_bp_add.add_argument("--live", action="store_true", help="Enable optional LLM probe synthesis.")
+    p_bp_add.add_argument("--llm-model", type=str, default=None, help="Override LLM model for live probe synthesis.")
 
     args = parser.parse_args(argv)
 
@@ -154,6 +194,84 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res.get("verified") else 1
+
+    if args.command == "benchmark-profile":
+        if args.bp_action == "list":
+            payload = list_benchmark_profiles_detailed(args.profiles_dir)
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            return 0
+
+        if args.bp_action == "inspect":
+            try:
+                p_path, p_obj = resolve_benchmark_profile_by_id(
+                    args.profile, profiles_dir=args.profiles_dir
+                )
+            except FileNotFoundError as exc:
+                print(json.dumps({"error": str(exc)}, indent=2))
+                return 1
+            readiness = evaluate_profile_statistical_readiness(p_obj)
+            print(
+                json.dumps(
+                    {
+                        "profile_id": p_obj.profile_id,
+                        "family_id": p_obj.effective_family_id,
+                        "version": p_obj.version,
+                        "file_path": str(p_path),
+                        "parent_profile_id": p_obj.parent_profile_id,
+                        "parent_profile_sha256": p_obj.parent_profile_sha256,
+                        "statistical_readiness": readiness,
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return 0
+
+        if args.bp_action == "add-kb":
+            bundle = load_okf_bundle(args.target)
+            nodes = []
+            for cp in args.concept:
+                node = bundle.nodes.get(cp)
+                if node is None:
+                    print(json.dumps({"error": f"Concept not found in {args.target}: {cp}"}, indent=2))
+                    return 1
+                nodes.append(node)
+
+            try:
+                mode = "extend_existing" if args.extend else "create_new"
+                base_prof = None
+                if mode == "extend_existing":
+                    _, base_prof = resolve_benchmark_profile_by_id(
+                        args.extend, profiles_dir=args.profiles_dir
+                    )
+                draft = synthesize_kb_benchmark_contribution(
+                    nodes,
+                    base_profile=base_prof,
+                    base_bundle=bundle,
+                    author=args.author,
+                    rationale=args.rationale,
+                    prefer_live=args.live,
+                    model_name=args.llm_model,
+                )
+                next_prof, out_filename, _, _ = compose_next_profile_version(
+                    draft,
+                    mode=mode,
+                    base_profile_id=args.extend,
+                    new_family_id=args.new_family,
+                    profiles_dir=args.profiles_dir,
+                    changelog_summary=args.rationale,
+                    author_name=args.author,
+                )
+                saved = commit_profile_version_to_disk(
+                    next_prof,
+                    out_filename,
+                    profiles_dir=args.profiles_dir,
+                )
+                print(json.dumps(saved, indent=2, ensure_ascii=False))
+                return 0
+            except (ProfileImmutabilityError, FileNotFoundError) as exc:
+                print(json.dumps({"error": str(exc)}, indent=2))
+                return 1
 
     return 2
 

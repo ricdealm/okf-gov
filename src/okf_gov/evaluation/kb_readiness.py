@@ -23,6 +23,7 @@ from okf_gov.artifacts.publisher import (
     _materialize_bundle_to_temp_dir,
     persist_approved_concept_to_disk,
 )
+from okf_gov.core.a2ui import compile_response_a2ui_surface
 from okf_gov.core.config import OkfRepositoryConfig, load_llm_config, load_repository_config, utc_now_iso
 from okf_gov.core.ledger import SidecarLedger
 from okf_gov.core.models import ConceptNode, LoadedOkfBundle
@@ -97,6 +98,14 @@ def _extract_anchor_facts(concept_node: ConceptNode, *, limit: int = 3) -> list[
 
 
 def _response_summary_fields(res: Any, scores: dict[str, Any]) -> dict[str, Any]:
+    mode_val = res.mode.value if hasattr(res.mode, "value") else str(res.mode)
+    a2ui_surface = compile_response_a2ui_surface(
+        surface_id=f"surf-{mode_val}",
+        mode_label=mode_val,
+        answer=res.answer,
+        abstained=bool(res.abstained),
+        compartment_a_canonical=getattr(res, "compartment_a_canonical", None),
+    )
     return {
         "answer": res.answer,
         "abstained": res.abstained,
@@ -106,6 +115,7 @@ def _response_summary_fields(res: Any, scores: dict[str, Any]) -> dict[str, Any]
         "system_instruction": getattr(res, "system_instruction", ""),
         "executed_prompt": getattr(res, "executed_prompt", ""),
         "prompt_guard": getattr(res, "prompt_guard_verdict", None),
+        "a2ui": a2ui_surface,
         "scores": scores,
     }
 

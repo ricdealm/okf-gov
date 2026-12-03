@@ -34,6 +34,7 @@ def test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals()
         REPO_ROOT / "src" / "okf_gov" / "evaluation",
         REPO_ROOT / "ui",
         REPO_ROOT / "skills",
+        REPO_ROOT / ".agents" / "plugins",
     ]
     forbidden_patterns = {
         "internal_gcp_project": re.compile(r"nonprod-svc-1k9s|952650527262"),
@@ -49,7 +50,7 @@ def test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals()
         if not root.exists():
             continue
         for file_path in sorted(root.rglob("*")):
-            if not file_path.is_file() or file_path.suffix not in (".py", ".js", ".html", ".md"):
+            if not file_path.is_file() or file_path.suffix not in (".py", ".js", ".html", ".md", ".json", ".svg"):
                 continue
             text = file_path.read_text(encoding="utf-8", errors="ignore")
             rel = file_path.relative_to(REPO_ROOT).as_posix()

@@ -50,6 +50,7 @@ prompt_guard:
     response_template_id: "${OKF_GOV_MODEL_ARMOR_RESPONSE_TEMPLATE:-}"
     api_endpoint: null
     timeout_seconds: 10.0
+    block_on_sdp: false
   openai_compatible:
     mode: "chat_classifier"  # chat_classifier (Llama Guard / ShieldGemma) | moderations
     base_url: "http://127.0.0.1:11434/v1"

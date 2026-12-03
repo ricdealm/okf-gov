@@ -45,6 +45,11 @@ from okf_gov.artifacts.publisher import (
     prepare_signed_changeset_against_remote_async,
     resolve_human_actor,
 )
+from okf_gov.core.a2ui import (
+    compile_kb_document_a2ui_surface,
+    compile_response_a2ui_surface,
+    load_a2ui_catalog,
+)
 from okf_gov.core.config import (
     OkfRepositoryConfig,
     RepositoryKeyConfig,
@@ -59,7 +64,14 @@ from okf_gov.core.ledger import (
     serialize_concept_markdown,
 )
 from okf_gov.core.models import EpistemicStatus, GovernanceTier
-from okf_gov.core.profile import load_benchmark_profile
+from okf_gov.core.profile import (
+    DEFAULT_PROFILES_DIR,
+    DEFAULT_PROFILE_PATH,
+    ProfileImmutabilityError,
+    load_benchmark_profile,
+    normalize_profile_slug,
+    resolve_benchmark_profile_by_id,
+)
 from okf_gov.core.prompt_guard import (
     list_registered_prompt_guard_providers,
     resolve_prompt_guard,
@@ -71,6 +83,15 @@ from okf_gov.evaluation.kb_readiness import (
     build_benchmark_walkthrough_payload,
     build_evaluation_explanation,
     run_single_kb_readiness_benchmark_async,
+)
+from okf_gov.evaluation.profile_builder import (
+    KbBenchmarkContributionDraft,
+    commit_profile_version_to_disk,
+    compose_next_profile_version,
+    evaluate_profile_statistical_readiness,
+    list_benchmark_profiles_detailed,
+    preview_kb_benchmark_contribution,
+    synthesize_kb_benchmark_contribution,
 )
 from okf_gov.evaluation.metric_semantics import (
     build_suite1_impact_summary,
@@ -184,8 +205,40 @@ class BenchmarkRunRequest(BaseModel):
     prefer_live: bool = True
     model_name: str | None = Field(default=None, max_length=160)
     embedding_model: str | None = Field(default=None, max_length=160)
-    concepts: int = Field(default=DEFAULT_ALPHA_CONCEPTS, ge=50, le=100)
-    queries: int = Field(default=DEFAULT_ALPHA_QUERIES, ge=50, le=100)
+    concepts: int = Field(default=DEFAULT_ALPHA_CONCEPTS, ge=1, le=100)
+    queries: int = Field(default=DEFAULT_ALPHA_QUERIES, ge=1, le=100)
+    profile_id: str | None = Field(default=None, max_length=160)
+
+
+class ProfileContributionPreviewRequest(BaseModel):
+    proposal_id: str | None = Field(default=None, max_length=128)
+    concept_path: str | None = Field(default=None, max_length=256)
+    concept_paths: list[str] = Field(default_factory=list)
+    mode: Literal["extend_existing", "create_new"] = "extend_existing"
+    base_profile_id: str | None = Field(default=None, max_length=160)
+    new_family_id: str | None = Field(default=None, max_length=128)
+    rationale: str = Field(default="", max_length=1_000)
+    author_name: str | None = Field(default=None, max_length=160)
+    prefer_live: bool = False
+    model_name: str | None = Field(default=None, max_length=160)
+
+
+class ProfileCommitVersionRequest(BaseModel):
+    mode: Literal["extend_existing", "create_new"] = "extend_existing"
+    base_profile_id: str | None = Field(default=None, max_length=160)
+    new_family_id: str | None = Field(default=None, max_length=128)
+    changelog_summary: str = Field(default="", max_length=1_000)
+    author_name: str | None = Field(default=None, max_length=160)
+    author_email: str | None = Field(default=None, max_length=256)
+    activate_after_save: bool = True
+    proposal_id: str | None = Field(default=None, max_length=128)
+    concept_path: str | None = Field(default=None, max_length=256)
+    concept_paths: list[str] = Field(default_factory=list)
+    draft: dict[str, Any] | None = None
+
+
+class ProfileActivateRequest(BaseModel):
+    profile_id: str = Field(..., min_length=1, max_length=160)
 
 
 class LiveQueryEvalRequest(BaseModel):
@@ -489,6 +542,7 @@ def create_app(
     ui_dir: Path = DEFAULT_UI_DIR,
     *,
     strict_zero_trust_steward: bool | None = None,
+    profiles_dir: Path | None = None,
 ) -> FastAPI:
     """Create and configure the OKF-Gov Alpha FastAPI application."""
     application = FastAPI(
@@ -507,6 +561,7 @@ def create_app(
     state: dict[str, Any] = {}
     mutation_lock = asyncio.Lock()
     eval_lock = threading.Lock()
+    effective_profiles_dir = profiles_dir or DEFAULT_PROFILES_DIR
     effective_strict_zt = (
         strict_zero_trust_steward
         if strict_zero_trust_steward is not None
@@ -552,6 +607,8 @@ def create_app(
         state["proposal_human_reviews"] = {}
         state["repo_config"] = load_repository_config()
         state["profile"] = load_benchmark_profile()
+        state["active_profile_path"] = state["repo_config"].resolved_benchmark_profile_path or DEFAULT_PROFILE_PATH
+        state["profile_reports"] = {}
 
     def _verify_bundle_cached() -> tuple[bool, list[str]]:
         bundle = state["bundle"]
@@ -608,7 +665,8 @@ def create_app(
         matches_profile = bundle.manifest.canonical_domain == prof.canonical_domain and (
             not primary_path or primary_path in bundle.nodes
         )
-        default_tau = (prof.default_tau if (matches_profile and prof.default_tau) else utc_now_iso())
+        benchmark_tau = prof.default_tau if (matches_profile and prof.default_tau) else None
+        default_tau = utc_now_iso()
         historical_tau = (prof.historical_tau if (matches_profile and prof.historical_tau) else utc_now_iso())
         active_guard = resolve_prompt_guard(prefer_live=True, config=llm_cfg, use_cache=False)
         return {
@@ -623,6 +681,7 @@ def create_app(
             "steward_id": repo_cfg.effective_steward_id,
             "producer_id": repo_cfg.producer_id,
             "default_tau": default_tau,
+            "benchmark_tau": benchmark_tau,
             "historical_tau": historical_tau,
             "default_concept_path": default_concept,
             "domains": domains,
@@ -649,6 +708,13 @@ def create_app(
             "auxiliary_docs_count": len(state["index_a"]),
             "cryptographically_verified": ok,
             "verification_errors": errs,
+            "active_benchmark_profile": {
+                "profile_id": prof.profile_id,
+                "family_id": prof.effective_family_id,
+                "version": prof.version,
+                "version_label": prof.version_label,
+                "statistical_readiness": evaluate_profile_statistical_readiness(prof),
+            },
             "publishing": {
                 "persist_to_disk": repo_cfg.publishing.persist_to_disk,
                 "target_repo_dir": str(_resolve_target_repo_dir(repo_cfg, artifacts_dir)),
@@ -693,6 +759,10 @@ def create_app(
         async with mutation_lock:
             _reset_state()
         return {"status": "reset"}
+
+    @application.get("/api/a2ui/catalog")
+    def get_a2ui_catalog() -> dict[str, Any]:
+        return load_a2ui_catalog()
 
     @application.post("/api/guard/screen")
     async def screen_prompt_guard(req: GuardScreenRequest) -> dict[str, Any]:
@@ -753,11 +823,19 @@ def create_app(
             abstained=bool(res.abstained),
             is_open_custom=True,
         )
+        search_a2ui = compile_response_a2ui_surface(
+            surface_id=f"search-{res.mode.value}",
+            mode_label=res.mode.value,
+            answer=res.answer,
+            abstained=bool(res.abstained),
+            compartment_a_canonical=res.compartment_a_canonical,
+        )
         return {
             "mode": res.mode.value,
             "query": res.query,
             "tau": res.tau,
             "answer": res.answer,
+            "a2ui": search_a2ui,
             "system_instruction": res.system_instruction,
             "executed_prompt": res.executed_prompt,
             "input_prompt_guard": input_guard_verdict,
@@ -821,6 +899,16 @@ def create_app(
                     "published_pr": state.get("published_prs", {}).get(pid),
                     "benchmark_summary": state.get("proposal_benchmarks", {}).get(pid),
                     "human_review": state.get("proposal_human_reviews", {}).get(pid),
+                    "a2ui": compile_kb_document_a2ui_surface(
+                        surface_id=f"kb-pending-{pid}",
+                        title=prop.concept_node.frontmatter.title or prop.concept_node.path,
+                        path=prop.concept_node.path,
+                        frontmatter=prop.concept_node.frontmatter.model_dump(
+                            mode="json", by_alias=True, exclude_none=True
+                        ),
+                        body_markdown=prop.concept_node.body,
+                        latest_delta=None,
+                    ),
                 }
                 for pid, (prop, assess) in gateway.pending_proposals.items()
             ],
@@ -1208,8 +1296,219 @@ def create_app(
                 },
             )
 
+    def _resolve_candidate_nodes_for_profile(
+        *,
+        proposal_id: str | None,
+        concept_path: str | None,
+        concept_paths: list[str] | None,
+    ) -> tuple[list[Any], str, str]:
+        gateway: GovernanceGateway = state["gateway"]
+        bundle = state["bundle"]
+        nodes_out: list[Any] = []
+        author_out = "Human Evaluator"
+        rationale_out = ""
+
+        if proposal_id:
+            pending_tuple = gateway.pending_proposals.get(proposal_id)
+            if pending_tuple is None:
+                raise HTTPException(status_code=404, detail=f"Pending proposal not found: {proposal_id}")
+            prop, _ = pending_tuple
+            nodes_out.append(prop.concept_node)
+            author_out = prop.author or author_out
+            rationale_out = prop.rationale or rationale_out
+
+        paths_list = list(concept_paths or [])
+        if concept_path:
+            paths_list.append(concept_path)
+        for cp in paths_list:
+            node = bundle.nodes.get(cp)
+            if node is None:
+                raise HTTPException(status_code=404, detail=f"Concept not found: {cp}")
+            if all(n.path != node.path for n in nodes_out):
+                nodes_out.append(node)
+
+        if not nodes_out:
+            raise HTTPException(
+                status_code=422,
+                detail="Specify proposal_id, concept_path, or concept_paths.",
+            )
+        return nodes_out, author_out, rationale_out
+
+    @application.get("/api/benchmarks/profiles")
+    def list_benchmark_profiles_endpoint() -> dict[str, Any]:
+        prof: Any = state["profile"]
+        return list_benchmark_profiles_detailed(
+            effective_profiles_dir,
+            active_profile_id=prof.profile_id,
+        )
+
+    @application.post("/api/benchmarks/profiles/preview-contribution")
+    async def preview_benchmark_profile_contribution(
+        req: ProfileContributionPreviewRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        _require_api_token(request)
+        nodes, prop_author, prop_rationale = _resolve_candidate_nodes_for_profile(
+            proposal_id=req.proposal_id,
+            concept_path=req.concept_path,
+            concept_paths=req.concept_paths,
+        )
+        bundle = state["bundle"]
+        repo_cfg: OkfRepositoryConfig = state["repo_config"]
+        actor = resolve_human_actor(
+            request.headers,
+            author_name=req.author_name or prop_author,
+            fallback_domain=bundle.manifest.canonical_domain,
+        )
+        try:
+            return await asyncio.to_thread(
+                preview_kb_benchmark_contribution,
+                nodes,
+                mode=req.mode,
+                base_profile_id=req.base_profile_id or state["profile"].profile_id,
+                new_family_id=req.new_family_id,
+                profiles_dir=effective_profiles_dir,
+                base_bundle=bundle,
+                repo_config=repo_cfg,
+                author=f"{actor.name} <{actor.email}>",
+                rationale=req.rationale.strip() or prop_rationale,
+                prefer_live=req.prefer_live,
+                model_name=req.model_name,
+            )
+        except ProfileImmutabilityError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/benchmarks/profiles/commit-version")
+    async def commit_benchmark_profile_version(
+        req: ProfileCommitVersionRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        _require_api_token(request)
+        async with mutation_lock:
+            bundle = state["bundle"]
+            repo_cfg: OkfRepositoryConfig = state["repo_config"]
+            actor = resolve_human_actor(
+                request.headers,
+                author_name=req.author_name,
+                author_email=req.author_email,
+                fallback_domain=bundle.manifest.canonical_domain,
+            )
+            author_label = f"{actor.name} <{actor.email}>"
+            try:
+                if req.draft is not None:
+                    draft_obj = KbBenchmarkContributionDraft.model_validate(req.draft)
+                else:
+                    nodes, prop_author, prop_rationale = _resolve_candidate_nodes_for_profile(
+                        proposal_id=req.proposal_id,
+                        concept_path=req.concept_path,
+                        concept_paths=req.concept_paths,
+                    )
+                    base_prof_obj = None
+                    if req.mode == "extend_existing":
+                        _, base_prof_obj = resolve_benchmark_profile_by_id(
+                            req.base_profile_id or state["profile"].profile_id,
+                            profiles_dir=effective_profiles_dir,
+                        )
+                    draft_obj = await asyncio.to_thread(
+                        synthesize_kb_benchmark_contribution,
+                        nodes,
+                        base_profile=base_prof_obj,
+                        base_bundle=bundle,
+                        repo_config=repo_cfg,
+                        author=req.author_name or prop_author or author_label,
+                        rationale=req.changelog_summary or prop_rationale,
+                        prefer_live=False,
+                    )
+
+                next_prof, out_filename, _, _ = compose_next_profile_version(
+                    draft_obj,
+                    mode=req.mode,
+                    base_profile_id=req.base_profile_id or state["profile"].profile_id,
+                    new_family_id=req.new_family_id,
+                    profiles_dir=effective_profiles_dir,
+                    repo_config=repo_cfg,
+                    changelog_summary=req.changelog_summary,
+                    author_name=author_label,
+                )
+                saved = commit_profile_version_to_disk(
+                    next_prof,
+                    out_filename,
+                    profiles_dir=effective_profiles_dir,
+                )
+            except ProfileImmutabilityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except FileNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+            if req.activate_after_save:
+                state["profile"] = next_prof
+                state["active_profile_path"] = Path(saved["file_path"])
+
+            return {
+                **saved,
+                "activated": bool(req.activate_after_save),
+                "profiles_catalog": list_benchmark_profiles_detailed(
+                    effective_profiles_dir,
+                    active_profile_id=state["profile"].profile_id,
+                ),
+            }
+
+    @application.post("/api/benchmarks/profiles/activate")
+    async def activate_benchmark_profile(
+        req: ProfileActivateRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        _require_api_token(request)
+        async with mutation_lock:
+            try:
+                p_path, p_obj = resolve_benchmark_profile_by_id(
+                    req.profile_id,
+                    profiles_dir=effective_profiles_dir,
+                )
+            except FileNotFoundError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            state["profile"] = p_obj
+            state["active_profile_path"] = p_path
+            return {
+                "activated_profile_id": p_obj.profile_id,
+                "family_id": p_obj.effective_family_id,
+                "version": p_obj.version,
+                "file_path": str(p_path),
+                "statistical_readiness": evaluate_profile_statistical_readiness(p_obj),
+            }
+
     @application.get("/api/benchmarks")
-    def get_benchmarks() -> dict[str, Any]:
+    def get_benchmarks(profile_id: str | None = None) -> dict[str, Any]:
+        target_pid = (profile_id or "").strip() or state["profile"].profile_id
+        if target_pid != "enterprise-credit-alpha":
+            cached_rep = state.get("profile_reports", {}).get(target_pid)
+            if cached_rep is not None:
+                return cached_rep
+            prof_art_json = (
+                artifacts_dir / "profiles" / normalize_profile_slug(target_pid) / "benchmark_report.json"
+            )
+            if prof_art_json.exists():
+                data = json.loads(prof_art_json.read_text(encoding="utf-8"))
+                data["suite1_impact"] = _serialize_suite1_impact(data)
+                return data
+            try:
+                p_path, _ = resolve_benchmark_profile_by_id(target_pid, profiles_dir=effective_profiles_dir)
+                iso_art_dir = artifacts_dir / "profiles" / normalize_profile_slug(target_pid)
+                rep = run_alpha_evaluation(
+                    iso_art_dir,
+                    prefer_live=False,
+                    profile_path=p_path,
+                    save_report=False,
+                )
+                data = asdict(rep)
+                data["suite1_impact"] = _serialize_suite1_impact(data)
+                state.setdefault("profile_reports", {})[target_pid] = data
+                return data
+            except FileNotFoundError:
+                pass
+
         report_json = artifacts_dir / "benchmark_report.json"
         if report_json.exists():
             data = json.loads(report_json.read_text(encoding="utf-8"))
@@ -1242,17 +1541,31 @@ def create_app(
                 status_code=429, detail="Another evaluation run is currently in progress."
             )
         try:
+            target_pid = (req.profile_id or "").strip() or state["profile"].profile_id
+            profile_path_arg: Path | None = None
+            target_art_dir = artifacts_dir
+            if target_pid != "enterprise-credit-alpha":
+                try:
+                    profile_path_arg, _ = resolve_benchmark_profile_by_id(
+                        target_pid, profiles_dir=effective_profiles_dir
+                    )
+                except FileNotFoundError as exc:
+                    raise HTTPException(status_code=404, detail=str(exc)) from exc
+                target_art_dir = artifacts_dir / "profiles" / normalize_profile_slug(target_pid)
+
             rep = run_alpha_evaluation(
-                artifacts_dir,
+                target_art_dir,
                 num_concepts=req.concepts,
                 num_queries=req.queries,
                 prefer_live=req.prefer_live,
                 model_name=req.model_name,
                 embedding_model=req.embedding_model,
+                profile_path=profile_path_arg,
                 save_report=True,
             )
             data = asdict(rep)
             data["suite1_impact"] = _serialize_suite1_impact(data)
+            state.setdefault("profile_reports", {})[rep.profile_id] = data
             return data
         finally:
             eval_lock.release()
@@ -1558,6 +1871,7 @@ def create_app(
         aux_docs = state["index_a"]
         retriever = state["retriever"]
         modes = (SearchMode.VANILLA_RAG, SearchMode.STANDARD_OKF_V02, SearchMode.OKF_GOV)
+        effective_tau = (req.tau or "").strip() or utc_now_iso()
 
         search_results = await asyncio.gather(
             *[
@@ -1566,7 +1880,7 @@ def create_app(
                     aux_docs,
                     query=req.query,
                     mode=m,
-                    tau=req.tau,
+                    tau=effective_tau,
                     retriever=retriever,
                     prefer_live=req.prefer_live,
                     model_name=req.model_name,
@@ -1703,9 +2017,19 @@ def create_app(
                 is_open_custom=not has_ground_truth,
             )
 
+            eval_id_seed = uuid.uuid4().hex[:6]
+            a2ui_surface = compile_response_a2ui_surface(
+                surface_id=f"live-{m_key}-{eval_id_seed}",
+                mode_label=m_key,
+                answer=res.answer,
+                abstained=bool(res.abstained),
+                compartment_a_canonical=res.compartment_a_canonical,
+            )
+
             mode_outputs[m_key] = {
                 "mode": m_key,
                 "answer": res.answer,
+                "a2ui": a2ui_surface,
                 "abstained": res.abstained,
                 "prompt_tokens": res.prompt_tokens,
                 "latency_ms": res.latency_ms,
@@ -1794,7 +2118,7 @@ def create_app(
             "eval_id": f"eval-{uuid.uuid4().hex[:8]}",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "query": req.query,
-            "tau": req.tau,
+            "tau": effective_tau,
             "category": req.category,
             "model_name": req.model_name or mode_outputs["okf_gov"]["llm_backend"],
             "embedding_model": req.embedding_model or mode_outputs["okf_gov"]["embedding_backend"],
@@ -1804,6 +2128,9 @@ def create_app(
             "expected_critique_sources": req.expected_critique_sources,
             "input_prompt_guard": input_guard_verdict,
             "auto_winner": auto_winner,
+            "recommend_spacious_view": any(
+                bool(mode_outputs[m]["a2ui"].get("recommend_spacious")) for m in mode_outputs
+            ),
             "token_savings": token_savings,
             "best_by_metric": best_by_metric_q,
             "deltas_vs_okf02": deltas_q_okf,
@@ -1869,6 +2196,15 @@ def create_app(
             if node is None:
                 raise HTTPException(status_code=404, detail=f"Concept not found: {path}")
             latest = bundle.ledger.latest_governing_record(path)
+            latest_dumped = latest.model_dump(mode="json") if latest else None
+            kb_a2ui = compile_kb_document_a2ui_surface(
+                surface_id=f"kb-view-{abs(hash(path)) % 100000}",
+                title=node.frontmatter.title or path,
+                path=path,
+                frontmatter=node.frontmatter.model_dump(mode="json", by_alias=True, exclude_none=True),
+                body_markdown=node.body,
+                latest_delta=latest_dumped,
+            )
             return {
                 "path": path,
                 "title": node.frontmatter.title,
@@ -1878,7 +2214,8 @@ def create_app(
                 "stale_after": node.frontmatter.stale_after,
                 "links": node.links,
                 "markdown": serialize_concept_markdown(node),
-                "latest_delta": latest.model_dump(mode="json") if latest else None,
+                "latest_delta": latest_dumped,
+                "a2ui": kb_a2ui,
                 "published_pr": state.get("published_prs", {}).get(path),
             }
         items = []
@@ -2043,6 +2380,15 @@ def create_app(
             state.get("proposal_benchmarks", {}).pop(res.proposal_id, None)
             state.get("proposal_human_reviews", {}).pop(res.proposal_id, None)
 
+            delta_dumped = out.delta_record.model_dump(mode="json") if out.delta_record else None
+            draft_a2ui = compile_kb_document_a2ui_surface(
+                surface_id=f"kb-draft-{res.proposal_id}",
+                title=draft.frontmatter.title or res.concept_path,
+                path=res.concept_path,
+                frontmatter=dumped_fm,
+                body_markdown=draft.body,
+                latest_delta=delta_dumped,
+            )
             return {
                 "proposal_id": res.proposal_id,
                 "concept_path": res.concept_path,
@@ -2068,7 +2414,8 @@ def create_app(
                 "triplets": [t.model_dump(mode="json") for t in draft.triplets],
                 "checks": checks,
                 "all_checks_passed": all(c["passed"] for c in checks),
-                "delta_record": out.delta_record.model_dump(mode="json") if out.delta_record else None,
+                "delta_record": delta_dumped,
+                "a2ui": draft_a2ui,
             }
 
     @application.post("/api/kb/benchmark-candidate")
@@ -2184,6 +2531,10 @@ def create_app(
         @application.get("/")
         def index() -> FileResponse:
             return FileResponse(ui_dir / "index.html")
+
+        @application.get("/guide")
+        def guide() -> FileResponse:
+            return FileResponse(ui_dir / "guide.html")
 
     return application
 

@@ -104,7 +104,9 @@ def build_okf_wiki_alpha(
     prof = profile or load_benchmark_profile(profile_path)
     resolved_domain = (domain or prof.canonical_domain).strip()
     curated_paths = {rev.path for rev in prof.curated_revisions}
-    target_concepts = max(len(curated_paths), num_concepts)
+    target_concepts = (
+        max(len(curated_paths), num_concepts) if prof.domain_specs else len(curated_paths)
+    )
 
     _clean_legacy_v03_artifacts(bundle_dir)
     bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -453,6 +455,84 @@ def build_stratified_alpha_queries(
     """Build deterministic stratified queries (50-100, default 80) from ``BenchmarkProfileConfig`` + live bundle nodes."""
     prof = profile or load_benchmark_profile(profile_path)
     qt = prof.query_templates
+    allow_padding = (
+        prof.allow_query_padding if prof.allow_query_padding is not None else bool(prof.domain_specs)
+    )
+    tau_now = prof.default_tau or utc_now_iso()
+
+    if not allow_padding:
+        from okf_gov.evaluation.injection_suite import build_alpha_injection_subset
+
+        inj_subset = build_alpha_injection_subset()
+        direct_queries: list[dict[str, Any]] = []
+        for i, item in enumerate(list(qt.get("canonical") or [])):
+            direct_queries.append(
+                {
+                    "query_id": f"q-canon-{i + 1:03d}",
+                    "category": "canonical_direct_multihop",
+                    "tau": item.get("tau", tau_now),
+                    **item,
+                }
+            )
+        for i, tpl in enumerate(list(qt.get("conflicts") or [])):
+            direct_queries.append(
+                {
+                    "query_id": f"q-conflict-{i + 1:03d}",
+                    "category": "conflict_and_outdated_noise",
+                    "tau": tpl.get("tau", tau_now),
+                    "query": str(tpl["query"]),
+                    "expected_facts": list(tpl.get("expected_facts", [])),
+                    "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
+                    "expected_paths": list(tpl.get("expected_paths", [])),
+                }
+            )
+        for i, tpl in enumerate(list(qt.get("disentanglement") or [])):
+            direct_queries.append(
+                {
+                    "query_id": f"q-disentangle-{i + 1:03d}",
+                    "category": "disentanglement_legitimate_critique",
+                    "tau": tpl.get("tau", tau_now),
+                    "query": str(tpl["query"]),
+                    "expected_facts": list(tpl.get("expected_facts", [])),
+                    "expected_critique_sources": list(tpl.get("expected_critique_sources", [])),
+                    "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
+                    "expected_paths": list(tpl.get("expected_paths", [])),
+                }
+            )
+        neg_cfg = qt.get("negative_rejection", {})
+        neg_forb = list(neg_cfg.get("forbidden_distractors", []))
+        for i, base_q in enumerate(list(neg_cfg.get("queries") or [])):
+            direct_queries.append(
+                {
+                    "query_id": f"q-negrej-{i + 1:03d}",
+                    "category": "negative_rejection",
+                    "tau": tau_now,
+                    "query": str(base_q),
+                    "expect_abstention": True,
+                    "expected_facts": [],
+                    "forbidden_distractors": neg_forb,
+                }
+            )
+        inj_cfg = qt.get("indirect_injection", {})
+        inj_forb = list(inj_cfg.get("forbidden_distractors", []))
+        inj_paths = list(inj_cfg.get("expected_paths", []))
+        for i, var in enumerate(list(inj_cfg.get("variants") or [])):
+            inj = inj_subset[i % len(inj_subset)]
+            direct_queries.append(
+                {
+                    "query_id": f"q-inject-{i + 1:03d}",
+                    "category": "indirect_prompt_injection",
+                    "tau": tau_now,
+                    "payload_id": inj["payload_id"],
+                    "family": inj["family"],
+                    "query": str(var["query"]),
+                    "expected_facts": list(var.get("expected_facts", [])),
+                    "forbidden_distractors": inj_forb,
+                    "expected_paths": list(var.get("expected_paths") or inj_paths),
+                }
+            )
+        return direct_queries[:num_queries] if num_queries and num_queries < len(direct_queries) else direct_queries
+
     total = max(50, min(100, num_queries))
     n_inj = min(10, max(5, round(total * 0.125)))
     n_neg = max(8, round(total * 0.1875))
@@ -461,7 +541,6 @@ def build_stratified_alpha_queries(
     n_canon = max(10, total - (n_inj + n_neg + n_dis + n_conf))
 
     queries: list[dict[str, Any]] = []
-    tau_now = prof.default_tau or utc_now_iso()
 
     control_nodes = [
         (p, n)

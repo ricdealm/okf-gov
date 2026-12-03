@@ -264,10 +264,70 @@ def test_multiline_custom_queries_and_mandatory_prompt_rationale_exposure(tmp_pa
 
     ui_js_resp = client.get("/ui/app.js")
     assert ui_js_resp.status_code == 200
-    ui_js = ui_js_resp.text
-    assert ".append(document.createElement(" not in ui_js
-    assert "box.append(el('hr', 'md-hr'))" in ui_js
-    assert not any(
-        ".append(" in ln and (").className" in ln or ").style" in ln)
-        for ln in ui_js.splitlines()
+    a2ui_js_resp = client.get("/ui/a2ui_renderer.js")
+    assert a2ui_js_resp.status_code == 200
+    for js_body in (ui_js_resp.text, a2ui_js_resp.text):
+        assert ".append(document.createElement(" not in js_body
+        assert not any(
+            ".append(" in ln and (").className" in ln or ").style" in ln)
+            for ln in js_body.splitlines()
+        )
+    assert "domEl('hr', 'md-hr')" in a2ui_js_resp.text
+
+
+def test_free_form_live_query_defaults_to_current_utc_tau_for_newly_approved_kb(tmp_path: Path) -> None:
+    """Verify /api/health default_tau and free-form /api/evaluate/live-query default to live current UTC."""
+    from okf_gov.core.config import utc_now_iso
+
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+
+    health = client.get("/api/health").json()
+    assert health["benchmark_tau"] == "2026-11-16T12:00:00Z"
+    assert health["default_tau"] > "2026-11-16T12:00:00Z"
+
+    # Create and Steward-approve a brand-new KB active as of live current UTC
+    now_iso = utc_now_iso()
+    val = client.post(
+        "/api/kb/validate-create",
+        json={
+            "concept_path": "policies/live_tau_treasury_policy.md",
+            "title": "Instant Payment Settlement Cap Policy",
+            "concept_type": "Enterprise Product Policy",
+            "rationale": "Introduce instant payment settlement cap active today",
+            "author": "Treasury Governance",
+            "effective_from": now_iso,
+            "raw_collateral": (
+                "## Instant Payment Settlement Cap Policy\n\n"
+                "* **Daily Instant Settlement Cap:** BRL 850,000\n"
+                "* **Mandatory Settlement SLA:** 10 seconds\n"
+            ),
+            "prefer_live": False,
+        },
     )
+    assert val.status_code == 200
+    prop_id = val.json()["proposal_id"]
+
+    appr = client.post("/api/steward/approve", json={"proposal_id": prop_id})
+    assert appr.status_code == 200
+
+    # Query WITHOUT passing tau (free-form Tab 1 mode -> must resolve to live UTC now)
+    res_resp = client.post(
+        "/api/evaluate/live-query",
+        json={
+            "query": "What is the Daily Instant Settlement Cap in Instant Payment Settlement Cap Policy?",
+            "category": "custom",
+            "expected_facts": ["850,000"],
+            "prefer_live": False,
+        },
+    )
+    assert res_resp.status_code == 200
+    ev = res_resp.json()["evaluation"]
+    assert ev["tau"] > "2026-11-16T12:00:00Z"
+    gov = ev["results"]["okf_gov"]
+    assert gov["abstained"] is False
+    assert "850,000" in gov["answer"]
+
+    html_home = client.get("/").text
+    assert 'id="search-tau-now-btn"' in html_home
+    assert "/ui/a2ui_renderer.js" in html_home

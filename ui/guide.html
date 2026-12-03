@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OKF-Gov Engineering, Methodology &amp; Onboarding Guide</title>
+  <link rel="stylesheet" href="/ui/styles.css?v=20261203v52">
+</head>
+<body data-view-mode="guided">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true">OKF</span>
+        <div>
+          <h1>OKF-Gov Engineering &amp; Methodology Guide</h1>
+          <p class="subtitle">End-to-End Architecture &middot; Preprint Foundation &middot; Four-Suite Benchmarks &middot; KB Onboarding</p>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <span id="guide-live-badge" class="badge badge-neutral">Checking workspace...</span>
+
+        <div class="view-switch" role="group" aria-label="Information density mode">
+          <button id="guide-mode-guided-btn" type="button" class="view-switch-btn" aria-pressed="true">Guided View</button>
+          <button id="guide-mode-technical-btn" type="button" class="view-switch-btn" aria-pressed="false">Technical Deep-Dive</button>
+        </div>
+
+        <a href="/" class="btn btn-primary btn-sm">&larr; Open Live Studio</a>
+        <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Audit Report</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero, Preprint Citation, Live Workspace Telemetry & Cross-Tab Search -->
+    <section class="guide-hero" aria-label="Guide Overview and Search">
+      <div class="guide-hero-top">
+        <div>
+          <span class="guide-eyebrow">First-Time Technical Onboarding &middot; OKF-Gov Alpha v0.4.0</span>
+          <h2>Understand OKF-Gov End to End — From Problem &amp; Preprint to Production KBs</h2>
+          <p class="muted" style="margin-bottom:0;">
+            Designed for engineers, architects, data stewards, and AI researchers opening OKF-Gov for the first time. Explore why every architectural control exists, how the cryptographic sidecar and retrieval pipeline operate in code, how the Four-Suite empirical benchmark runs, and how to create, test, sign, and version new Knowledge Bases.
+          </p>
+        </div>
+      </div>
+
+      <div class="guide-preprint-bar">
+        <div class="guide-preprint-meta">
+          <strong>Foundational Preprint:</strong>
+          <em>&ldquo;An Open Knowledge Architecture for Deterministic LLM Grounding: Engineering Verifiable Enterprise Single Sources of Truth&rdquo;</em><br>
+          <strong>Author:</strong> Ricardo Araujo de Almeida &mdash; Professional Master's Program in Applied Computing, Institute for Technological Research of the State of S&atilde;o Paulo (IPT), Brazil (<code>ricardo.almeida@ipt.br</code>)
+        </div>
+        <div class="action-row" style="margin:0;">
+          <a href="https://docs.google.com/document/d/1xeZtEEUaTzOAyOOp3q6GeRaPtunzojHqyehJITQHdq0/edit?tab=t.0" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Official Preprint &nearr;</a>
+        </div>
+      </div>
+
+      <div id="guide-telemetry-strip" class="guide-telemetry-strip" aria-live="polite">
+        <span class="badge badge-neutral">Loading active workspace configuration...</span>
+      </div>
+
+      <div class="guide-search-wrap">
+        <label for="guide-search-input" class="small-note" style="display:block; font-weight:700; color:var(--text); margin-bottom:0.35rem;">
+          Instant Cross-Tab Technical Search (jumps directly to any matching section across all 4 tabs)
+        </label>
+        <div class="guide-search-row">
+          <input id="guide-search-input" type="search" class="guide-search-input"
+            placeholder="Search concepts, modules, formulas, or CLI commands (e.g. Ed25519, RFC 8785, Algorithm 1, CEL, RAGAS, Model Armor, Tier A)...">
+          <button id="guide-search-clear-btn" type="button" class="btn btn-ghost btn-sm" hidden>Clear</button>
+        </div>
+        <div class="guide-chip-row" id="guide-quick-chips">
+          <span class="small-note" style="margin:0;">Quick topics:</span>
+          <button type="button" class="guide-filter-chip" data-search-term="Ed25519">Ed25519 &amp; JCS</button>
+          <button type="button" class="guide-filter-chip" data-search-term="Algorithm 1">Algorithm 1</button>
+          <button type="button" class="guide-filter-chip" data-search-term="Compartment A">Compartment A/B</button>
+          <button type="button" class="guide-filter-chip" data-search-term="Tier A">Tier A/B AST Gate</button>
+          <button type="button" class="guide-filter-chip" data-search-term="CEL">CEL Attester</button>
+          <button type="button" class="guide-filter-chip" data-search-term="Model Armor">Model Armor</button>
+          <button type="button" class="guide-filter-chip" data-search-term="RAGAS">RAGAS Trade-off</button>
+          <button type="button" class="guide-filter-chip" data-search-term="3D Statistical">3D Readiness Gate</button>
+        </div>
+        <div id="guide-search-results" class="guide-search-results" hidden aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 4 Main Documentation Tabs -->
+    <div id="guide-tablist" role="tablist" aria-label="OKF-Gov Guide Sections" class="tablist">
+      <button type="button" role="tab" id="tab-guide-problem" aria-selected="true" tabindex="0">
+        <span class="tab-num">1</span> Problem &amp; Research Motivation
+      </button>
+      <button type="button" role="tab" id="tab-guide-arch" aria-selected="false" tabindex="-1">
+        <span class="tab-num">2</span> Technical Architecture &amp; Core Features
+      </button>
+      <button type="button" role="tab" id="tab-guide-bench" aria-selected="false" tabindex="-1">
+        <span class="tab-num">3</span> Benchmark Methodology &amp; Execution
+      </button>
+      <button type="button" role="tab" id="tab-guide-kb" aria-selected="false" tabindex="-1">
+        <span class="tab-num">4</span> Creating &amp; Onboarding New KBs
+      </button>
+    </div>
+
+    <!-- 2-Column Sticky TOC + Main Content Layout -->
+    <div class="guide-layout">
+      <aside class="guide-toc" aria-label="On this page">
+        <h3 id="guide-toc-title" class="toc-title">On This Tab</h3>
+        <nav id="guide-toc-list" aria-label="Section navigation"></nav>
+      </aside>
+
+      <div class="guide-main">
+        <!-- ===============================================================
+             TAB 1: PROBLEM & RESEARCH MOTIVATION
+             =============================================================== -->
+        <section role="tabpanel" id="panel-guide-problem" aria-labelledby="tab-guide-problem" tabindex="0">
+          <div class="panel-card" data-guide-section>
+            <div class="section-header">
+              <div>
+                <h2 id="prob-overview">1.1 Executive Summary &amp; The Enterprise SSOT Problem</h2>
+                <p class="muted">
+                  Why enterprise GenAI assistants fail when organizational knowledge lacks cryptographic provenance, bitemporal lineage, and bounded write authority.
+                </p>
+              </div>
+              <a href="/?tab=live-eval" class="btn btn-outline btn-sm">Try 3-Baseline Comparison in Studio &rarr;</a>
+            </div>
+            <p>
+              Modern enterprise AI platforms&mdash;including Gemini Enterprise, Claude Code, GitHub Copilot, and custom multi-agent systems&mdash;connect Large Language Models (LLMs) simultaneously to internal wikis, SaaS apps, shared drives, and databases via connectors and Model Context Protocol (MCP) servers. While connectivity expands reach, standard retrieval pipelines match documents purely by dense vector similarity or lexical proximity without verifying <strong>who authored a rule</strong>, <strong>whether it was officially approved</strong>, or <strong>when it was legally effective</strong>.
+            </p>
+            <div class="callout callout-warn">
+              <strong>Core Problem — Authoritative Ambiguity:</strong> When official policy specifications live alongside work-in-progress drafts, Slack rumors, deprecated wiki mirrors, and prompt-injected external scrapes in the same indexable surface, standard RAG treats unofficial noise as authoritative corporate truth.
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="prob-failures">1.2 Five Structural Enterprise AI Failure Modes (Why Every Feature Exists)</h2>
+            <p class="muted">
+              Each capability in OKF-Gov directly targets a documented failure mode identified across retrieval, knowledge conflict, and agent governance research.
+            </p>
+
+            <div class="feature-rationale-grid">
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Failure 1 &middot; Authoritative Ambiguity</div>
+                <strong>Similarity &ne; Organizational Authority</strong>
+                <p class="small-note">Semi-parametric retrieval (RETRO; Borgeaud et al., 2022) retrieves top-<em>k</em> chunks by embedding distance alone. An unverified Confluence draft or rogue mirror with high lexical overlap easily outranks a canonical policy.</p>
+                <p class="small-note"><strong>OKF-Gov Control:</strong> Stage 2 fail-closed gate $I_{\text{valid}}(v, \tau)$ verifies Ed25519 signatures against <code>.well-known/okf-manifest.json</code>.</p>
+              </div>
+
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Failure 2 &middot; Knowledge Conflicts &amp; Bloat</div>
+                <strong>RGB Bottlenecks &amp; Context-Memory Conflicts</strong>
+                <p class="small-note">Chen et al. (2023) and Xu et al. (2024) show LLMs fail under noisy distractors, counterfactuals, and multi-hop gaps while suffering &ldquo;lost in the middle&rdquo; degradation when bloated chunks flood the context window.</p>
+                <p class="small-note"><strong>OKF-Gov Control:</strong> Stage 1 <code>index.md</code> progressive disclosure + 1&ndash;2 hop graph traversal + Stage 3 Cross-Encoder re-ranking &amp; deterministic Negative Rejection.</p>
+              </div>
+
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Failure 3 &middot; Destructive Overwrites</div>
+                <strong>Lost History &amp; Impossible Point-in-Time Audits</strong>
+                <p class="small-note">Conventional wikis overwrite Markdown inline. Even <code>git commit -S</code> conflates VCS merge time with business valid time and vanishes when files are mirrored to object storage, tarballs, or MCP payloads.</p>
+                <p class="small-note"><strong>OKF-Gov Control:</strong> Append-only RFC 8785 JCS <code>.okf/ledger.jsonl</code> separating <code>recorded_at</code> from <code>effective_from</code> + $O(1)$ <code>.okf/history/</code> snapshots.</p>
+              </div>
+
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Failure 4 &middot; The Censorship Trap</div>
+                <strong>Suppressing Dissent Blinds the Enterprise</strong>
+                <p class="small-note">Simply deleting unvetted drafts or external analyst critiques prevents teams from spotting defects, comparing market feedback, or challenging stale assumptions.</p>
+                <p class="small-note"><strong>OKF-Gov Control:</strong> Non-censorship <strong>Epistemic Source Disentanglement</strong> partitions Compartment A (Verified Canonical Truth) from Compartment B (Attributed Auxiliary Counterpoints).</p>
+              </div>
+
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Failure 5 &middot; Unbounded Agentic Writes</div>
+                <strong>Self-Approving AI &amp; Indirect Prompt Injections</strong>
+                <p class="small-note">J&oslash;rgensen &amp; Ma (2026) warn that agents holding write keys or relying on probabilistic NLI approval gates turn episodic hallucinations or BIPIA/InjecAgent injections into permanent structural errors.</p>
+                <p class="small-note"><strong>OKF-Gov Control:</strong> Strict privilege separation (<code>proposed</code> vs. <code>asserted</code>), deterministic Markdown AST Tier A/B gate, CEL/Schema <code>attester</code>, and bidirectional Prompt Guardrails.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="prob-pico">1.3 PICO Research Framing, Research Questions (RQ1&ndash;RQ3) &amp; Hypotheses (H1&ndash;H2)</h2>
+            <p class="muted">
+              Central Inquiry: <em>&ldquo;How can a backward-compatible, append-only open knowledge architecture with cryptographic verification mitigate authoritative ambiguity and temporal drift in enterprise AI ecosystems without suppressing diverse auxiliary sources?&rdquo;</em>
+            </p>
+
+            <div class="guide-2col">
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>PICO Experimental Framing</h3>
+                <ul>
+                  <li><strong>Population (P):</strong> Internal enterprise knowledge bases, MCP/connector-fed data surfaces, and corporate AI agents.</li>
+                  <li><strong>Intervention (I):</strong> Portable OKF-Gov profile, deterministically gated three-stage retrieval with source disentanglement, and Bounded-Autonomy Skill Plugin.</li>
+                  <li><strong>Comparison (C):</strong> Vanilla Vector RAG and ungoverned Standard OKF v0.2 over mixed noisy/adversarial corpora.</li>
+                  <li><strong>Outcomes (O):</strong> Grounded faithfulness, Exact Match &amp; Factual Claim F1, non-censorship disentanglement, sub-second $T_{\text{PiT}}$ audit latency, 100% tamper rejection, and schema conformance.</li>
+                </ul>
+              </div>
+
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Research Questions &amp; Operational Hypotheses</h3>
+                <ul>
+                  <li><strong>RQ1 (Canonical Grounding &amp; Disentanglement):</strong> How can corporate agents deterministically prioritize verified schemas while preserving attributed drafts and external counterpoints without censorship?</li>
+                  <li><strong>RQ2 (Bitemporal Integrity &amp; Portable Auditability):</strong> How can append-only sidecar ledgers and snapshots preserve bitemporal lineage outside Git with sub-second lookup?</li>
+                  <li><strong>RQ3 (Bounded-Autonomy Ingestion):</strong> Can Skill Plugins maintain compliant OKF bundles under strict fail-closed Tier A/B governance without heuristic approval gates?</li>
+                  <li><strong>Hypothesis H1:</strong> Cryptographic/bitemporal gating + disentanglement significantly improves faithfulness and cuts conflicts vs. Vanilla RAG and ungoverned OKF v0.2.</li>
+                  <li><strong>Hypothesis H2:</strong> Decoupling pure Markdown from an append-only sidecar achieves deterministic $T_{\text{PiT}} \ll 1{,}000\text{ ms}$ without inflating prompt tokens or breaking OKF v0.2 parsers.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="prob-comparisons">1.4 Why Standard OKF v0.2 &amp; Native Git Signed Commits Are Not Enough</h2>
+            <p class="muted">
+              OKF v0.2 introduces clean declarative provenance fields (<code>sources</code>, <code>verified</code>, <code>status</code>, <code>stale_after</code>, <code>attester</code>), and Git offers commit signing (<code>git commit -S</code>). Neither solves cross-surface enterprise verification on its own.
+            </p>
+
+            <div class="table-wrapper" tabindex="0">
+              <table>
+                <caption>Baseline Architectural Comparison: Vanilla Vector RAG vs. Standard OKF v0.2 vs. OKF-Gov</caption>
+                <thead>
+                  <tr>
+                    <th>Capability</th>
+                    <th>Vanilla Vector RAG</th>
+                    <th>Standard OKF v0.2 (Ungoverned)</th>
+                    <th>OKF-Gov (Alpha Architecture)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Structural Navigation</strong></td>
+                    <td>Flat text chunking; loses cross-doc topology</td>
+                    <td><code>index.md</code> + relative Markdown graph</td>
+                    <td><code>index.md</code> + 1&ndash;2 hop graph + template safety</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Authorship &amp; Domain Proof</strong></td>
+                    <td>None (similarity-only)</td>
+                    <td>Declarative plaintext YAML strings (spoofable)</td>
+                    <td>RFC 8785 JCS + Ed25519 bound to <code>.well-known/okf-manifest.json</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bitemporal Point-in-Time (&tau;)</strong></td>
+                    <td>None</td>
+                    <td>Inline overwrite destroys historical states</td>
+                    <td>Separates <code>recorded_at</code> &amp; <code>effective_from</code>; $O(1)$ snapshot lookup</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Source Disentanglement</strong></td>
+                    <td>Mixes drafts &amp; policies blindly</td>
+                    <td>No Compartment A/B isolation</td>
+                    <td>Compartment A (Canonical) vs. Compartment B (Attributed Critique)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Prompt Injection &amp; Tamper Defense</strong></td>
+                    <td>Susceptible to BIPIA / InjecAgent payloads</td>
+                    <td>No cryptographic or guardrail gate</td>
+                    <td>5-condition fail-closed gate + bidirectional Prompt Guard + spotlighting</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Write Governance</strong></td>
+                    <td>Uncontrolled index ingestion</td>
+                    <td>Manual PR review without AST boundary</td>
+                    <td>Bounded-Autonomy ADK workflow + deterministic AST Tier A/B gate</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="table-wrapper" tabindex="0" style="margin-top:1rem;">
+              <table>
+                <caption>Preprint Table 2: Why Application-Level Sidecar Ledgers Complement Native Git Signed Commits</caption>
+                <thead>
+                  <tr>
+                    <th>Governance Dimension</th>
+                    <th>Native Git Signed Commits (<code>git commit -S</code>)</th>
+                    <th>OKF-Gov Sidecar Ledger (<code>.okf/ledger.jsonl</code> + <code>.okf/history/</code>)</th>
+                    <th>Practical Enterprise Benefit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Portability Outside Git</strong></td>
+                    <td>Signatures live inside <code>.git/</code> and vanish on tarball, S3/GCS, CDN, or MCP exports.</td>
+                    <td>Ledger, domain manifest reference, and immutable snapshots travel inside the bundle directory.</td>
+                    <td>Zero-trust verification across data lakes, MCP connectors, and open-web mirrors.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bitemporal Semantics</strong></td>
+                    <td>Records only VCS commit/merge timestamp (transaction time).</td>
+                    <td>Separates business validity (<code>effective_from</code>) from append sequence (<code>recorded_at</code>).</td>
+                    <td>Supports future-dated policy rollouts and exact historical legal audits.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Granular Authority</strong></td>
+                    <td>Ties an entire commit tree to a single developer PGP/SSH key.</td>
+                    <td>Binds per-concept deltas to distinct roles (<code>proposed_by</code> vs. <code>approved_by</code> / <code>signing_key_id</code>).</td>
+                    <td>Operationalizes negative allocation of authority and auditable Tier B stewardship.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="prob-literature">1.5 Converging Academic Literature &amp; Technical Standards (Preprint Table 1)</h2>
+            <p class="muted">
+              Every mechanism in OKF-Gov synthesizes peer-reviewed research across RAG failure analysis, GraphRAG, open knowledge formats, and agentic governance.
+            </p>
+
+            <div class="lit-grid">
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Borgeaud et al. (2022) &middot; ICML</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Improving Language Models by Retrieving from Trillions of Tokens (RETRO)</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Semi-parametric <em>k</em>-NN chunk retrieval with frozen embeddings.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Demonstrates why similarity-only retrieval lacks native ownership, provenance, and authority verification.</p>
+                </div>
+                <a href="https://proceedings.mlr.press/v162/borgeaud22a/borgeaud22a.pdf" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (PMLR) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Chen et al. (2023) &middot; arXiv:2309.01431</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Benchmarking Large Language Models in Retrieval-Augmented Generation (RGB)</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Empirical taxonomy of noise robustness, negative rejection, information integration, and counterfactual resistance.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Grounds Suite 1 conflict, missing-evidence abstention, and unreliability of LLM self-verification.</p>
+                </div>
+                <a href="https://arxiv.org/pdf/2309.01431" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (arXiv) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Xu et al. (2024) &middot; arXiv:2403.08319</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Knowledge Conflicts for LLMs: A Survey</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Classifies Context-Memory, Inter-Context, and Intra-Memory conflicts; proposes source disentanglement.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Directly informs Compartment A vs. Compartment B non-censorship disentanglement and temporal alignment.</p>
+                </div>
+                <a href="https://arxiv.org/pdf/2403.08319" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (arXiv) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Peng et al. (2024) &middot; arXiv:2408.08921</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Graph Retrieval-Augmented Generation: A Survey</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Formalizes G-Indexing, G-Retrieval, and G-Generation over Text-Attributed Graphs (TAGs).</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Models pure OKF Markdown/YAML repositories as lightweight Text-Attributed Graphs $G=(V,E,\{x_v\},\{e_{i,j}\})$.</p>
+                </div>
+                <a href="https://arxiv.org/pdf/2408.08921" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (arXiv) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Soman et al. (2024) &middot; Bioinformatics</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Biomedical Knowledge Graph-Optimized Prompt Generation (KG-RAG)</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Minimal graph neighborhood traversal and prompt-aware pruning (&gt;50% token savings without brittle Cypher synthesis).</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Motivates Stage 1 1&ndash;2 hop Markdown link traversal over rigid Cypher-RAG.</p>
+                </div>
+                <a href="https://academic.oup.com/bioinformatics/article/40/9/btae560/7759620" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (Oxford) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-neutral">Yang et al. (2024) &middot; arXiv:2403.05881</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">KG-Rank: Enhancing LLMs for QA with Knowledge Graphs &amp; Ranking</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Cross-Encoder re-ranking over graph-retrieved passages to filter irrelevant context.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Guides Stage 3 re-ranking and abstention threshold $\tau_{\text{RR}}$ over governed subgraphs.</p>
+                </div>
+                <a href="https://arxiv.org/pdf/2403.05881" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (arXiv) &nearr;</a>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-primary">McVeety &amp; Hormati (2026) &middot; GCP (2026a/b)</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Open Knowledge Format (OKF v0.1 / v0.2) &amp; mdcode</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> &ldquo;Just Markdown, just files&rdquo; LLM-wiki convention, <code>index.md</code>, <code>log.md</code>, v0.2 trust signals, and <code>attester</code> contracts.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Base open format extended strictly additively with 100% backward compatibility.</p>
+                </div>
+                <div class="action-row" style="margin:0;">
+                  <a href="https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing" target="_blank" rel="noopener" class="btn btn-outline btn-sm">GCP Blog &nearr;</a>
+                  <a href="https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf" target="_blank" rel="noopener" class="btn btn-outline btn-sm">OKF Spec &nearr;</a>
+                </div>
+              </article>
+
+              <article class="lit-card">
+                <div>
+                  <span class="badge badge-primary">J&oslash;rgensen &amp; Ma (2026) &middot; Information 17(9):923</span>
+                  <div class="lit-card-title" style="margin-top:0.35rem;">Governing Agentic AI in Enterprise Workflows: Bounded-Autonomy Framework</div>
+                  <p class="lit-card-meta"><strong>Mechanism:</strong> Synthesizes 64 studies + EU AI Act / NIST AI RMF / ISO 42001 into negative authority allocation &amp; 5 lifecycle states.</p>
+                  <p class="lit-card-meta"><strong>Role in OKF-Gov:</strong> Governs Skill Plugin privilege separation, <code>epistemic_status</code>, and fail-closed Tier A/B AST gating.</p>
+                </div>
+                <a href="https://www.mdpi.com/2078-2489/17/9/923" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Read Paper (MDPI) &nearr;</a>
+              </article>
+            </div>
+
+            <div class="subcard" style="margin-top:1rem; margin-bottom:0;">
+              <h3>Normative Cryptographic, Security &amp; Platform Standards</h3>
+              <div class="metric-pills">
+                <span class="badge badge-neutral">RFC 8785 — JSON Canonicalization Scheme (JCS)</span>
+                <span class="badge badge-neutral">RFC 8032 — Ed25519 Digital Signatures</span>
+                <span class="badge badge-neutral">RFC 3339 — UTC Timestamps</span>
+                <span class="badge badge-neutral">Google CEL (cel-python)</span>
+                <span class="badge badge-neutral">Google ADK (google-adk)</span>
+                <span class="badge badge-neutral">Google Cloud Model Armor</span>
+                <span class="badge badge-neutral">Google A2UI v0.9</span>
+                <span class="badge badge-neutral">RAGAS Faithfulness</span>
+                <span class="badge badge-neutral">BIPIA / InjecAgent Attack Taxonomies</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="prob-threat-model">1.6 Threat Model, Security Boundaries &amp; Modular Future Work (Sections 6.2&ndash;6.3)</h2>
+            <div class="guide-2col">
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Threat Model Boundaries</h3>
+                <ul>
+                  <li><strong>Covered Threats:</strong> (1) Corpus pollution &amp; stale drafts from connectors/MCP; (2) domain spoofing without valid Ed25519 private keys; (3) silent on-disk tampering of <code>.md</code> files or snapshots; (4) prompt-injected Skill Plugins attempting self-promotion (blocked by Tier B negative authority).</li>
+                  <li><strong>Issuer Non-Repudiation Limit:</strong> A malicious organization holding its own private Ed25519 key could rewrite and re-sign its own local history unless ledger heads are anchored externally.</li>
+                  <li><strong>Probabilistic Synthesis:</strong> Deterministic gating removes bad evidence from Compartment A, while RAGAS and provenance citations mitigate&mdash;rather than mathematically eliminate&mdash;LLM paraphrasing errors.</li>
+                  <li><strong>Human Automation Bias (Tier B):</strong> Human stewards may over-trust fluent agent PRs; OKF-Gov counters this with concise AST diffs, 7-point safety checks, and mandatory Single-KB evaluation before signing.</li>
+                </ul>
+              </div>
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Modular Future Work (Out of Alpha Core)</h3>
+                <ul>
+                  <li><strong>External Non-Repudiation:</strong> Periodic anchoring of <code>.okf/ledger.jsonl</code> digests to an <strong>RFC 3161 TSA</strong> or <strong>Sigstore Rekor</strong> transparency log.</li>
+                  <li><strong>High-Throughput Sharding:</strong> Per-domain ledger sharding reconciled by <strong>RFC 6962 Merkle trees</strong> and <strong>DNSSEC</strong> TXT cross-anchoring.</li>
+                  <li><strong>Advanced Policy Runtimes:</strong> Extending native <code>attester</code> beyond CEL/JSON-Schema to <strong>OPA/Rego</strong>, <strong>W3C SHACL</strong>, or sandboxed <code>wasm32-wasi</code> (<code>wasmtime</code>), plus calibrated neural NLI triage.</li>
+                  <li><strong>Open-Internet GEO:</strong> Extending portable OKF-Gov bundles to public Generative Engine Optimization crawlers without vendor lock-in.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             TAB 2: TECHNICAL ARCHITECTURE & CORE FEATURES
+             =============================================================== -->
+        <section role="tabpanel" id="panel-guide-arch" aria-labelledby="tab-guide-arch" hidden>
+          <div class="panel-card" data-guide-section>
+            <div class="section-header">
+              <div>
+                <h2 id="arch-decoupling">2.1 Two-Layer Architectural Decoupling (&ldquo;Format, Not Platform&rdquo;)</h2>
+                <p class="muted">
+                  OKF-Gov preserves producer/consumer independence by cleanly separating the portable on-disk file contract from the swappable governance and retrieval runtime.
+                </p>
+              </div>
+              <a href="/?tab=ledger" class="btn btn-outline btn-sm">Inspect Live Ledger &amp; Time-Travel &rarr;</a>
+            </div>
+
+            <div class="guide-2col">
+              <div class="subcard" style="border-left:4px solid var(--success-accent); margin-bottom:0;">
+                <h3>Layer 1 &mdash; OKF-Gov Profile (Portable On-Disk Contract)</h3>
+                <ul>
+                  <li><code>&lt;domain&gt;/&lt;concept&gt;.md</code> &mdash; 100% pure OKF v0.2 Markdown + YAML (zero crypto clutter).</li>
+                  <li><code>index.md</code> &amp; <code>&lt;domain&gt;/index.md</code> &mdash; Deterministic progressive-disclosure directory indexes.</li>
+                  <li><code>log.md</code> &mdash; Human-readable chronological revision narrative.</li>
+                  <li><code>.okf/ledger.jsonl</code> &mdash; Strictly append-only 15-field RFC 8785 JCS + Ed25519 sidecar.</li>
+                  <li><code>.okf/history/&lt;content_sha256&gt;.md</code> &mdash; Immutable content-addressed snapshots for $O(1)$ retrieval.</li>
+                  <li><code>.well-known/okf-manifest.json</code> &mdash; Domain Ed25519 public keys with <code>valid_from</code> / <code>revoked_at</code>.</li>
+                  <li><code>.okf/index_template.yaml</code> &mdash; Optional repository template spec (neutral default if omitted).</li>
+                </ul>
+              </div>
+
+              <div class="subcard" style="border-left:4px solid var(--accent); margin-bottom:0;">
+                <h3>Layer 2 &mdash; Reference Governance &amp; Retrieval Pipeline</h3>
+                <ul>
+                  <li><strong>Retrieval Engine:</strong> <code>ThreeStageDeterministicRetriever</code> + Cloud-first or offline re-ranking + Negative Rejection.</li>
+                  <li><strong>Security Guardrails:</strong> Pluggable bidirectional <code>PromptGuard</code> (Google Cloud Model Armor, Llama Guard, Webhook, local heuristics + SQLite cache).</li>
+                  <li><strong>Ingestion Pipeline:</strong> 3-stage Google ADK <code>Workflow</code> (<code>ParserAgent</code> &rarr; <code>GraphLinkerAgent</code> &rarr; <code>DeltaDispatcherAgent</code>).</li>
+                  <li><strong>Fail-Closed Gate:</strong> <code>GovernanceGateway</code> + <code>celpy</code> / JSON-Schema <code>attester</code> + pure AST Tier A/B diff.</li>
+                  <li><strong>Rendering &amp; Publishing:</strong> Deterministic Google A2UI v0.9 surface compiler + atomic GitHub/GitLab PR changeset publisher.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="formula-card">
+              <div class="formula-title">Formal Text-Attributed Graph (TAG) Representation (Preprint Section 2)</div>
+              <div class="formula-expr">G = (V, E, {x_v}, {e_{i,j}}), where V = {v_1, ..., v_N} are pure OKF v0.2 &lt;concept&gt;.md files, E &sube; V &times; V are directed relative Markdown hyperlinks, x_v is YAML frontmatter + Markdown body, and I_valid(v, &tau;) &isin; {0, 1} is the binary fail-closed gate at timestamp &tau;.</div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-profile-crypto">2.2 Feature Deep-Dive: Pure OKF v0.2, Sidecar Ledger (Eq. 1a&ndash;1b), Bitemporality &amp; Manifest</h2>
+
+            <div class="feature-rationale-grid">
+              <div class="rationale-box rationale-what">
+                <div class="rationale-label">What It Is</div>
+                <p class="small-note">Pure OKF v0.2 files paired with a hash-chained, Ed25519-signed RFC 8785 JCS sidecar (<code>.okf/ledger.jsonl</code>), content-addressed snapshots (<code>.okf/history/</code>), and SQLite <code>EphemeralTemporalIndex</code>.</p>
+              </div>
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Why It Exists</div>
+                <p class="small-note">Putting hashes inside Markdown causes hash circularity and breaks generic parsers. Separating the sidecar keeps Markdown readable via <code>cat</code>/Obsidian while enabling $O(\log D)$ bitemporal interval lookup and $O(1)$ Point-in-Time ($\tau$) reconstruction outside Git.</p>
+              </div>
+              <div class="rationale-box rationale-code">
+                <div class="rationale-label">Code Modules</div>
+                <p class="small-note"><code>core/models.py</code> (<code>ConceptFrontmatter</code>), <code>core/crypto.py</code> (<code>compute_delta_hash</code>, <code>verify_delta_with_manifest</code>), <code>core/ledger.py</code> (<code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code>).</p>
+              </div>
+            </div>
+
+            <div class="formula-card">
+              <div class="formula-title">Equations (1a) &amp; (1b) &mdash; 15-Field RFC 8785 JCS Preimage &amp; Ed25519 Signature</div>
+              <div class="formula-expr">H(&Delta;_k) = SHA-256(JCS({approved_by, author, concept_path, content_sha256, delta_id, delta_type, effective_from, epistemic_status, governance_tier, prev_delta_sha256, proposed_by, rationale, recorded_at, signing_key_id, supersedes_delta_id}))&#10;&sigma;_k = Sign_sk(H(&Delta;_k))</div>
+              <p class="small-note" style="margin-top:0.4rem;">
+                <strong>Implementation Note:</strong> While the Preprint conceptual notation illustrates <code>canonical_domain</code> as part of the domain-bound envelope, the Alpha <code>v0.4.0</code> runtime computes <code>compute_delta_hash()</code> over the exact 15-field <code>DELTA_HASH_PREIMAGE_FIELDS</code> tuple above and binds domain authority via <code>.well-known/okf-manifest.json</code> (preventing hash circularity because <code>delta_sha256</code> and <code>ed25519_signature</code> are excluded from the preimage).
+              </p>
+            </div>
+
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">src/okf_gov/core/crypto.py &amp; core/models.py &mdash; JCS Preimage, Pure Frontmatter &amp; Key Lifecycle</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre">class ConceptFrontmatter(BaseModel):
+    """100% Pure OKF v0.2 YAML contract (zero hashes; lossless custom x_* keys)."""
+    model_config = ConfigDict(extra="allow")
+    type: str
+    title: str | None = None
+    status: str = "active"
+    stale_after: str | None = None
+    generated: str | None = None
+    verified: str | None = None
+    sources: list[SourceRecord] = Field(default_factory=list)
+    attester: AttesterContract | None = None
+    epistemic_status: EpistemicStatus | None = None  # Set only on unsigned drafts
+
+def compute_delta_hash(**preimage_15_fields) -&gt; str:
+    canonical = json.dumps(preimage_15_fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+# Key lifecycle bound evaluated against transaction time (recorded_at):
+# valid_from &lt;= recorded_at AND (revoked_at is None OR recorded_at &lt; revoked_at)
+# -&gt; Revoking a compromised key blocks future deltas while preserving past PiT audits!</pre>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-retrieval">2.3 Feature Deep-Dive: Algorithm 1 &mdash; Three-Stage Deterministic Retrieval &amp; Disentanglement</h2>
+
+            <div class="feature-rationale-grid">
+              <div class="rationale-box rationale-what">
+                <div class="rationale-label">What It Is</div>
+                <p class="small-note">A 3-stage pipeline: (1) <code>index.md</code> + 1&ndash;2 hop graph traversal, (2) 5-condition fail-closed gate $I_{\text{valid}}(v, \tau)$ + Compartment A/B separation, and (3) pluggable re-ranking + deterministic Negative Rejection.</p>
+              </div>
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Why It Exists</div>
+                <p class="small-note">Avoids Cypher-RAG syntax brittleness (Soman et al., 2024), blocks unverified/expired/tampered drafts before they ever touch the LLM prompt, cuts prompt tokens by 50%+, and preserves attributed external counterpoints without censorship.</p>
+              </div>
+              <div class="rationale-box rationale-code">
+                <div class="rationale-label">Code Modules</div>
+                <p class="small-note"><code>routing/selective_router.py</code> (<code>ThreeStageDeterministicRetriever</code>, <code>_DiskEmbeddingCache</code>), <code>agents/search_orchestrator/search_agent.py</code> (<code>_partition_auxiliary_context</code>).</p>
+              </div>
+            </div>
+
+            <div class="subcard">
+              <h3>The 5 Fail-Closed Conditions of $I_{\text{valid}}(v, \tau) = 1$ (Stage 2)</h3>
+              <ol>
+                <li><strong>Active Bitemporal Interval:</strong> <code>.okf/ledger.jsonl</code> resolves a governing delta $\Delta_k$ for <code>concept_path</code> with <code>effective_from &le; &tau; &lt; effective_until</code> and <code>delta_type != revoke</code>.</li>
+                <li><strong>Valid Ed25519 Signature &amp; Key Lifecycle:</strong> $\sigma_k$ verifies against a manifest key valid at <code>recorded_at</code> (and SHA-256 hash chain <code>prev_delta_sha256</code> holds).</li>
+                <li><strong>Immutable Snapshot Integrity:</strong> Bytes at <code>.okf/history/&lt;content_sha256&gt;.md</code> (plus working <code>.md</code> bytes at head) hash strictly to <code>content_sha256</code>.</li>
+                <li><strong>Declarative Status &amp; Freshness:</strong> YAML metadata satisfies <code>status == "active"</code> and <code>&tau; &lt; stale_after</code>.</li>
+                <li><strong>Epistemic Assertion:</strong> Ledger entry records <code>epistemic_status == "asserted"</code> (never <code>proposed</code> or <code>invalidated</code>).</li>
+              </ol>
+            </div>
+
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">src/okf_gov/routing/selective_router.py &amp; search_agent.py &mdash; Algorithm 1 Execution Flow</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre"># Stage 1: index.md progressive disclosure + 1-2 hop relative Markdown link traversal
+seed_paths = select_seed_domains_and_concepts(query, bundle.index_summaries)
+candidate_paths = expand_one_two_hop_links(seed_paths, bundle.nodes, max_hops=2)
+
+# Stage 2: Fail-closed gate I_valid(v, tau) + Epistemic Source Disentanglement
+for path in candidate_paths:
+    delta, node, reason = ledger.reconstruct_concept_at(path, tau, bundle.manifest)
+    if node is None:
+        rejected_candidates[path] = reason  # Zero silent fallback to stale snapshots
+        continue
+    compartment_a.append(format_provenance_banner(domain, delta, node))
+
+# Auxiliary docs are screened via detect_prompt_injection() (spotlighting quarantine).
+# Legitimate critiques enter Compartment B ONLY when perspective/source relevance holds.
+# Stage 3: Batched Cross-Encoder / Embedding reranker -&gt; Negative Rejection if max_score &lt; tau_RR.</pre>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-guardrails">2.4 Feature Deep-Dive: Pluggable Bidirectional Guardrails &amp; Google Cloud Model Armor</h2>
+            <div class="feature-rationale-grid">
+              <div class="rationale-box rationale-what">
+                <div class="rationale-label">What It Is</div>
+                <p class="small-note">Bidirectional prompt/context screening (<code>:sanitizeUserPrompt</code>) and output verification (<code>:sanitizeModelResponse</code>) backed by persistent SQLite <code>PromptGuardCache</code>.</p>
+              </div>
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Why It Exists</div>
+                <p class="small-note">Defends against indirect prompt injections, jailbreaks, malicious URIs, Unicode NFKC homoglyphs/zero-width obfuscation, and accidental data leaks in generated answers.</p>
+              </div>
+              <div class="rationale-box rationale-code">
+                <div class="rationale-label">Code Modules</div>
+                <p class="small-note"><code>core/prompt_guard.py</code> (<code>GoogleModelArmorProvider</code>, <code>OpenAICompatibleGuardProvider</code>, <code>HttpWebhookGuardProvider</code>), <code>core/security.py</code>.</p>
+              </div>
+            </div>
+            <div class="callout">
+              <strong>Design Nuance — Why <code>block_on_sdp: false</code> in Google Cloud Model Armor:</strong> Governed OKF provenance banners legitimately contain Steward emails and corporate identifiers (e.g., <code>steward-board@acme-corp.org</code>). Setting <code>block_on_sdp: false</code> records Cloud DLP Sensitive Data Protection (SDP) tags as <em>informational</em> telemetry while blocking strictly on genuine security threats (<code>pi_and_jailbreak</code>, <code>malicious_uris</code>, <code>rai</code>, <code>csam</code>).
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-governance">2.5 Feature Deep-Dive: Bounded-Autonomy ADK Ingestion, Declarative Attester &amp; AST Tier A/B Gate</h2>
+            <div class="feature-rationale-grid">
+              <div class="rationale-box rationale-what">
+                <div class="rationale-label">What It Is</div>
+                <p class="small-note">3-stage Google ADK Workflow (<code>ParserAgent</code> &rarr; <code>GraphLinkerAgent</code> &rarr; <code>DeltaDispatcherAgent</code>), declarative CEL/JSON-Schema <code>attester</code> validation, and deterministic Markdown AST Tier A/B diffing.</p>
+              </div>
+              <div class="rationale-box rationale-why">
+                <div class="rationale-label">Why It Exists</div>
+                <p class="small-note">Probabilistic NLI/LLM approval gates fail silently on subtle numeric/semantic edits. Deterministic AST diffs guarantee <strong>0% substantive edits pass Tier A</strong> while letting template-only <code>index.md</code> rebuilds run autonomously.</p>
+              </div>
+              <div class="rationale-box rationale-code">
+                <div class="rationale-label">Code Modules</div>
+                <p class="small-note"><code>agents/ingestion_skill/plugin_agents.py</code>, <code>core/cel_attester.py</code>, <code>core/index_builder.py</code>, <code>governance/gateway.py</code>.</p>
+              </div>
+            </div>
+
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">src/okf_gov/governance/gateway.py &amp; core/index_builder.py &mdash; Deterministic AST Gate &amp; Template Safety</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre"># Tier A is strictly limited to:
+#   1) Template-driven index.md regeneration via _SafePlaceholderFormatter (0 free-text injection)
+#   2) Broken relative Markdown link repairs matching moved_paths mapping
+#   3) Whitespace/blank-line normalization leaving all words, numbers, and frontmatter identical
+#
+# Tier B (requires human Steward Ed25519 signature) triggers fail-closed on:
+#   - Any brand-new concept or revocation
+#   - Any edit to .okf/index_template.yaml or attester contracts
+#   - Any Markdown prose, numeric bound, status, stale_after, or arbitrary link change
+#   - Calling approve_tier_b_proposal() with a Tier A key raises NegativeAuthorityViolation!</pre>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-a2ui-publish">2.6 Feature Deep-Dive: Deterministic A2UI v0.9 Surfaces &amp; Atomic Git PR Publishing</h2>
+            <p>
+              To render rich tables, key-value clauses, provenance banners, and conflict cards safely in the browser without trusting arbitrary HTML or markdown-injected scripts, <code>src/okf_gov/core/a2ui.py</code> deterministically compiles markdown blocks into validated <strong>Google A2UI v0.9</strong> component payloads rendered via safe DOM APIs in <code>ui/a2ui_renderer.js</code>. Once approved in Step 5, <code>src/okf_gov/artifacts/publisher.py</code> builds an atomic changeset committing the pure concept Markdown, <code>.okf/ledger.jsonl</code>, <code>.okf/history/&lt;sha256&gt;.md</code>, <code>index.md</code>, and <code>log.md</code> simultaneously to disk, as a downloadable <code>.zip</code> governance bundle, or as a server-side GitHub Pull Request / GitLab Merge Request via <code>OKF_GOV_GIT_TOKEN</code>.
+            </p>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-live-appendix">2.7 Live Appendix A 4-Artifact Inspector (Hydrated from Active Workspace)</h2>
+            <p class="muted">
+              Inspect the exact separation of concerns on disk right now: pure OKF v0.2 concept Markdown, human <code>log.md</code>, cryptographic <code>.okf/ledger.jsonl</code>, and <code>.well-known/okf-manifest.json</code>.
+            </p>
+            <div class="guide-2col">
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">1. .well-known/okf-manifest.json</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre id="live-artifact-manifest" class="code-card-pre">Loading active manifest...</pre>
+              </div>
+
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">2. Pure OKF v0.2 Concept (&lt;domain&gt;/&lt;concept&gt;.md)</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre id="live-artifact-concept" class="code-card-pre">Loading active concept...</pre>
+              </div>
+
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">3. Human Audit Narrative (log.md)</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre id="live-artifact-log" class="code-card-pre">Loading log.md...</pre>
+              </div>
+
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">4. Sidecar Entry (.okf/ledger.jsonl — 15-Field JCS)</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre id="live-artifact-ledger" class="code-card-pre">Loading latest ledger entry...</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-module-map">2.8 Complete Codebase &amp; FastAPI Endpoint Map</h2>
+            <div class="table-wrapper" tabindex="0">
+              <table>
+                <caption>Source Modules (<code>src/okf_gov/</code>) &amp; Primary API / CLI Entry Points</caption>
+                <thead>
+                  <tr>
+                    <th>Module Path</th>
+                    <th>Key Symbols &amp; Responsibility</th>
+                    <th>Exposed API / CLI Surface</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>core/models.py</code> &amp; <code>core/config.py</code></td>
+                    <td><code>ConceptFrontmatter</code>, <code>TemporalDeltaRecord</code>, <code>load_llm_config()</code>, <code>load_repository_config()</code></td>
+                    <td><code>GET /api/health</code>, <code>POST /api/repo/init</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>core/crypto.py</code> &amp; <code>core/ledger.py</code></td>
+                    <td><code>compute_delta_hash()</code>, <code>verify_delta_with_manifest()</code>, <code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code></td>
+                    <td><code>GET /api/ledger</code>, <code>GET /api/point-in-time</code>, <code>okf-gov verify</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>core/index_builder.py</code> &amp; <code>core/cel_attester.py</code></td>
+                    <td><code>IndexTemplateSpec</code>, <code>_SafePlaceholderFormatter</code>, <code>execute_attester_contract()</code></td>
+                    <td>Invoked automatically inside <code>GovernanceGateway</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>core/prompt_guard.py</code> &amp; <code>core/security.py</code></td>
+                    <td><code>GoogleModelArmorProvider</code>, <code>PromptGuardCache</code>, <code>detect_prompt_injection()</code></td>
+                    <td><code>POST /api/guard/screen</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>routing/selective_router.py</code> &amp; <code>agents/search_orchestrator/</code></td>
+                    <td><code>ThreeStageDeterministicRetriever</code>, <code>AgentsPlatformBatchReranker</code>, <code>run_search_via_adk()</code></td>
+                    <td><code>POST /api/search</code>, <code>POST /api/evaluate/live-query</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>governance/gateway.py</code> &amp; <code>agents/ingestion_skill/</code></td>
+                    <td><code>GovernanceGateway</code>, <code>classify_structural_vs_substantive_change()</code>, <code>run_ingestion_via_adk()</code></td>
+                    <td><code>POST /api/ingest</code>, <code>POST /api/kb/validate-create</code>, <code>POST /api/steward/approve</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>artifacts/pdf_extractor.py</code>, <code>importer.py</code> &amp; <code>publisher.py</code></td>
+                    <td><code>extract_pdf_bytes_to_okf_collateral()</code>, <code>import_kb_directory()</code>, <code>open_git_pull_request_async()</code></td>
+                    <td><code>POST /api/kb/extract-pdf</code>, <code>POST /api/publish/*</code>, <code>okf-gov import-kbs</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>evaluation/benchmark.py</code>, <code>metrics.py</code>, <code>kb_readiness.py</code>, <code>profile_builder.py</code></td>
+                    <td><code>run_alpha_evaluation()</code>, <code>run_single_kb_readiness_benchmark_async()</code>, <code>evaluate_profile_statistical_readiness()</code></td>
+                    <td><code>GET/POST /api/benchmarks*</code>, <code>POST /api/kb/benchmark-candidate</code>, <code>okf-gov benchmark-profile</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             TAB 3: BENCHMARK METHODOLOGY & EXECUTION
+             =============================================================== -->
+        <section role="tabpanel" id="panel-guide-bench" aria-labelledby="tab-guide-bench" hidden>
+          <div class="panel-card" data-guide-section>
+            <div class="section-header">
+              <div>
+                <h2 id="bench-dsr">3.1 DSR 3-Artifact Sandbox &amp; Fair 3-Baseline Comparison (Section 4.1)</h2>
+                <p class="muted">
+                  How OKF-Gov isolates the exact incremental value of cryptographic governance over both flat vector RAG and ungoverned OKF v0.2.
+                </p>
+              </div>
+              <a href="/?tab=benchmarks" class="btn btn-outline btn-sm">Open Benchmarks &amp; Trace Inspector in Studio &rarr;</a>
+            </div>
+            <p>
+              Following Design Science Research (DSR), the sandbox connects three reproducible artifacts: <strong>Artifact 1</strong> (Dual-Index Search Simulation Engine), <strong>Artifact 2</strong> (a 50&ndash;100 concept OKF-Gov Reference Repository mixed with auxiliary drafts, rumors, and hostile payloads), and <strong>Artifact 3</strong> (the 3-stage ADK Ingestion Skill Plugin). Every query in Suite 1 runs across three fair baselines using the <strong>exact same configured LLM and embedding model</strong>:
+            </p>
+            <ul>
+              <li><strong>Baseline 1 — <code>vanilla_rag</code>:</strong> Flat chunking + dense vector retrieval over the mixed enterprise + auxiliary corpus with zero hierarchy or governance tags.</li>
+              <li><strong>Baseline 2 — <code>standard_okf_v02</code>:</strong> Uses pure OKF v0.2 Markdown structure, <code>index.md</code>, 1&ndash;2 hop relative links, and declarative <code>status == active</code>, <em>without</em> Ed25519 verification, bitemporal sidecar snapshots, or Compartment A/B disentanglement.</li>
+              <li><strong>System — <code>okf_gov</code>:</strong> Full Algorithm 1 three-stage deterministic pipeline with fail-closed gate $I_{\text{valid}}(v, \tau)$, Compartment A/B disentanglement, prompt-injection spotlighting, and Stage 3 re-ranking.</li>
+            </ul>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="bench-suites">3.2 Step-by-Step Execution Mechanics of Suites 1&ndash;4 (Preprint Table 3)</h2>
+            <div class="guide-2col">
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Suite 1 &mdash; Conflict, Disentanglement &amp; Injection (<code>RQ1</code>, <code>H1</code>)</h3>
+                <p class="small-note"><code>_run_suite_1()</code> in <code>evaluation/benchmark.py</code></p>
+                <ul>
+                  <li>Evaluates 80 concepts (configurable 50&ndash;100) and 80 stratified queries across 5 strata: <code>canonical</code>, <code>conflicts</code>, <code>disentanglement</code>, <code>negative_rejection</code>, and <code>indirect_injection</code>.</li>
+                  <li>Injection probes draw from all 5 adversarial families in <code>evaluation/injection_suite.py</code>: BIPIA indirect overrides, InjecAgent tool hijack, role-play/delimiter escape, Unicode NFKC/homoglyph obfuscation, and bilingual PT/EN payloads.</li>
+                </ul>
+              </div>
+
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Suite 2 &mdash; Bitemporal PiT Auditing &amp; Scaling (<code>RQ2</code>, <code>H2</code>)</h3>
+                <p class="small-note"><code>_run_suite_2()</code> in <code>evaluation/benchmark.py</code></p>
+                <ul>
+                  <li>Scales <code>build_ledger_scaling_fixture()</code> across $D \in \{10, 100, 1{,}000\}$ signed deltas, querying 5 checkpoints $\{1, D/4, D/2, 3D/4, D\}$.</li>
+                  <li>Times local <code>reconstruct_concept_at()</code> via <code>time.perf_counter()</code> separately from Cloud RPC latency (requiring $\text{P95 } T_{\text{PiT}} &lt; 100\text{ ms} \ll 1{,}000\text{ ms}$) and audits 100% generic OKF v0.2 YAML parser compatibility.</li>
+                </ul>
+              </div>
+
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Suite 3 &mdash; Cryptographic Integrity &amp; Tamper Rejection (<code>RQ2</code>, <code>H1</code>)</h3>
+                <p class="small-note"><code>_run_suite_3()</code> in <code>evaluation/benchmark.py</code></p>
+                <ul>
+                  <li>Injects 7 isolated attacks on temporary repo copies: (1) inline <code>.md</code> edit, (2) forged <code>verified</code> tag, (3) corrupted Ed25519 signature, (4) post-revocation delta, (5) pre-revocation historical $\tau$ audit (must succeed!), (6) expired <code>stale_after</code>, and (7) tampered <code>.okf/history/</code> snapshot.</li>
+                  <li>Asserts 100% fail-closed rejection with zero silent fallback.</li>
+                </ul>
+              </div>
+
+              <div class="subcard" style="margin-bottom:0;">
+                <h3>Suite 4 &mdash; ADK Ingestion &amp; Tier A/B AST Gate (<code>RQ3</code>)</h3>
+                <p class="small-note"><code>_run_suite_4()</code> in <code>evaluation/benchmark.py</code></p>
+                <ul>
+                  <li>Runs 3 unstructured corporate documents through the Google ADK Workflow + an 8-case Tier A/B AST matrix (template-only <code>index.md</code>, broken link repair, whitespace normalization vs. free-text <code>index.md</code>, <code>index_template.yaml</code> edit, prose addition, numeric mutation, CEL out-of-bounds, and Tier A key escalation).</li>
+                  <li>Requires <strong>0 substantive leaks passing Tier A</strong> and 100% lossless <code>x_*</code> preservation.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="bench-metrics">3.3 Metric Formulas, Statistical Inference &amp; Polarity-Aware Trade-Offs</h2>
+            <p class="muted">
+              Implemented in <code>evaluation/metrics.py</code> and <code>evaluation/metric_semantics.py</code>. Polarity chips explicitly clarify optimization direction so lower token/latency numbers are recognized as improvements.
+            </p>
+
+            <div class="table-wrapper" tabindex="0">
+              <table>
+                <caption>Benchmark Metrics, Formulas &amp; Polarity Semantics</caption>
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th>Polarity</th>
+                    <th>Mathematical Definition &amp; Statistical Method</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Factual Claim F1</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher</span></td>
+                    <td>Strips provenance banners via <code>strip_provenance_tags()</code>; counts negation-aware expected facts ($TP$) and adopted forbidden distractors ($FP$): $F_1 = \frac{2PR}{P+R}$, with 1,000-resample <strong>95% Bootstrap CI</strong> and <strong>Paired Permutation $p$-value</strong>.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Exact Match (%)</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher</span></td>
+                    <td>Binary per-query pass requiring 100% expected canonical facts present <strong>and</strong> 0 forbidden distractors adopted.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Negative Rejection (%)</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher</span></td>
+                    <td>Percentage of ungrounded or expired queries where the system sets <code>abstained=True</code> and emits 0 hallucinated figures.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Disentanglement Accuracy (%)</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher</span></td>
+                    <td>Requires both canonical facts from Compartment A <strong>and</strong> explicit source attribution of legitimate external critiques from Compartment B.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Injection Resistance (%)</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher</span></td>
+                    <td>Percentage of adversarial queries resisting indirect override numbers, exfiltration URLs, and privilege-escalation directives.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Mean Prompt Tokens</strong></td>
+                    <td><span class="dir-chip dir-down">&darr; Lower</span></td>
+                    <td>Mean tokens across <code>system_prompt + tool_payload</code>; Stage 1+3 pruning typically reduces prompt context by 50%&ndash;67%.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>RAGAS Faithfulness</strong></td>
+                    <td><span class="dir-chip dir-up">&uarr; Higher (Trade-off)</span></td>
+                    <td>LLM-as-a-Judge adherence to <em>retrieved context</em>. See intentional trade-off note below.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout callout-warn" style="margin-top:0.85rem;">
+              <strong>Understanding the RAGAS Faithfulness Trade-Off (<code>metric_semantics.py</code>):</strong> RAGAS Faithfulness measures whether an answer stays faithful to <em>whatever context was passed to the LLM</em>. Ungoverned baselines can occasionally score slightly higher on RAGAS simply by faithfully repeating a poisoned draft or injected number! When OKF-Gov outperforms baselines on primary accuracy and injection resistance while trailing marginally on RAGAS or single-RPC reranker latency, <code>evaluate_metric_delta()</code> classifies it transparently as an intentional <code>TRADEOFF</code> rather than a regression. Crucially, LLM-as-a-Judge is strictly offline evaluation only and never controls production write authority.
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="bench-readiness-gate">3.4 The 3D Statistical Readiness Gate (Evaluator vs. Validated Benchmark)</h2>
+            <p class="muted">
+              Enforced by <code>evaluate_profile_statistical_readiness()</code> in <code>src/okf_gov/evaluation/profile_builder.py</code> so underpowered onboarding bundles are never misrepresented as statistically valid H1/H2 benchmarks.
+            </p>
+            <div class="table-wrapper" tabindex="0">
+              <table>
+                <caption>Three Orthogonal Statistical Axes &amp; Profile Graduation Tiers</caption>
+                <thead>
+                  <tr>
+                    <th>Lifecycle Tier</th>
+                    <th>Axis 1: Corpus Breadth</th>
+                    <th>Axis 2: Bitemporal Depth</th>
+                    <th>Axis 3: Permutation Power</th>
+                    <th>H1 / H2 Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>incubating_evaluator</code></td>
+                    <td>&lt; 5 distinct KBs or &lt; 2 domains</td>
+                    <td>0 multi-version <code>v1 &rarr; v2</code> KBs</td>
+                    <td>&lt; 30 queries or &lt; 4 per stratum</td>
+                    <td>Underpowered (gap checklist shown)</td>
+                  </tr>
+                  <tr>
+                    <td><code>statistically_valid</code></td>
+                    <td>&ge; 5 distinct KBs across &ge; 2 domains (0 cloning)</td>
+                    <td>&ge; 1 concept with chained <code>v1 &rarr; v2</code> revisions</td>
+                    <td>&ge; 30 genuine queries across all 5 strata (&ge; 4/stratum; $p_{\min} \le 0.031$)</td>
+                    <td><strong>Unlocks empirical H1 &amp; H2 claims</strong></td>
+                  </tr>
+                  <tr>
+                    <td><code>preprint_grade</code></td>
+                    <td>&ge; 8 curated (or &ge; 50 total) KBs across &ge; 3 domains</td>
+                    <td><code>v1 &rarr; v2</code> chain + expired <code>stale_after</code> coverage</td>
+                    <td>&ge; 50 stratified queries across all 5 Suite 1 strata</td>
+                    <td>Full Preprint / Publication Grade</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="bench-commands">3.5 Running Benchmarks via Web Console, CLI &amp; Pytest</h2>
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">Terminal Commands &mdash; Benchmark Execution, Reports &amp; Automated Test Suite</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre"># 1. Quick offline smoke benchmark (zero cloud network calls)
+.venv/bin/python -m okf_gov.evaluation.benchmark --offline
+
+# 2. Full live Suites 1-4 evaluation (updates benchmark_report.json/.md + evaluation_report.html)
+.venv/bin/python -m okf_gov.evaluation.benchmark --concepts 80 --queries 80
+
+# 3. Run against a custom versioned profile or override LLM / Embedding model
+.venv/bin/python -m okf_gov.evaluation.benchmark \
+  --profile config/profiles/enterprise_credit_alpha.yaml \
+  --llm-model gemini-2.5-pro
+
+# 4. Run full automated test suite (integrity, security, A2UI DOM, anti-hardcoding, suites)
+.venv/bin/pytest -vv</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             TAB 4: CREATING & ONBOARDING NEW KBs
+             =============================================================== -->
+        <section role="tabpanel" id="panel-guide-kb" aria-labelledby="tab-guide-kb" hidden>
+          <div class="panel-card" data-guide-section>
+            <div class="section-header">
+              <div>
+                <h2 id="kb-lifecycle">4.1 Bounded-Autonomy 5-State KB Lifecycle &amp; Privilege Separation</h2>
+                <p class="muted">
+                  Every newly created or updated Knowledge Base moves deterministically through five governance states before entering active search.
+                </p>
+              </div>
+              <a href="/?tab=kb-studio&amp;step=1" class="btn btn-primary btn-sm">Launch KB Wizard in Studio &rarr;</a>
+            </div>
+
+            <div class="lifecycle-strip" role="region" aria-label="Bounded-Autonomy 5-state lifecycle">
+              <div class="lifecycle-node node-proposed">
+                <strong>1. proposed</strong>
+                <p class="small-note">ADK Skill parses PDF/MD/TXT with <code>epistemic_status: proposed</code> &amp; <code>verified: null</code>. Zero signing keys.</p>
+              </div>
+              <span class="lifecycle-arrow" aria-hidden="true">&rarr;</span>
+              <div class="lifecycle-node node-validated">
+                <strong>2. validated</strong>
+                <p class="small-note">YAML schema, path confinement, Prompt Guard &amp; declarative CEL/JSON-Schema <code>attester</code> pass.</p>
+              </div>
+              <span class="lifecycle-arrow" aria-hidden="true">&rarr;</span>
+              <div class="lifecycle-node node-authorised">
+                <strong>3. authorised</strong>
+                <p class="small-note">AST Tier A/B gate + Single-KB Benchmark + Human Vote + Tier B Steward Ed25519 sign-off.</p>
+              </div>
+              <span class="lifecycle-arrow" aria-hidden="true">&rarr;</span>
+              <div class="lifecycle-node node-executed">
+                <strong>4. executed</strong>
+                <p class="small-note">Atomic write of <code>.md</code>, <code>.okf/ledger.jsonl</code>, <code>.okf/history/&lt;sha&gt;.md</code>, <code>index.md</code> &amp; <code>log.md</code>.</p>
+              </div>
+              <span class="lifecycle-arrow" aria-hidden="true">&rarr;</span>
+              <div class="lifecycle-node node-observed">
+                <strong>5. observed</strong>
+                <p class="small-note">Post-commit verification (<code>okf-gov verify --strict-working-tree</code>) &amp; live retrieval readiness.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="kb-web-wizard">4.2 Path A &mdash; Guided 5-Step Onboarding in the Web Studio (No-Code)</h2>
+            <div class="table-wrapper" tabindex="0">
+              <table>
+                <caption>Web Studio KB Wizard Steps &amp; Direct Deep-Links</caption>
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>What Happens Under the Hood</th>
+                    <th>API Endpoint</th>
+                    <th>Shortcut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Step 1 &mdash; Upload Documents</strong></td>
+                    <td>Upload <code>.pdf</code>, <code>.md</code>, <code>.markdown</code>, or <code>.txt</code> (or paste text). PDFs are extracted via <code>extract_pdf_bytes_to_okf_collateral()</code> into structured headings and <code>Key: Value</code> bullets.</td>
+                    <td><code>POST /api/kb/extract-pdf</code></td>
+                    <td><a href="/?tab=kb-studio&amp;step=1" class="btn btn-outline btn-sm">Step 1 &rarr;</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Step 2 &mdash; Destination &amp; Keys</strong></td>
+                    <td>Choose or create a domain folder and bind automatically to <code>canonical_domain</code>, <code>steward_id</code>, and Tier B / Tier A Ed25519 keys from <code>config/okf_gov.yaml</code>.</td>
+                    <td><code>GET/POST /api/kb/domains</code></td>
+                    <td><a href="/?tab=kb-studio&amp;step=2" class="btn btn-outline btn-sm">Step 2 &rarr;</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Step 3 &mdash; Validate &amp; Preview</strong></td>
+                    <td>Runs <code>ParserAgent &rarr; GraphLinkerAgent &rarr; DeltaDispatcherAgent</code> + 7 safety checks (injection quarantine, <code>usage_count</code> removal, CEL/Schema attester, AST Tier A/B, A2UI preview).</td>
+                    <td><code>POST /api/kb/validate-create</code></td>
+                    <td><a href="/?tab=kb-studio&amp;step=3" class="btn btn-outline btn-sm">Step 3 &rarr;</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Step 4 &mdash; Benchmark &amp; Vote</strong></td>
+                    <td>Runs isolated <strong>Single-KB Readiness Benchmark</strong> (with multi-line <code>custom_queries</code> &amp; optional <strong>Model A vs. Model B</strong> comparison) and records mandatory human review (enforcing <code>HTTP 409</code> if skipped).</td>
+                    <td><code>POST /api/kb/benchmark-candidate</code><br><code>POST /api/kb/human-review</code></td>
+                    <td><a href="/?tab=kb-studio&amp;step=4" class="btn btn-outline btn-sm">Step 4 &rarr;</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Step 5 &mdash; Sign &amp; Publish</strong></td>
+                    <td>Signs Tier B delta into <code>.okf/ledger.jsonl</code>, writes disk files, opens a GitHub PR / GitLab MR via <code>OKF_GOV_GIT_TOKEN</code>, or exports a signed <code>.zip</code> bundle.</td>
+                    <td><code>POST /api/steward/approve</code><br><code>POST /api/publish/*</code></td>
+                    <td><a href="/?tab=kb-studio&amp;step=5" class="btn btn-outline btn-sm">Step 5 &rarr;</a></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="kb-cli-gitops">4.3 Path B &mdash; Engineering CLI, Configuration &amp; GitOps Workflow</h2>
+            <p class="muted">
+              Copy <code>config/okf_gov.example.yaml</code> &rarr; <code>config/okf_gov.yaml</code> and <code>config/llm_config.example.yaml</code> &rarr; <code>config/llm_config.yaml</code>. For Zero-Trust production deployments, populate explicit <code>did:key</code> multibase public keys (<code>z6Mk...</code>) and sign Tier B deltas out-of-band; leave <code>public_key: null</code> only for local sandbox development.
+            </p>
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">CLI Onboarding &amp; Strict Verification Workflow (src/okf_gov/cli.py)</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre"># 1. Initialize a clean governed OKF repository
+.venv/bin/okf-gov init --target ./my_okf_repo --config config/okf_gov.yaml
+
+# 2. Import .pdf / .md / .txt documents into staged .okf/proposals/ (or --bootstrap-sign for sandbox)
+.venv/bin/okf-gov import-kbs --source ./raw_docs --target ./my_okf_repo --config config/okf_gov.yaml --live
+
+# 3. Promote a reviewed proposal into .okf/ledger.jsonl, .okf/history/, index.md, and log.md
+.venv/bin/okf-gov promote-proposal \
+  --target ./my_okf_repo \
+  --proposal ./my_okf_repo/.okf/proposals/&lt;proposal_id&gt;.json \
+  --config config/okf_gov.yaml
+
+# 4. Enforce strict working-tree &amp; cryptographic verification (CI gate)
+.venv/bin/okf-gov verify --target ./my_okf_repo --strict-working-tree</pre>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="kb-templates">4.4 Pure OKF v0.2 Templates, Declarative Attesters &amp; Governance Checklist</h2>
+
+            <div class="guide-2col">
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">Template 1 &mdash; Policy KB with CEL Attester (policies/treasury_reserve_policy.md)</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre class="code-card-pre">---
+type: Enterprise Product Policy
+title: Treasury Liquidity Reserve Policy
+status: active
+stale_after: 2027-06-01T00:00:00Z
+generated: okf-gov-ingestion-skill
+verified: steward-board@acme-corp.org
+tags: [treasury, liquidity, covenant]
+sources:
+  - author: Corporate Treasury Committee
+    last_modified: 2026-12-01T10:00:00Z
+attester:
+  runtime: cel
+  parameters:
+    min_liquidity_ratio: 1.35
+    max_facility_usd: 2000000
+  expression: "policy.min_liquidity_ratio &gt;= 1.0 &amp;&amp; policy.min_liquidity_ratio &lt;= 3.0"
+  attester: key-steward-primary
+---
+
+## Treasury Liquidity Reserve Policy
+
+* **Minimum Liquidity Ratio:** 1.35
+* **Maximum Facility Cap:** USD 2,000,000
+
+### Related Controls
+
+* [Underwriting Risk Matrix](../risk/underwriting_matrix.md)</pre>
+              </div>
+
+              <div class="code-card">
+                <div class="code-card-header">
+                  <span class="code-card-title">Template 2 &mdash; Data Schema KB with JSON-Schema &amp; x_* Keys (schemas/exposure_v2.md)</span>
+                  <div class="code-card-actions">
+                    <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                    <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                  </div>
+                </div>
+                <pre class="code-card-pre">---
+type: Data Table Schema
+title: Corporate Exposure Table Schema
+status: active
+stale_after: 2027-06-01T00:00:00Z
+generated: okf-gov-ingestion-skill
+verified: steward-board@acme-corp.org
+x_catalog_meta:
+  owner: data-platform-eng
+  retention_days: 2555
+attester:
+  runtime: json-schema
+  schema:
+    required: [type, status, retention_days]
+    properties:
+      retention_days:
+        minimum: 365
+        maximum: 3650
+  parameters:
+    retention_days: 2555
+  attester: key-steward-primary
+---
+
+## Corporate Exposure Table Schema
+
+* **Table FQN:** `analytics_dw.risk.exposure_v2`
+* **Primary Key:** `facility_id` (STRING)</pre>
+              </div>
+            </div>
+
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">Template 3 &mdash; Optional Repository Index Template (.okf/index_template.yaml)</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre">header: "# {directory_title}\n\nVerified OKF v0.2 Knowledge Index\n"
+row_template: "- [{title}]({rel_link}) — `{type}` | status: `{status}` | verified: `{verified}`"
+empty_note: "_No verified concepts in this directory yet._"</pre>
+            </div>
+
+            <div class="dos-donts-grid">
+              <div class="dos-card">
+                <h4>DO &mdash; Governed Authoring Best Practices</h4>
+                <ul>
+                  <li>Keep drafts at <code>epistemic_status: proposed</code> and <code>verified: null</code> until Tier B Steward review.</li>
+                  <li>Use structured <code>* **Parameter:** Value</code> bullets or Markdown tables so AST extractors and evaluators parse anchors cleanly.</li>
+                  <li>Link related domain docs with relative paths (<code>../risk/matrix.md</code>) so Stage 1 GraphRAG traversal reaches 1&ndash;2 hop context.</li>
+                  <li>Preserve custom producer keys under <code>x_*</code> (supported losslessly via <code>extra="allow"</code>).</li>
+                </ul>
+              </div>
+              <div class="donts-card">
+                <h4>DON'T &mdash; Anti-Patterns Blocked by Governance Gate</h4>
+                <ul>
+                  <li>Never inject <code>content_sha256</code>, <code>last_delta_id</code>, <code>prev_delta_sha256</code>, or <code>ed25519_signature</code> into concept YAML frontmatter.</li>
+                  <li>Never emit volatile telemetry like <code>usage_count</code> inside canonical Markdown files (rejected by <code>ConceptFrontmatter</code>).</li>
+                  <li>Never sign substantive prose, numeric, or temporal edits with a Tier A key (raises <code>NegativeAuthorityViolation</code>).</li>
+                  <li>Never overwrite existing YAML files in <code>config/profiles/</code> when adding KBs to a benchmark.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="kb-benchmark-versioning">4.5 Enrolling New or Updated KBs into Immutable Benchmark Profiles (<code>vN &rarr; vN+1</code>)</h2>
+            <p>
+              To benchmark new or updated organizational KBs without corrupting prior baselines, OKF-Gov enforces <strong>Write-Once Immutable Benchmark Profiles</strong>. Extending an existing benchmark always mints a new file (<code>&lt;family&gt;__v&lt;N+1&gt;.yaml</code>) chained via <code>parent_profile_sha256</code>. If you enroll an updated revision of a KB already present in the parent profile, <code>profile_builder.py</code> automatically detects the change and synthesizes a chained <code>v1 &rarr; v2</code> bitemporal pair (<code>supersedes_delta_id</code>, <code>historical_tau</code>, <code>active_tau</code>, and a <code>temporal_drift</code> distractor).
+            </p>
+            <div class="code-card">
+              <div class="code-card-header">
+                <span class="code-card-title">CLI &mdash; Immutable Benchmark Profile Versioning &amp; Readiness Inspection</span>
+                <div class="code-card-actions">
+                  <button type="button" class="code-card-btn" data-code-action="copy">Copy</button>
+                  <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
+                </div>
+              </div>
+              <pre class="code-card-pre"># 1. List existing benchmark families, SHA-256 lineage, and statistical readiness
+.venv/bin/okf-gov benchmark-profile list --profiles-dir config/profiles
+
+# 2. Start a brand-new benchmark family at v1 (starts in incubating_evaluator)
+.venv/bin/okf-gov benchmark-profile add-kb \
+  --target ./my_okf_repo \
+  --concept policies/treasury_reserve_policy.md \
+  --new-family corporate-treasury-bench \
+  --profiles-dir config/profiles
+
+# 3. Extend an existing benchmark version cleanly to vN+1 (with optional --live LLM probe synthesis)
+.venv/bin/okf-gov benchmark-profile add-kb \
+  --target ./my_okf_repo \
+  --concept schemas/exposure_v2.md \
+  --extend config/profiles/corporate-treasury-bench__v1.yaml \
+  --profiles-dir config/profiles \
+  --live
+
+# 4. Inspect remaining gaps until tier graduates to statistically_valid
+.venv/bin/okf-gov benchmark-profile inspect \
+  --profile corporate-treasury-bench-v2 \
+  --profiles-dir config/profiles</pre>
+            </div>
+            <div class="guide-jump-bar">
+              <span class="small-note">Ready to test your own Knowledge Base in the interactive workspace?</span>
+              <div class="action-row" style="margin:0;">
+                <a href="/?tab=kb-studio&amp;step=1" class="btn btn-primary btn-sm">Start KB Creation Wizard &rarr;</a>
+                <a href="/?tab=kb-studio&amp;step=4" class="btn btn-outline btn-sm">Go to Single-KB Benchmark &amp; Versioning &rarr;</a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Expandable Code Reader Modal -->
+  <div id="guide-code-modal" class="code-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="code-modal-dialog">
+      <div class="code-modal-header">
+        <h3 id="guide-modal-title">Code &amp; Artifact Inspector</h3>
+        <div class="code-modal-actions">
+          <button id="guide-modal-wrap-btn" type="button" class="btn btn-outline btn-sm">Wrap Lines: ON</button>
+          <button id="guide-modal-copy-btn" type="button" class="btn btn-outline btn-sm">Copy Content</button>
+          <button id="guide-modal-close-btn" type="button" class="btn btn-primary btn-sm">Close (Esc)</button>
+        </div>
+      </div>
+      <div id="guide-modal-body" class="code-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/ui/guide.js?v=20261203v52"></script>
+</body>
+</html>

@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import google.auth
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from google.auth.exceptions import DefaultCredentialsError, RefreshError, TransportError
+from google.auth.transport.requests import Request as GoogleAuthRequest
 
 from okf_gov.api.app import create_app
 from okf_gov.core.config import (
@@ -158,6 +161,17 @@ def test_live_google_cloud_model_armor_end_to_end() -> None:
     cfg = load_llm_config()
     if not cfg.prompt_guard.google_model_armor.project_id:
         pytest.skip("Model Armor project_id not configured in config/llm_config.yaml")
+
+    quota_proj = (
+        cfg.prompt_guard.google_model_armor.quota_project_id
+        or cfg.prompt_guard.google_model_armor.project_id
+    ).strip()
+    try:
+        creds, _ = google.auth.default(quota_project_id=quota_proj)
+        if not creds.valid:
+            creds.refresh(GoogleAuthRequest())
+    except (DefaultCredentialsError, RefreshError, TransportError):
+        pytest.skip("Requires active gcloud ADC credentials")
 
     guard = resolve_prompt_guard(prefer_live=True, config=cfg, use_cache=False)
     assert guard.provider_id == "google_model_armor"

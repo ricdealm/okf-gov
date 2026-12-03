@@ -762,7 +762,8 @@
         <span class="meta-pill">Reranker: <code>agents_platform_batch_reranker (gemini-4-hydrogen)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
         <span class="meta-pill">Scale: <code>80 concepts / 81 deltas / 80 queries</code></span>
-        <span class="meta-pill">Latest Pytest: <code>9 passed, 0 skipped, 0 failed (2026-12-03T01:36:23Z)</code></span>
+        <span class="meta-pill">Profile: <code>enterprise-credit-alpha (v1)</code> · Preprint Grade</span>
+        <span class="meta-pill">Latest Pytest: <code>49 passed, 2 skipped, 0 failed (2026-12-03T20:09:09Z)</code></span>
       </div>
     </div>
   </header>
@@ -785,6 +786,7 @@
     <main class="container">
     <!-- 1. EXECUTIVE SUMMARY -->
     <section id="summary">
+      
       <div class="kpi-grid">
         <div class="kpi kpi-ok">
           <div class="kpi-label">Hypotheses H1 &amp; H2</div>
@@ -934,16 +936,16 @@
       <div class="card" id="pytest-status">
         <h3>
           Automated Pytest Verification Status
-          <span class="badge badge-ok">ALL GREEN (9 passed, 0 skipped)</span>
+          <span class="badge badge-ok">ALL GREEN (49 passed, 2 skipped)</span>
         </h3>
         <p class="section-subtitle" style="margin-bottom:0.8rem;">
           Auto-updated by <code>tests/conftest.py :: pytest_sessionfinish()</code> on every <code>pytest</code> run.
-          Last run: <code>2026-12-03T01:36:23Z</code> &bull; Duration: <code>4.01s</code> &bull;
-          Total collected: <strong>9</strong> (<strong>9</strong> passed, <strong>0</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
-          Invocation: <code>pytest tests/test_kb_readiness_and_walkthrough.py tests/test_three_stage_retrieval.py tests/test_no_hardcoding_guardrails.py -vv</code>.
+          Last run: <code>2026-12-03T20:09:09Z</code> &bull; Duration: <code>31.14s</code> &bull;
+          Total collected: <strong>51</strong> (<strong>49</strong> passed, <strong>2</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
+          Invocation: <code>pytest -vv</code>.
         </p>
         <details class="tech-drawer">
-          <summary>Inspect All 9 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
+          <summary>Inspect All 51 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
           <div class="table-wrap" style="margin-top:0.75rem;margin-bottom:0.25rem;">
             <table>
               <thead>
@@ -954,15 +956,57 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_benchmark_walkthrough_and_responsive_architecture_map</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">498.6 ms</td></tr>
-              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_single_kb_benchmark_dual_model_ab_and_mandatory_human_vote_gate</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1418.8 ms</td></tr>
-              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_multiline_custom_queries_and_mandatory_prompt_rationale_exposure</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1059.2 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">200.6 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">225.8 ms</td></tr>
-              <tr><td><code>tests/test_three_stage_retrieval.py::test_rumor_conflict_query_does_not_leak_unrelated_compartment_b_critiques</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">163.4 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">35.0 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">56.8 ms</td></tr>
-              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">209.8 ms</td></tr>
+                <tr><td><code>tests/test_a2ui_surfaces.py::test_parse_squashed_and_multiline_tables_plus_nested_key_values</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.3 ms</td></tr>
+              <tr><td><code>tests/test_a2ui_surfaces.py::test_fastapi_endpoints_emit_valid_a2ui_without_altering_preprint_metrics</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1290.1 ms</td></tr>
+              <tr><td><code>tests/test_a2ui_surfaces.py::test_ui_a2ui_renderer_and_dom_invariants</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">3.5 ms</td></tr>
+              <tr><td><code>tests/test_a2ui_surfaces.py::test_ui_javascript_syntax_and_bootstrap_execution</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">10761.8 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">68.9 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">119.9 ms</td></tr>
+              <tr><td><code>tests/test_adk_agents.py::test_fastapi_alpha_endpoints</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">530.5 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">133.0 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.1 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">41.8 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_generalizable_index_template_spec_custom_and_safe</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">44.9 ms</td></tr>
+              <tr><td><code>tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">96.6 ms</td></tr>
+              <tr><td><code>tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">5481.9 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">39.5 ms</td></tr>
+              <tr><td><code>tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">42.5 ms</td></tr>
+              <tr><td><code>tests/test_guide_page.py::test_guide_route_and_studio_navigation_link</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">174.1 ms</td></tr>
+              <tr><td><code>tests/test_guide_page.py::test_guide_four_tabs_content_and_deep_links</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.7 ms</td></tr>
+              <tr><td><code>tests/test_guide_page.py::test_guide_dom_invariants_and_javascript_syntax</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">88.0 ms</td></tr>
+              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_benchmark_walkthrough_and_responsive_architecture_map</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">501.4 ms</td></tr>
+              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_single_kb_benchmark_dual_model_ab_and_mandatory_human_vote_gate</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1465.1 ms</td></tr>
+              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_multiline_custom_queries_and_mandatory_prompt_rationale_exposure</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1164.2 ms</td></tr>
+              <tr><td><code>tests/test_kb_readiness_and_walkthrough.py::test_free_form_live_query_defaults_to_current_utc_tau_for_newly_approved_kb</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">451.4 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1.2 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">989.4 ms</td></tr>
+              <tr><td><code>tests/test_llm_config.py::test_live_agents_platform_multi_model_and_ingestion</code><br/><span class="helper-note">Skipped: Requires gcloud ADC credentials</span></td><td class="center"><span class="badge badge-warn">SKIPPED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_higher_is_better_and_lower_is_better_decouple_sign_from_desirability</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_ragas_contextual_tradeoff_vs_true_regression</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_metric_semantics.py::test_find_best_baselines_and_suite1_impact_summary</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.1 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">34.5 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">61.1 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">223.6 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_extract_pdf_bytes_to_pure_okf_v02_markdown</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">32.2 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_import_kb_directory_supports_pdf_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">57.1 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_fastapi_pdf_extract_and_multipart_batch_upload</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">232.3 ms</td></tr>
+              <tr><td><code>tests/test_pdf_kb_import.py::test_fastapi_domain_folders_and_config_identity</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">198.4 ms</td></tr>
+              <tr><td><code>tests/test_prompt_guard.py::test_google_model_armor_provider_unit_prompt_and_response</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.7 ms</td></tr>
+              <tr><td><code>tests/test_prompt_guard.py::test_live_google_cloud_model_armor_end_to_end</code><br/><span class="helper-note">Skipped: Requires active gcloud ADC credentials</span></td><td class="center"><span class="badge badge-warn">SKIPPED</span></td><td class="num">2.1 ms</td></tr>
+              <tr><td><code>tests/test_prompt_guard.py::test_alternative_guard_providers_and_custom_plugin_registry</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1.7 ms</td></tr>
+              <tr><td><code>tests/test_prompt_guard.py::test_compute_injection_resistance_and_guard_screen_api</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">192.7 ms</td></tr>
+              <tr><td><code>tests/test_prompt_guard.py::test_model_armor_sdp_deidentify_non_blocking_by_default</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.4 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_persist_approved_concept_to_disk_and_strict_working_tree_verify</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">13.9 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_cli_promote_proposal_updates_full_ledger_and_indexes</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">18.8 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_github_draft_pr_then_steward_promotion_commits_full_ledger_and_human_author</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">19.5 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_gitlab_signed_full_ledger_merge_request</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">16.3 ms</td></tr>
+              <tr><td><code>tests/test_publishing_and_git_pr.py::test_fastapi_approve_save_disk_dry_run_pr_and_zip_bundle</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">521.6 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">203.0 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">227.2 ms</td></tr>
+              <tr><td><code>tests/test_three_stage_retrieval.py::test_rumor_conflict_query_does_not_leak_unrelated_compartment_b_critiques</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">213.0 ms</td></tr>
+              <tr><td><code>tests/test_versioned_benchmark_profiles.py::test_extend_existing_profile_creates_immutable_v2_and_blocks_overwrite</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">93.9 ms</td></tr>
+              <tr><td><code>tests/test_versioned_benchmark_profiles.py::test_statistical_readiness_separates_evaluator_from_valid_benchmark_and_graduates</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">3427.1 ms</td></tr>
+              <tr><td><code>tests/test_versioned_benchmark_profiles.py::test_fastapi_benchmark_profile_endpoints_cli_and_plugin_manifest</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1657.5 ms</td></tr>
               </tbody>
             </table>
           </div>
@@ -1727,7 +1771,7 @@ gcloud auth application-default login</pre>
 
   <footer>
     OKF-Gov Alpha (<code>0.4.0-alpha</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
-    Benchmark: <code>2026-12-01T00:45:08Z</code> &bull; Pytest updated at <code>2026-12-03T01:36:23Z</code> &bull; HTML Rendered: <code>2026-12-03T01:36:23Z</code>.
+    Benchmark: <code>2026-12-01T00:45:08Z</code> &bull; Pytest updated at <code>2026-12-03T20:09:09Z</code> &bull; HTML Rendered: <code>2026-12-03T20:09:09Z</code>.
   </footer>
 
   <script>

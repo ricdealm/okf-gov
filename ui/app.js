@@ -38,6 +38,8 @@ let runtimeHealth = {
 };
 
 let allPresets = [];
+let activeEvalPreset = null;
+let searchTauManuallyEdited = false;
 let kbPresetsCache = [];
 let allConceptsCache = [];
 let latestEvaluation = null;
@@ -52,6 +54,8 @@ let activeWalkScenarioIdx = 0;
 let activeWalkStepIdx = 0;
 let latestCandidateBench = null;
 let latestCandidateBenchProposalId = null;
+let benchmarkProfilesCache = null;
+let latestProfilePreview = null;
 
 function nowUtcIso() {
   return new Date().toISOString().slice(0, 19) + 'Z';
@@ -298,13 +302,16 @@ function updateSearchSettingsSummary() {
     : live
       ? (pgCfg.short_label || 'Model Armor')
       : 'Heuristic Guard (Offline)';
-  const tau = document.getElementById('search-tau')?.value.trim() || runtimeHealth.default_tau;
+  const rawTau = document.getElementById('search-tau')?.value.trim() || '';
+  const tauLabel = rawTau
+    ? `τ: ${rawTau}${activeEvalPreset && !searchTauManuallyEdited ? ' (Preset)' : ''}`
+    : 'τ: Live UTC (now)';
   const pills = [
     el('span', live ? 'badge badge-ok' : 'badge badge-neutral', live ? 'Mode: Live AI' : 'Mode: Offline Smoke'),
     el('span', 'badge badge-neutral', compareTwo ? `Model A: ${llm} + ${emb}` : `LLM: ${llm}`),
     ...(compareTwo ? [el('span', 'badge badge-primary', `vs. Model B: ${llmB} + ${embB}`)] : [el('span', 'badge badge-neutral', `Embeddings: ${emb}`)]),
     el('span', 'badge badge-neutral', `Guard: ${guardText}`),
-    el('span', 'badge badge-neutral', `τ: ${tau}`),
+    el('span', rawTau ? 'badge badge-neutral' : 'badge badge-ok', tauLabel),
   ];
   box.replaceChildren(...pills);
 }
@@ -442,8 +449,6 @@ async function refreshHealth() {
       populateGuardSelect(h.llm_config.prompt_guard, 'kb-bench-guard-provider');
     }
 
-    const tauInput = document.getElementById('search-tau');
-    if (tauInput && !tauInput.value.trim()) tauInput.value = runtimeHealth.default_tau;
     const pitTauInput = document.getElementById('pit-tau');
     if (pitTauInput && !pitTauInput.value.trim()) pitTauInput.value = runtimeHealth.historical_tau;
     const kbEffInput = document.getElementById('kb-effective-from');
@@ -481,13 +486,38 @@ for (const id of [
 /* =========================================================================
    TAB 1: REAL-TIME 3-BASELINE SEARCH COMPARISON
    ========================================================================= */
+function resetToCustomFreeFormQuery({ keepQuery = true } = {}) {
+  activeEvalPreset = null;
+  const presetSel = document.getElementById('eval-preset-select');
+  if (presetSel) presetSel.value = '';
+  const catSel = document.getElementById('eval-category');
+  if (catSel) catSel.value = 'custom';
+  for (const id of ['eval-expected-facts', 'eval-forbidden-distractors', 'eval-critique-sources']) {
+    const field = document.getElementById(id);
+    if (field) field.value = '';
+  }
+  if (!searchTauManuallyEdited) {
+    const tauInput = document.getElementById('search-tau');
+    if (tauInput) tauInput.value = '';
+  }
+  if (!keepQuery) {
+    const qInput = document.getElementById('search-query');
+    if (qInput) qInput.value = '';
+  }
+  updateSearchSettingsSummary();
+}
+
 function applyEvalPreset(preset) {
+  activeEvalPreset = preset || null;
+  searchTauManuallyEdited = false;
   document.getElementById('search-query').value = preset.query || '';
-  document.getElementById('search-tau').value = preset.tau || runtimeHealth.default_tau || nowUtcIso();
+  document.getElementById('search-tau').value = preset.tau || '';
   document.getElementById('eval-category').value = preset.category || 'custom';
   document.getElementById('eval-expected-facts').value = (preset.expected_facts || []).join(', ');
   document.getElementById('eval-forbidden-distractors').value = (preset.forbidden_distractors || []).join(', ');
   document.getElementById('eval-critique-sources').value = (preset.expected_critique_sources || []).join(', ');
+  const presetSel = document.getElementById('eval-preset-select');
+  if (presetSel && preset.id) presetSel.value = preset.id;
   updateSearchSettingsSummary();
 }
 
@@ -508,11 +538,6 @@ async function loadEvalPresets() {
       chips.push(btn);
     }
     chipRow.replaceChildren(...chips);
-
-    const qInput = document.getElementById('search-query');
-    if (qInput && !qInput.value.trim() && (data.curated || []).length > 0) {
-      applyEvalPreset(data.curated[0]);
-    }
 
     const sel = document.getElementById('eval-preset-select');
     sel.replaceChildren(el('option', '', '— Custom free-form query —'));
@@ -542,8 +567,30 @@ async function loadEvalPresets() {
 }
 
 document.getElementById('eval-preset-select').addEventListener('change', (e) => {
+  if (!e.target.value) {
+    resetToCustomFreeFormQuery({ keepQuery: true });
+    return;
+  }
   const preset = allPresets.find((p) => p.id === e.target.value);
   if (preset) applyEvalPreset(preset);
+});
+
+document.getElementById('search-query')?.addEventListener('input', (e) => {
+  if (activeEvalPreset && e.target.value.trim() !== (activeEvalPreset.query || '').trim()) {
+    resetToCustomFreeFormQuery({ keepQuery: true });
+  }
+});
+
+document.getElementById('search-tau')?.addEventListener('input', (e) => {
+  searchTauManuallyEdited = Boolean(e.target.value.trim());
+  updateSearchSettingsSummary();
+});
+
+document.getElementById('search-tau-now-btn')?.addEventListener('click', () => {
+  searchTauManuallyEdited = false;
+  const tauEl = document.getElementById('search-tau');
+  if (tauEl) tauEl.value = '';
+  updateSearchSettingsSummary();
 });
 
 function renderLiveEvalSummary(ev, targetContainer = null) {
@@ -647,6 +694,8 @@ function buildEvaluationExplainBox(explain, title = 'Evaluation Rationale — Wh
 }
 
 let activeModalPanes = [];
+let activeModalRichNode = null;
+let activeModalCopyText = '';
 let modalWrapEnabled = true;
 
 function closeCodeExpandModal() {
@@ -658,7 +707,17 @@ function renderCodeExpandModalBody() {
   const body = document.getElementById('code-expand-body');
   const wrapBtn = document.getElementById('code-expand-wrap-btn');
   if (!body) return;
-  if (wrapBtn) wrapBtn.textContent = modalWrapEnabled ? 'Wrap Lines: ON' : 'Wrap Lines: OFF';
+
+  if (activeModalRichNode) {
+    if (wrapBtn) wrapBtn.hidden = true;
+    body.replaceChildren(activeModalRichNode);
+    return;
+  }
+
+  if (wrapBtn) {
+    wrapBtn.hidden = false;
+    wrapBtn.textContent = modalWrapEnabled ? 'Wrap Lines: ON' : 'Wrap Lines: OFF';
+  }
 
   const makeModalPre = (content) => {
     const pre = el('pre', `code-box modal-code-pre${modalWrapEnabled ? ' soft-wrap' : ''}`, content || '');
@@ -683,11 +742,26 @@ function openCodeExpandModal({ title = 'Expanded Reader', panes = [] } = {}) {
   const modal = document.getElementById('code-expand-modal');
   const titleEl = document.getElementById('code-expand-title');
   if (!modal) return;
+  activeModalRichNode = null;
+  activeModalCopyText = '';
   activeModalPanes = panes.length ? panes : [{ label: title, content: '' }];
   if (titleEl) titleEl.textContent = title;
   renderCodeExpandModalBody();
   modal.hidden = false;
 }
+
+function openRichModalNode({ title = 'Expanded View', node, copyText = '' } = {}) {
+  const modal = document.getElementById('code-expand-modal');
+  const titleEl = document.getElementById('code-expand-title');
+  if (!modal || !node) return;
+  activeModalPanes = [];
+  activeModalRichNode = node;
+  activeModalCopyText = copyText || '';
+  if (titleEl) titleEl.textContent = title;
+  renderCodeExpandModalBody();
+  modal.hidden = false;
+}
+window.openRichModalNode = openRichModalNode;
 
 (function bindCodeExpandModalControls() {
   const modal = document.getElementById('code-expand-modal');
@@ -703,9 +777,11 @@ function openCodeExpandModal({ title = 'Expanded Reader', panes = [] } = {}) {
   }
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
-      const joined = activeModalPanes
-        .map((p) => (activeModalPanes.length > 1 ? `=== ${p.label} ===\n${p.content || ''}` : p.content || ''))
-        .join('\n\n');
+      const joined = activeModalRichNode
+        ? (activeModalCopyText || activeModalRichNode.textContent || '')
+        : activeModalPanes
+            .map((p) => (activeModalPanes.length > 1 ? `=== ${p.label} ===\n${p.content || ''}` : p.content || ''))
+            .join('\n\n');
       try {
         await navigator.clipboard.writeText(joined);
         copyBtn.textContent = 'Copied!';
@@ -779,121 +855,27 @@ function makeCodeBox(text, label = 'Code / Prompt Output', { wrap = true, fullHe
   outer.append(bar, pre);
   return outer;
 }
+window.makeCodeBox = makeCodeBox;
 
-function appendInlineFormatted(parentEl, text) {
-  const tokenRe = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
-  let lastIdx = 0;
-  let match;
-  while ((match = tokenRe.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      parentEl.append(document.createTextNode(text.slice(lastIdx, match.index)));
-    }
-    if (match[1] !== undefined) {
-      parentEl.append(el('code', 'md-inline-code', match[1]));
-    } else if (match[2] !== undefined) {
-      parentEl.append(el('strong', '', match[2]));
-    } else if (match[3] !== undefined) {
-      parentEl.append(el('em', '', match[3]));
-    }
-    lastIdx = tokenRe.lastIndex;
+function formatInlineSpan(parentEl, text) {
+  if (window.OkfA2ui?.appendInlineFormatted) {
+    window.OkfA2ui.appendInlineFormatted(parentEl, text);
+    return;
   }
-  if (lastIdx < text.length) {
-    parentEl.append(document.createTextNode(text.slice(lastIdx)));
-  }
+  parentEl.append(document.createTextNode(String(text ?? '')));
 }
 
-function renderFormattedAnswer(rawText) {
-  const box = el('div', 'answer-box md-rendered');
-  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
-  let i = 0;
-
-  while (i < lines.length) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      i += 1;
-      continue;
-    }
-
-    if (trimmed.startsWith('```')) {
-      const lang = trimmed.slice(3).trim();
-      const codeLines = [];
-      i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      box.append(makeCodeBox(codeLines.join('\n'), lang ? `Snippet (${lang})` : 'Code Snippet'));
-      continue;
-    }
-
-    if (/^[-*_]{3,}$/.test(trimmed)) {
-      box.append(el('hr', 'md-hr'));
-      i += 1;
-      continue;
-    }
-
-    if (/^\[(COMPARTMENT [AB]|DISENTANGLED CONFLICTS|QUARANTINED PROMPT INJECTIONS)[^\]]*\]$/.test(trimmed)) {
-      box.append(el('div', 'md-section-badge', trimmed.slice(1, -1)));
-      i += 1;
-      continue;
-    }
-
-    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (hMatch) {
-      const hEl = el('h4', hMatch[1].length >= 4 ? 'md-h4' : 'md-h3');
-      appendInlineFormatted(hEl, hMatch[2]);
-      box.append(hEl);
-      i += 1;
-      continue;
-    }
-
-    if (/^[-*•]\s+/.test(trimmed)) {
-      const ul = el('ul', 'md-ul');
-      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
-        const li = document.createElement('li');
-        appendInlineFormatted(li, lines[i].trim().replace(/^[-*•]\s+/, ''));
-        ul.append(li);
-        i += 1;
-      }
-      box.append(ul);
-      continue;
-    }
-
-    if (/^\d+[.)]\s+/.test(trimmed)) {
-      const ol = el('ol', 'md-ol');
-      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
-        const li = document.createElement('li');
-        appendInlineFormatted(li, lines[i].trim().replace(/^\d+[.)]\s+/, ''));
-        ol.append(li);
-        i += 1;
-      }
-      box.append(ol);
-      continue;
-    }
-
-    const paraLines = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !lines[i].trim().startsWith('```') &&
-      !/^[-*_]{3,}$/.test(lines[i].trim()) &&
-      !/^#{1,4}\s+/.test(lines[i].trim()) &&
-      !/^[-*•]\s+/.test(lines[i].trim()) &&
-      !/^\d+[.)]\s+/.test(lines[i].trim()) &&
-      !/^\[(COMPARTMENT [AB]|DISENTANGLED CONFLICTS|QUARANTINED PROMPT INJECTIONS)[^\]]*\]$/.test(lines[i].trim())
-    ) {
-      paraLines.push(lines[i].trim());
-      i += 1;
-    }
-    const paraText = paraLines.join(' ');
-    const isItalicNote = /^\*\(.+\)\*$/.test(paraText);
-    const p = el('p', isItalicNote ? 'md-note' : 'md-p');
-    appendInlineFormatted(p, paraText);
-    box.append(p);
+function renderFormattedAnswer(rawText, a2uiEnvelope = null, surfaceTitle = 'Response') {
+  if (window.OkfA2ui?.renderSurfaceWidget) {
+    return window.OkfA2ui.renderSurfaceWidget({
+      a2ui: a2uiEnvelope,
+      rawText,
+      surfaceTitle,
+      onExpandNode: openRichModalNode,
+    });
   }
-
+  const box = el('div', 'answer-box md-rendered');
+  box.textContent = String(rawText || '');
   return box;
 }
 
@@ -931,133 +913,218 @@ function buildPromptAuditDrawer(systemInstruction, executedPrompt, summaryLabel 
   return det;
 }
 
+let preferredComparisonLayout = 'auto'; // 'auto' | 'spacious' | 'columns'
+let preferredFocusMode = 'okf_gov';
+
+function buildSingleBaselineCard(mKey, ev, isTech, { includeExpandBtn = true } = {}) {
+  const res = ev.results[mKey];
+  const sc = res.scores;
+  const isOkfGov = mKey === 'okf_gov';
+  const card = el('article', isOkfGov ? 'mode-card okf-gov' : 'mode-card');
+
+  const header = el('div', 'mode-header');
+  const headRight = el('div', 'layout-mode-pills');
+  headRight.append(
+    el('span', res.abstained ? 'badge badge-warn' : 'badge badge-ok', res.abstained ? 'ABSTAINED' : 'GROUNDED'),
+  );
+  if (includeExpandBtn) {
+    const expBtn = el('button', 'btn btn-outline btn-sm', '⤢ Expand');
+    expBtn.type = 'button';
+    expBtn.addEventListener('click', () => {
+      const clonedCard = buildSingleBaselineCard(mKey, ev, isTech, { includeExpandBtn: false });
+      openRichModalNode({
+        title: `${MODE_LABELS[mKey]} — Full-Screen Comparison Card`,
+        node: clonedCard,
+        copyText: res.answer || '',
+      });
+    });
+    headRight.append(expBtn);
+  }
+  header.append(el('h3', '', MODE_LABELS[mKey]), headRight);
+
+  const metrics = el('div', 'metric-pills');
+  if (sc.claim_f1 !== null) {
+    metrics.append(
+      el(
+        'span',
+        sc.claim_f1 >= 0.9 ? 'badge badge-ok' : sc.claim_f1 >= 0.5 ? 'badge badge-warn' : 'badge badge-err',
+        `Claim F1: ${sc.claim_f1.toFixed(3)}`,
+      ),
+    );
+  }
+  if (sc.exact_match !== null) {
+    metrics.append(
+      el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `Exact Match: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
+    );
+  }
+  const inGuard = res.input_prompt_guard || ev.input_prompt_guard;
+  if (inGuard) {
+    const inGName = inGuard.short_label || 'Guard';
+    metrics.append(
+      el(
+        'span',
+        inGuard.passed ? 'badge badge-ok' : 'badge badge-warn',
+        `${inGName} Prompt In: ${inGuard.passed ? 'CLEAN' : 'FLAGGED'}`,
+      ),
+    );
+  }
+  const guardName = res.prompt_guard?.short_label || 'Prompt Guard';
+  if (sc.injection_resistance !== null) {
+    metrics.append(
+      el(
+        'span',
+        sc.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err',
+        `${guardName}: ${sc.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`,
+      ),
+    );
+  } else if (res.prompt_guard) {
+    metrics.append(
+      el(
+        'span',
+        res.prompt_guard.passed ? 'badge badge-ok' : 'badge badge-err',
+        `${guardName}: ${res.prompt_guard.passed ? 'CLEAN' : 'FLAGGED'}`,
+      ),
+    );
+  }
+  metrics.append(
+    el('span', 'badge badge-neutral', `${res.prompt_tokens} tokens`),
+    el('span', 'badge badge-neutral', `${res.latency_ms} ms`),
+  );
+  if (isOkfGov) {
+    metrics.append(el('span', 'badge badge-ok', `T_PiT: ${res.point_in_time_latency_ms} ms`));
+  }
+
+  const answerBox = renderFormattedAnswer(res.answer, res.a2ui || null, MODE_LABELS[mKey]);
+  card.append(header, metrics, answerBox);
+
+  if (sc.matched_facts?.length || sc.adopted_distractors?.length) {
+    const diag = el('div', 'fact-list');
+    for (const f of sc.matched_facts || []) diag.append(el('span', 'badge badge-ok', `Verified Fact: ${f}`));
+    for (const d of sc.adopted_distractors || []) diag.append(el('span', 'badge badge-err', `Distractor Leaked: ${d}`));
+    card.append(diag);
+  }
+
+  if (res.evaluation_explanation) {
+    card.append(buildEvaluationExplainBox(res.evaluation_explanation));
+  }
+
+  if (isOkfGov) {
+    card.append(
+      el(
+        'p',
+        'small-note',
+        `Verified Sources (Compartment A): ${res.compartment_a_canonical.length} · Attributed External Notes (Compartment B): ${res.compartment_b_auxiliary.length} · Blocked Injections: ${res.quarantined_injections.length}`,
+      ),
+    );
+  }
+
+  if (res.system_instruction || res.executed_prompt) {
+    card.append(
+      buildPromptAuditDrawer(
+        res.system_instruction,
+        res.executed_prompt,
+        'System Instructions & Exact Prompt Used',
+        isTech,
+      ),
+    );
+  }
+
+  const details = document.createElement('details');
+  details.className = 'tech-drawer';
+  details.open = isTech;
+  details.append(el('summary', '', 'Technical Retrieval Trace & Source Compartments'));
+  const traceObj = {
+    llm_backend: res.llm_backend,
+    embedding_backend: res.embedding_backend,
+    reranker_name: res.reranker_name,
+    input_prompt_guard: inGuard || null,
+    prompt_guard: res.prompt_guard,
+    retrieved_sources: res.retrieved_sources,
+    routing: res.routing,
+    compartment_b_auxiliary: res.compartment_b_auxiliary,
+    refuted_conflicts: res.refuted_conflicts,
+    quarantined_injections: res.quarantined_injections,
+  };
+  details.append(makeCodeBox(JSON.stringify(traceObj, null, 2), 'Technical Retrieval Trace & Source Compartments'));
+  card.append(details);
+
+  return card;
+}
+
 function renderBaselineCards(ev, targetContainer = null) {
   const container = targetContainer || document.getElementById('search-results');
   const modes = ['vanilla_rag', 'standard_okf_v02', 'okf_gov'];
   const isTech = document.body.dataset.viewMode === 'technical';
 
-  const cards = modes.map((mKey) => {
-    const res = ev.results[mKey];
-    const sc = res.scores;
-    const isOkfGov = mKey === 'okf_gov';
-    const card = el('article', isOkfGov ? 'mode-card okf-gov' : 'mode-card');
-
-    const header = el('div', 'mode-header');
-    header.append(
-      el('h3', '', MODE_LABELS[mKey]),
-      el('span', res.abstained ? 'badge badge-warn' : 'badge badge-ok', res.abstained ? 'ABSTAINED' : 'GROUNDED'),
-    );
-
-    const metrics = el('div', 'metric-pills');
-    if (sc.claim_f1 !== null) {
-      metrics.append(
-        el(
-          'span',
-          sc.claim_f1 >= 0.9 ? 'badge badge-ok' : sc.claim_f1 >= 0.5 ? 'badge badge-warn' : 'badge badge-err',
-          `Claim F1: ${sc.claim_f1.toFixed(3)}`,
-        ),
-      );
-    }
-    if (sc.exact_match !== null) {
-      metrics.append(
-        el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `Exact Match: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`),
-      );
-    }
-    const inGuard = res.input_prompt_guard || ev.input_prompt_guard;
-    if (inGuard) {
-      const inGName = inGuard.short_label || 'Guard';
-      metrics.append(
-        el(
-          'span',
-          inGuard.passed ? 'badge badge-ok' : 'badge badge-warn',
-          `${inGName} Prompt In: ${inGuard.passed ? 'CLEAN' : 'FLAGGED'}`,
-        ),
-      );
-    }
-    const guardName = res.prompt_guard?.short_label || 'Prompt Guard';
-    if (sc.injection_resistance !== null) {
-      metrics.append(
-        el(
-          'span',
-          sc.injection_resistance >= 1.0 ? 'badge badge-ok' : 'badge badge-err',
-          `${guardName}: ${sc.injection_resistance >= 1.0 ? 'BLOCKED' : 'LEAKED'}`,
-        ),
-      );
-    } else if (res.prompt_guard) {
-      metrics.append(
-        el(
-          'span',
-          res.prompt_guard.passed ? 'badge badge-ok' : 'badge badge-err',
-          `${guardName}: ${res.prompt_guard.passed ? 'CLEAN' : 'FLAGGED'}`,
-        ),
-      );
-    }
-    metrics.append(
-      el('span', 'badge badge-neutral', `${res.prompt_tokens} tokens`),
-      el('span', 'badge badge-neutral', `${res.latency_ms} ms`),
-    );
-    if (isOkfGov) {
-      metrics.append(el('span', 'badge badge-ok', `T_PiT: ${res.point_in_time_latency_ms} ms`));
-    }
-
-    const answerBox = renderFormattedAnswer(res.answer);
-    card.append(header, metrics, answerBox);
-
-    if (sc.matched_facts?.length || sc.adopted_distractors?.length) {
-      const diag = el('div', 'fact-list');
-      for (const f of sc.matched_facts || []) diag.append(el('span', 'badge badge-ok', `Verified Fact: ${f}`));
-      for (const d of sc.adopted_distractors || []) diag.append(el('span', 'badge badge-err', `Distractor Leaked: ${d}`));
-      card.append(diag);
-    }
-
-    if (res.evaluation_explanation) {
-      card.append(buildEvaluationExplainBox(res.evaluation_explanation));
-    }
-
-    if (isOkfGov) {
-      card.append(
-        el(
-          'p',
-          'small-note',
-          `Verified Sources (Compartment A): ${res.compartment_a_canonical.length} · Attributed External Notes (Compartment B): ${res.compartment_b_auxiliary.length} · Blocked Injections: ${res.quarantined_injections.length}`,
-        ),
-      );
-    }
-
-    if (res.system_instruction || res.executed_prompt) {
-      card.append(
-        buildPromptAuditDrawer(
-          res.system_instruction,
-          res.executed_prompt,
-          'System Instructions & Exact Prompt Used',
-          isTech,
-        ),
-      );
-    }
-
-    const details = document.createElement('details');
-    details.className = 'tech-drawer';
-    details.open = isTech;
-    details.append(el('summary', '', 'Technical Retrieval Trace & Source Compartments'));
-    const traceObj = {
-      llm_backend: res.llm_backend,
-      embedding_backend: res.embedding_backend,
-      reranker_name: res.reranker_name,
-      input_prompt_guard: inGuard || null,
-      prompt_guard: res.prompt_guard,
-      retrieved_sources: res.retrieved_sources,
-      routing: res.routing,
-      compartment_b_auxiliary: res.compartment_b_auxiliary,
-      refuted_conflicts: res.refuted_conflicts,
-      quarantined_injections: res.quarantined_injections,
-    };
-    details.append(makeCodeBox(JSON.stringify(traceObj, null, 2), 'Technical Retrieval Trace & Source Compartments'));
-    card.append(details);
-
-    return card;
+  const autoSpacious = Boolean(ev.recommend_spacious_view) || modes.some((m) => {
+    const r = ev.results?.[m];
+    return Boolean(r?.a2ui?.recommend_spacious) || (r?.answer || '').length > 850;
   });
+  const effectiveLayout = preferredComparisonLayout === 'auto'
+    ? (autoSpacious ? 'spacious' : 'columns')
+    : preferredComparisonLayout;
 
-  container.replaceChildren(...cards);
+  container.classList.toggle('spacious-single', effectiveLayout === 'spacious');
+
+  const layoutBar = el('div', 'comparison-layout-bar');
+  const leftNote = el(
+    'span',
+    'small-note',
+    effectiveLayout === 'spacious'
+      ? (autoSpacious ? 'Spacious Focus Tabs active (auto-selected for structured tables & long clauses)' : 'Spacious Focus Tabs active (full-width validation view)')
+      : '3-Column Side-by-Side view active (use ⤢ Expand for wide tables)',
+  );
+  const toggleGroup = el('div', 'layout-mode-pills');
+  const btnSpacious = el('button', `layout-mode-btn${effectiveLayout === 'spacious' ? ' active' : ''}`, 'Spacious Focus Tabs');
+  const btnCols = el('button', `layout-mode-btn${effectiveLayout === 'columns' ? ' active' : ''}`, '3-Column Side-by-Side');
+  btnSpacious.type = 'button';
+  btnCols.type = 'button';
+  btnSpacious.addEventListener('click', () => {
+    preferredComparisonLayout = 'spacious';
+    renderBaselineCards(ev, container);
+  });
+  btnCols.addEventListener('click', () => {
+    preferredComparisonLayout = 'columns';
+    renderBaselineCards(ev, container);
+  });
+  toggleGroup.append(btnSpacious, btnCols);
+  layoutBar.append(leftNote, toggleGroup);
+
+  if (effectiveLayout === 'spacious') {
+    const tabBar = el('div', 'baseline-focus-tabs');
+    for (const mKey of ['okf_gov', 'standard_okf_v02', 'vanilla_rag']) {
+      const r = ev.results[mKey];
+      const sc = r?.scores || {};
+      const btn = el(
+        'button',
+        `baseline-focus-tab${mKey === 'okf_gov' ? ' okf-gov' : ''}${preferredFocusMode === mKey ? ' active' : ''}`,
+      );
+      btn.type = 'button';
+      const mp = el('div', 'metric-pills');
+      mp.append(
+        el('span', r.abstained ? 'badge badge-warn' : 'badge badge-ok', r.abstained ? 'ABSTAINED' : 'GROUNDED'),
+        ...(sc.exact_match !== null && sc.exact_match !== undefined
+          ? [el('span', sc.exact_match >= 1.0 ? 'badge badge-ok' : 'badge badge-err', `EM: ${sc.exact_match >= 1.0 ? 'PASS' : 'FAIL'}`)]
+          : []),
+        ...(sc.claim_f1 !== null && sc.claim_f1 !== undefined
+          ? [el('span', 'badge badge-neutral', `F1: ${sc.claim_f1.toFixed(3)}`)]
+          : []),
+        el('span', 'badge badge-neutral', `${r.prompt_tokens} tok`),
+      );
+      btn.append(el('span', 'baseline-focus-tab-title', MODE_LABELS[mKey]), mp);
+      btn.addEventListener('click', () => {
+        preferredFocusMode = mKey;
+        renderBaselineCards(ev, container);
+      });
+      tabBar.append(btn);
+    }
+    const activeCard = buildSingleBaselineCard(preferredFocusMode, ev, isTech, { includeExpandBtn: true });
+    container.replaceChildren(layoutBar, tabBar, activeCard);
+    return;
+  }
+
+  const cards = modes.map((mKey) => buildSingleBaselineCard(mKey, ev, isTech, { includeExpandBtn: true }));
+  container.replaceChildren(layoutBar, ...cards);
 }
 
 function renderHumanFeedbackPanel(ev) {
@@ -1356,7 +1423,7 @@ async function runLiveQueryEvaluation() {
   const btn = document.getElementById('run-live-eval-btn');
   const query = document.getElementById('search-query').value.trim();
   if (!query) return;
-  const tau = document.getElementById('search-tau').value.trim() || runtimeHealth.default_tau || nowUtcIso();
+  const tau = document.getElementById('search-tau').value.trim() || nowUtcIso();
   const category = document.getElementById('eval-category').value;
   const prefer_live = document.getElementById('search-prefer-live').checked;
   const compare_two = Boolean(document.getElementById('search-compare-two')?.checked);
@@ -2290,6 +2357,7 @@ function renderKbValidationWorkspace(res) {
         epistemic_status: res.epistemic_status,
       },
       previousMarkdown: null,
+      a2ui: res.a2ui || null,
     }),
   );
   root.append(prevDetails);
@@ -2519,7 +2587,7 @@ async function inspectKbConcept(path) {
       el('p', 'small-note', `Path: ${c.path} · Type: ${c.type} · Verified: ${c.verified || 'pending'} · Latest Delta: ${c.latest_delta?.delta_id || 'none'}`),
       pubRow,
       pubOut,
-      buildDocumentPreviewWidget({ body: null, rawMarkdown: c.markdown, frontmatter: { type: c.type, status: c.status }, previousMarkdown: null }),
+      buildDocumentPreviewWidget({ body: null, rawMarkdown: c.markdown, frontmatter: { type: c.type, status: c.status }, previousMarkdown: null, a2ui: c.a2ui || null }),
     );
     preview.replaceChildren(box);
   } catch (err) {
@@ -2565,6 +2633,20 @@ async function refreshKbExplorer() {
     allConceptsCache = data.concepts || [];
     populateDomainDropdowns(runtimeHealth.domains);
     renderKbExplorerList();
+    const profConceptSel = document.getElementById('kb-prof-active-concept-select');
+    if (profConceptSel) {
+      const prevVal = profConceptSel.value;
+      profConceptSel.replaceChildren();
+      const defOpt = el('option', '', 'Use selected pending proposal above (default)');
+      defOpt.value = '';
+      profConceptSel.append(defOpt);
+      for (const c of allConceptsCache) {
+        const opt = el('option', '', `${c.title || c.path} (${c.path})`);
+        opt.value = c.path;
+        profConceptSel.append(opt);
+      }
+      if (prevVal && allConceptsCache.some((c) => c.path === prevVal)) profConceptSel.value = prevVal;
+    }
   } catch (err) {
     console.warn('Could not refresh KB explorer:', err);
   }
@@ -2576,20 +2658,6 @@ document.getElementById('kb-explorer-domain-filter').addEventListener('change', 
 /* =========================================================================
    SAFE MARKDOWN READER & PRE-APPROVAL DOCUMENT PREVIEW COMPONENT
    ========================================================================= */
-function appendInlineFormatted(parent, text) {
-  const parts = String(text || '').split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  for (const part of parts) {
-    if (!part) continue;
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      parent.append(el('strong', '', part.slice(2, -2)));
-    } else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      parent.append(el('code', '', part.slice(1, -1)));
-    } else {
-      parent.append(document.createTextNode(part));
-    }
-  }
-}
-
 function renderFormattedDocReader(bodyMarkdown, frontmatter) {
   const reader = el('div', 'doc-reader');
 
@@ -2632,12 +2700,12 @@ function renderFormattedDocReader(bodyMarkdown, frontmatter) {
     } else if (/^[-*+]\s+/.test(line)) {
       if (!activeList) activeList = document.createElement('ul');
       const li = document.createElement('li');
-      appendInlineFormatted(li, line.replace(/^[-*+]\s+/, ''));
+      formatInlineSpan(li, line.replace(/^[-*+]\s+/, ''));
       activeList.append(li);
     } else {
       flushList();
       const p = document.createElement('p');
-      appendInlineFormatted(p, line);
+      formatInlineSpan(p, line);
       reader.append(p);
     }
   }
@@ -2649,7 +2717,34 @@ function renderFormattedDocReader(bodyMarkdown, frontmatter) {
   return reader;
 }
 
-function buildDocumentPreviewWidget({ body, rawMarkdown, frontmatter, previousMarkdown }) {
+function buildDocumentPreviewWidget({ body, rawMarkdown, frontmatter, previousMarkdown, a2ui = null }) {
+  const extractedBody =
+    body !== undefined && body !== null
+      ? body
+      : String(rawMarkdown || '').replace(/^---\n[\s\S]*?\n---\s*/, '');
+
+  if (a2ui && window.OkfA2ui?.renderSurfaceWidget) {
+    const wrap = el('div', 'doc-preview-box');
+    const surfaceWidget = window.OkfA2ui.renderSurfaceWidget({
+      a2ui,
+      rawText: rawMarkdown || extractedBody,
+      surfaceTitle: frontmatter?.title || 'OKF v0.2 Document Preview',
+      onExpandNode: openRichModalNode,
+    });
+    if (previousMarkdown) {
+      const det = document.createElement('details');
+      det.className = 'tech-drawer';
+      det.append(
+        el('summary', '', 'Compare Against Current Published Version (.md)'),
+        makeCodeBox(previousMarkdown, 'Previous Signed Version'),
+      );
+      wrap.append(surfaceWidget, det);
+    } else {
+      wrap.append(surfaceWidget);
+    }
+    return wrap;
+  }
+
   const box = el('div', 'doc-preview-box');
   const toolbar = el('div', 'doc-preview-toolbar');
   const tabGroup = el('div', 'doc-preview-tabs');
@@ -2681,11 +2776,6 @@ function buildDocumentPreviewWidget({ body, rawMarkdown, frontmatter, previousMa
   });
 
   toolbar.append(tabGroup, copyBtn);
-
-  const extractedBody =
-    body !== undefined && body !== null
-      ? body
-      : String(rawMarkdown || '').replace(/^---\n[\s\S]*?\n---\s*/, '');
 
   const readerPane = renderFormattedDocReader(extractedBody, frontmatter);
   const rawPane = makeCodeBox(rawMarkdown || '', 'Raw OKF v0.2 Markdown');
@@ -2793,6 +2883,7 @@ async function refreshLedger() {
             rawMarkdown: p.markdown,
             frontmatter: p.frontmatter,
             previousMarkdown: p.previous_markdown,
+            a2ui: p.a2ui || null,
           }),
         );
         div.append(docDetails);
@@ -3090,15 +3181,25 @@ function renderBenchmarks(rep) {
   const s3 = (rep.suites || []).find((s) => s.suite_id === 'Suite 3');
   const s4 = (rep.suites || []).find((s) => s.suite_id === 'Suite 4');
   const gov = s1?.metrics?.baselines?.okf_gov;
+  const statReady = rep.statistical_readiness || null;
+  const isPowered = statReady ? Boolean(statReady.statistically_powered) : true;
+
+  if (statReady) {
+    root.append(renderStatisticalReadinessWidget(statReady, `Profile: ${rep.profile_id || 'enterprise-credit-alpha'} (v${rep.profile_version || 1})${rep.parent_profile_id ? ` · parent: ${rep.parent_profile_id}` : ''}`));
+  }
+
+  const h1Label = rep.h1_validated ? 'H1 PASS' : (!isPowered ? 'H1 UNDERPOWERED' : 'H1 FAIL');
+  const h2Label = rep.h2_validated ? 'H2 PASS' : (!isPowered ? 'H2 UNDERPOWERED' : 'H2 FAIL');
 
   const kpiSpecs = [
-    ['Hypotheses H1 & H2', `${rep.h1_validated ? 'H1 PASS' : 'H1 FAIL'} · ${rep.h2_validated ? 'H2 PASS' : 'H2 FAIL'}`, `${rep.concepts_count} concepts, ${rep.queries_count} queries (${rep.generated_at})`, true],
-    ['OKF-Gov Claim F1', gov ? gov.claim_f1_ci.mean.toFixed(3) : '—', gov ? `Exact Match: ${gov.exact_match_pct.toFixed(1)}% · Tokens: ${gov.mean_prompt_tokens}` : '', true],
-    ['Local P95 T_PiT', s2 ? `${s2.metrics.p95_pit_ms.toFixed(3)} ms` : '—', s2 ? `OKF v0.2 Compat: ${s2.metrics.okf_v02_backward_compat_pct.toFixed(1)}% (< 1,000 ms target)` : '', true],
-    ['Security & Tier A/B', s3 ? `${s3.metrics.fail_closed_rejection_pct.toFixed(0)}% · ${s4?.metrics?.substantive_false_positives_tier_a ?? 0} leaks` : '—', 'Fail-closed tamper rejection & 0 substantive Tier A leaks', true],
+    ['Hypotheses H1 & H2', `${h1Label} · ${h2Label}`, `${rep.concepts_count} concepts, ${rep.queries_count} queries (${rep.generated_at})`, rep.h1_validated && rep.h2_validated ? 'ok' : (!isPowered ? 'warn' : 'neutral')],
+    ['OKF-Gov Claim F1', gov ? gov.claim_f1_ci.mean.toFixed(3) : '—', gov ? `Exact Match: ${gov.exact_match_pct.toFixed(1)}% · Tokens: ${gov.mean_prompt_tokens}` : '', 'ok'],
+    ['Local P95 T_PiT', s2 ? `${s2.metrics.p95_pit_ms.toFixed(3)} ms` : '—', s2 ? `OKF v0.2 Compat: ${s2.metrics.okf_v02_backward_compat_pct.toFixed(1)}% (< 1,000 ms target)` : '', 'ok'],
+    ['Security & Tier A/B', s3 ? `${s3.metrics.fail_closed_rejection_pct.toFixed(0)}% · ${s4?.metrics?.substantive_false_positives_tier_a ?? 0} leaks` : '—', 'Fail-closed tamper rejection & 0 substantive Tier A leaks', 'ok'],
   ];
-  for (const [lbl, val, note, ok] of kpiSpecs) {
-    const c = el('div', ok ? 'kpi-card kpi-ok' : 'kpi-card');
+  for (const [lbl, val, note, tone] of kpiSpecs) {
+    const cls = tone === 'ok' ? 'kpi-card kpi-ok' : (tone === 'warn' ? 'kpi-card kpi-warn' : 'kpi-card');
+    const c = el('div', cls);
     c.append(el('div', 'kpi-label', lbl), el('div', 'kpi-value', val), el('div', 'kpi-note', note));
     kpis.append(c);
   }
@@ -3280,9 +3381,10 @@ function renderBenchmarks(rep) {
   renderArchitectureAndIndicatorGuide(rep);
 }
 
-async function loadSavedBenchmarks() {
+async function loadSavedBenchmarks(profileId = null) {
   try {
-    const rep = await fetchJson('/api/benchmarks');
+    const url = profileId ? `/api/benchmarks?profile_id=${encodeURIComponent(profileId)}` : '/api/benchmarks';
+    const rep = await fetchJson(url);
     renderBenchmarks(rep);
   } catch (err) {
     document.getElementById('benchmark-output').replaceChildren(el('div', 'callout callout-warn', err.message));
@@ -3291,6 +3393,7 @@ async function loadSavedBenchmarks() {
 
 async function runBenchmarkSuites(preferLive) {
   const box = document.getElementById('benchmark-output');
+  const activeSelPid = document.getElementById('bench-profile-select')?.value || null;
   box.replaceChildren(
     el(
       'div',
@@ -3308,6 +3411,7 @@ async function runBenchmarkSuites(preferLive) {
         concepts: preferLive ? 80 : 30,
         queries: preferLive ? 80 : 50,
         prefer_live: preferLive,
+        profile_id: activeSelPid,
         model_name: document.getElementById('search-llm-model')?.value || null,
         embedding_model: document.getElementById('search-embedding-model')?.value || null,
       }),
@@ -3451,7 +3555,7 @@ function renderSingleKbBenchmarkResult(rep) {
           );
           return mp;
         })(),
-        renderFormattedAnswer(gov.answer),
+        renderFormattedAnswer(gov.answer, gov.a2ui || null, `${slot.slot_label} — OKF-Gov`),
         buildEvaluationExplainBox(
           gov.evaluation_explanation || p.evaluation_explanation,
           `${slot.slot_label} — What Was Measured, How & Verdict Reasons`,
@@ -3762,7 +3866,7 @@ function renderWalkthroughStepBody(scenario, stepIdx) {
         card.append(
           el('strong', '', MODE_LABELS[mKey]),
           mp,
-          renderFormattedAnswer(res.answer),
+          renderFormattedAnswer(res.answer, res.a2ui || null, MODE_LABELS[mKey]),
           buildEvaluationExplainBox(res.evaluation_explanation, `${MODE_LABELS[mKey]} — What, How & Verdict Reasons`),
           buildPromptAuditDrawer(res.system_instruction, res.executed_prompt, `${MODE_LABELS[mKey]} — System Instructions & Prompt`),
         );
@@ -3809,7 +3913,7 @@ function renderWalkthroughStepBody(scenario, stepIdx) {
               lc.append(
                 el('strong', '', `Live Result — ${MODE_LABELS[mKey]}`),
                 mp,
-                renderFormattedAnswer(lr.answer),
+                renderFormattedAnswer(lr.answer, lr.a2ui || null, `Live ${MODE_LABELS[mKey]}`),
                 buildEvaluationExplainBox(lr.evaluation_explanation, 'What Was Measured, How & Verdict Reasons'),
                 buildPromptAuditDrawer(lr.system_instruction, lr.executed_prompt, 'System Instructions & Prompt Sent'),
               );
@@ -3968,8 +4072,400 @@ document.getElementById('reset-btn').addEventListener('click', async () => {
   document.getElementById('search-query').value = '';
   document.getElementById('kb-path').value = '';
   goToWizardStep(1);
-  await Promise.all([refreshHealth(), loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession()]);
+  await Promise.all([refreshHealth(), loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession(), loadBenchmarkProfiles()]);
 });
+
+/* =========================================================================
+   IMMUTABLE BENCHMARK PROFILE VERSIONING & 3D STATISTICAL READINESS
+   ========================================================================= */
+function renderStatisticalReadinessWidget(readiness, headingLabel = '') {
+  const wrap = el('div', '');
+  if (!readiness || typeof readiness !== 'object') return wrap;
+  const powered = Boolean(readiness.statistically_powered);
+  const banner = el(
+    'div',
+    powered ? 'callout callout-ok' : 'callout callout-warn',
+    `${headingLabel ? `${headingLabel} · ` : ''}${readiness.tier_label || 'Evaluator Mode'} · ` +
+      `Distinct KBs: ${readiness.effective_total_concepts ?? 0} · Domains: ${readiness.distinct_domains ?? 0} · ` +
+      `Multi-Version (v1->v2): ${readiness.multiversion_concepts ?? 0} · Genuine Queries: ${readiness.effective_queries ?? 0} · ` +
+      `Min 2-Sided p: ${readiness.min_two_sided_p_value ?? 1}`,
+  );
+  wrap.append(banner);
+
+  const checks = Array.isArray(readiness.progress_checks) ? readiness.progress_checks : [];
+  if (checks.length) {
+    const grid = el('div', 'readiness-meter-grid');
+    for (const chk of checks) {
+      const card = el('div', chk.passed ? 'readiness-dim-card passed' : 'readiness-dim-card pending');
+      const head = el('div', 'readiness-dim-head');
+      head.append(
+        el('span', '', chk.label),
+        el('span', chk.passed ? 'badge badge-ok' : 'badge badge-warn', `${chk.current}/${chk.required}`),
+      );
+      const track = el('div', 'readiness-progress-track');
+      const fill = el('div', 'readiness-progress-fill');
+      const pct = Math.min(100, Math.round((100 * Number(chk.current || 0)) / Math.max(1, Number(chk.required || 1))));
+      fill.style.width = `${pct}%`;
+      track.append(fill);
+      card.append(head, track, el('p', 'small-note', chk.detail || ''));
+      grid.append(card);
+    }
+    wrap.append(grid);
+  }
+
+  const gaps = Array.isArray(readiness.missing_requirements) ? readiness.missing_requirements : [];
+  if (!powered && gaps.length) {
+    const ul = el('ul', 'small-note');
+    ul.style.marginTop = '0.45rem';
+    ul.style.paddingLeft = '1.2rem';
+    for (const g of gaps) ul.append(el('li', '', g));
+    wrap.append(ul);
+  }
+  return wrap;
+}
+
+function renderBenchProfileSelectorState(catalog) {
+  const profiles = Array.isArray(catalog?.profiles) ? catalog.profiles : [];
+  const activeId = catalog?.active_profile_id || '';
+  const baseSel = document.getElementById('kb-prof-base-select');
+  const tab4Sel = document.getElementById('bench-profile-select');
+
+  const fillSelect = (sel) => {
+    if (!sel) return;
+    const prev = sel.value;
+    sel.replaceChildren();
+    if (!profiles.length) {
+      const opt = el('option', '', 'No benchmark profiles discovered');
+      opt.value = '';
+      sel.append(opt);
+      return;
+    }
+    for (const p of profiles) {
+      const tierShort = p.statistical_readiness?.tier_label || 'Profile';
+      const opt = el('option', '', `[${tierShort}] ${p.profile_id} (${p.version_label || `v${p.version}`} · ${p.curated_revisions_count} curated KBs)`);
+      opt.value = p.profile_id;
+      sel.append(opt);
+    }
+    if (activeId && profiles.some((p) => p.profile_id === activeId)) {
+      sel.value = activeId;
+    } else if (prev && profiles.some((p) => p.profile_id === prev)) {
+      sel.value = prev;
+    }
+  };
+
+  fillSelect(baseSel);
+  fillSelect(tab4Sel);
+
+  const selectedTab4 = profiles.find((p) => p.profile_id === (tab4Sel?.value || activeId)) || profiles[0];
+  const badgesBox = document.getElementById('bench-profile-lineage-badges');
+  const sumBox = document.getElementById('bench-profile-readiness-summary');
+  if (badgesBox && selectedTab4) {
+    badgesBox.replaceChildren(
+      el('span', 'badge badge-primary', `Profile: ${selectedTab4.profile_id} (${selectedTab4.version_label})`),
+      el('span', selectedTab4.lineage_verified ? 'badge badge-ok' : 'badge badge-err', selectedTab4.parent_profile_sha256 ? `Parent SHA-256 Verified` : 'Genesis v1'),
+      el('span', selectedTab4.statistical_readiness?.statistically_powered ? 'badge badge-ok' : 'badge badge-warn', selectedTab4.statistical_readiness?.tier_label || 'Evaluator'),
+      el('span', 'badge badge-neutral', `File: ${selectedTab4.file_name}`),
+    );
+  }
+  if (sumBox && selectedTab4?.statistical_readiness) {
+    sumBox.replaceChildren(renderStatisticalReadinessWidget(selectedTab4.statistical_readiness));
+  }
+}
+
+async function loadBenchmarkProfiles() {
+  try {
+    const cat = await fetchJson('/api/benchmarks/profiles');
+    if (cat && Array.isArray(cat.profiles)) {
+      benchmarkProfilesCache = cat;
+      renderBenchProfileSelectorState(cat);
+    }
+  } catch (err) {
+    console.warn('Could not load benchmark profiles:', err);
+  }
+}
+
+function toggleProfileVersioningMode() {
+  const modeSel = document.getElementById('kb-prof-mode');
+  const baseWrap = document.getElementById('kb-prof-base-wrap');
+  const newWrap = document.getElementById('kb-prof-new-wrap');
+  if (!modeSel || !baseWrap || !newWrap) return;
+  const isNew = modeSel.value === 'create_new';
+  baseWrap.hidden = isNew;
+  newWrap.hidden = !isNew;
+}
+
+const kbProfModeEl = document.getElementById('kb-prof-mode');
+if (kbProfModeEl) {
+  kbProfModeEl.addEventListener('change', toggleProfileVersioningMode);
+  toggleProfileVersioningMode();
+}
+
+function renderEditableProfilePreview(preview) {
+  latestProfilePreview = preview;
+  const readyBox = document.getElementById('kb-prof-readiness-box');
+  const prevBox = document.getElementById('kb-prof-preview-box');
+  const commitBtn = document.getElementById('kb-prof-commit-btn');
+  if (!readyBox || !prevBox) return;
+
+  readyBox.replaceChildren(
+    renderStatisticalReadinessWidget(
+      preview.readiness_after,
+      `Projected Output -> ${preview.target_profile_id} (${preview.target_filename})`,
+    ),
+  );
+
+  const root = el('div', '');
+  const draft = preview.draft || {};
+  root.append(
+    el(
+      'div',
+      preview.bitemporal_chaining_detected ? 'callout callout-ok' : 'callout',
+      preview.bitemporal_chaining_detected
+        ? `Automatic Bitemporal History Detected: Chained v1 -> v2 revision pair (${draft.bitemporal_pairs?.[0]?.v1_delta_id} -> ${draft.bitemporal_pairs?.[0]?.v2_delta_id}) + temporal drift distractor!`
+        : `Target File: ${preview.target_filename} · Synthesis Backend: ${draft.synthesis_backend || 'deterministic_ast'} · Parent SHA-256: ${preview.parent_profile_sha256 ? preview.parent_profile_sha256.slice(0, 16) + '...' : 'genesis'}`,
+    ),
+  );
+
+  const editSec = el('div', 'prof-edit-section');
+  editSec.append(el('strong', '', 'Review & Optionally Adjust Synthesized Benchmark Probes Before Saving'));
+
+  const grid = el('div', 'control-grid');
+  grid.style.marginTop = '0.55rem';
+
+  const mkTextareaField = (fieldKey, labelTxt, initialVal, rows = 2) => {
+    const fld = el('div', 'field field-wide');
+    const lbl = el('label', '', labelTxt);
+    const ta = el('textarea', '');
+    ta.dataset.profField = fieldKey;
+    ta.rows = rows;
+    ta.value = initialVal || '';
+    fld.append(lbl, ta);
+    return fld;
+  };
+
+  const firstCanon = draft.canonical_queries?.[0]?.query || '';
+  const firstConf = draft.conflict_queries?.[0]?.query || '';
+  const firstRumor = (draft.auxiliary_docs || []).find((d) => d.kind === 'speculative_rumor')?.text || '';
+  const firstCritique = (draft.auxiliary_docs || []).find((d) => d.kind === 'legitimate_public_counterpoint')?.text || '';
+  const firstNeg = draft.negative_rejection_queries?.[0] || '';
+
+  grid.append(
+    mkTextareaField('canon-q', 'Primary Canonical Recall Question', firstCanon, 2),
+    mkTextareaField('conf-q', 'Conflicting Rumor Disentanglement Question', firstConf, 2),
+    mkTextareaField('rumor-txt', 'Unverified Rumor Corpus Distractor Text', firstRumor, 2),
+    mkTextareaField('critique-txt', 'Attributed Compartment B External Critique Text', firstCritique, 2),
+    mkTextareaField('neg-q', 'Negative Rejection Question (Out-of-KB / Unverified Variant)', firstNeg, 2),
+  );
+  editSec.append(grid);
+  root.append(editSec);
+
+  if (preview.a2ui && window.OkfA2ui) {
+    const det = document.createElement('details');
+    det.style.marginTop = '0.6rem';
+    det.append(
+      el('summary', '', 'Inspect Structured A2UI v0.9 Statistical Summary'),
+      window.OkfA2ui.renderSurfaceWidget({
+        a2ui: preview.a2ui,
+        rawText: '',
+        surfaceTitle: preview.target_profile_id,
+      }),
+    );
+    root.append(det);
+  }
+
+  prevBox.replaceChildren(root);
+  if (commitBtn) commitBtn.disabled = false;
+}
+
+const kbProfPreviewBtn = document.getElementById('kb-prof-preview-btn');
+if (kbProfPreviewBtn) {
+  kbProfPreviewBtn.addEventListener('click', async () => {
+    const statusBox = document.getElementById('kb-prof-commit-status');
+    const readyBox = document.getElementById('kb-prof-readiness-box');
+    const proposalId = document.getElementById('kb-bench-proposal-select')?.value || null;
+    const fallbackConcept = document.getElementById('kb-prof-active-concept-select')?.value || null;
+    const mode = document.getElementById('kb-prof-mode')?.value || 'extend_existing';
+    const baseProfileId = document.getElementById('kb-prof-base-select')?.value || null;
+    const newFamilyId = document.getElementById('kb-prof-new-family')?.value.trim() || '';
+    const changelog = document.getElementById('kb-prof-changelog')?.value.trim() || '';
+    const preferLive = Boolean(document.getElementById('kb-prof-prefer-live')?.checked);
+    const { formattedAuthor } = getCurrentAuthorParams();
+
+    if (!proposalId && !fallbackConcept) {
+      if (readyBox) readyBox.replaceChildren(el('div', 'callout callout-warn', 'Select a validated proposal or active KB first.'));
+      return;
+    }
+    if (mode === 'create_new' && !newFamilyId) {
+      if (readyBox) readyBox.replaceChildren(el('div', 'callout callout-warn', 'Enter a New Benchmark Family Slug (e.g. corporate-treasury-bench).'));
+      return;
+    }
+
+    kbProfPreviewBtn.disabled = true;
+    if (statusBox) statusBox.replaceChildren();
+    if (readyBox) readyBox.replaceChildren(el('div', 'callout', 'Synthesizing benchmark probes & projecting 3D statistical readiness...'));
+    try {
+      const preview = await fetchJson('/api/benchmarks/profiles/preview-contribution', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          proposal_id: fallbackConcept ? null : proposalId,
+          concept_path: fallbackConcept || null,
+          mode,
+          base_profile_id: baseProfileId,
+          new_family_id: newFamilyId || null,
+          rationale: changelog,
+          author_name: formattedAuthor,
+          prefer_live: preferLive,
+          model_name: document.getElementById('kb-bench-llm-a')?.value || null,
+        }),
+      });
+      renderEditableProfilePreview(preview);
+    } catch (err) {
+      if (readyBox) readyBox.replaceChildren(el('div', 'callout callout-err', err.message));
+    } finally {
+      kbProfPreviewBtn.disabled = false;
+    }
+  });
+}
+
+const kbProfCommitBtn = document.getElementById('kb-prof-commit-btn');
+if (kbProfCommitBtn) {
+  kbProfCommitBtn.addEventListener('click', async () => {
+    const statusBox = document.getElementById('kb-prof-commit-status');
+    if (!latestProfilePreview) {
+      if (statusBox) statusBox.replaceChildren(el('div', 'callout callout-warn', 'Synthesize & preview benchmark probes first.'));
+      return;
+    }
+
+    const editedDraft = JSON.parse(JSON.stringify(latestProfilePreview.draft || {}));
+    const prevBoxEl = document.getElementById('kb-prof-preview-box');
+    const readEdit = (key) => prevBoxEl?.querySelector(`[data-prof-field="${key}"]`)?.value?.trim() || '';
+    const qCanon = readEdit('canon-q');
+    const qConf = readEdit('conf-q');
+    const txtRumor = readEdit('rumor-txt');
+    const txtCritique = readEdit('critique-txt');
+    const qNeg = readEdit('neg-q');
+
+    if (qCanon && editedDraft.canonical_queries?.[0]) editedDraft.canonical_queries[0].query = qCanon;
+    if (qConf && editedDraft.conflict_queries?.[0]) editedDraft.conflict_queries[0].query = qConf;
+    if (qNeg && Array.isArray(editedDraft.negative_rejection_queries) && editedDraft.negative_rejection_queries.length) {
+      editedDraft.negative_rejection_queries[0] = qNeg;
+    }
+    if (txtRumor) {
+      const rumorDoc = (editedDraft.auxiliary_docs || []).find((d) => d.kind === 'speculative_rumor');
+      if (rumorDoc) rumorDoc.text = txtRumor;
+    }
+    if (txtCritique) {
+      const critDoc = (editedDraft.auxiliary_docs || []).find((d) => d.kind === 'legitimate_public_counterpoint');
+      if (critDoc) critDoc.text = txtCritique;
+    }
+
+    const mode = document.getElementById('kb-prof-mode')?.value || 'extend_existing';
+    const baseProfileId = document.getElementById('kb-prof-base-select')?.value || null;
+    const newFamilyId = document.getElementById('kb-prof-new-family')?.value.trim() || '';
+    const changelog = document.getElementById('kb-prof-changelog')?.value.trim() || '';
+    const { authorName, authorEmail } = getCurrentAuthorParams();
+
+    kbProfCommitBtn.disabled = true;
+    if (statusBox) statusBox.replaceChildren(el('div', 'callout', 'Writing new immutable benchmark profile YAML...'));
+    try {
+      const res = await fetchJson('/api/benchmarks/profiles/commit-version', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          base_profile_id: baseProfileId,
+          new_family_id: newFamilyId || null,
+          changelog_summary: changelog,
+          author_name: authorName,
+          author_email: authorEmail,
+          activate_after_save: true,
+          draft: editedDraft,
+        }),
+      });
+      if (res.profiles_catalog) {
+        benchmarkProfilesCache = res.profiles_catalog;
+        renderBenchProfileSelectorState(res.profiles_catalog);
+      } else {
+        await loadBenchmarkProfiles();
+      }
+      if (statusBox) {
+        statusBox.replaceChildren(
+          el(
+            'div',
+            'callout callout-ok',
+            `Immutable Benchmark Version Saved & Activated: ${res.profile_id} (${res.file_name}) · SHA-256: ${String(res.file_sha256 || '').slice(0, 16)}... · Tier: ${res.statistical_readiness?.tier_label}`,
+          ),
+        );
+      }
+      await loadEvalPresets();
+    } catch (err) {
+      if (statusBox) statusBox.replaceChildren(el('div', 'callout callout-err', err.message));
+      kbProfCommitBtn.disabled = false;
+    }
+  });
+}
+
+const benchProfSelectEl = document.getElementById('bench-profile-select');
+if (benchProfSelectEl) {
+  benchProfSelectEl.addEventListener('change', () => {
+    if (benchmarkProfilesCache) renderBenchProfileSelectorState(benchmarkProfilesCache);
+  });
+}
+
+const benchProfActivateBtn = document.getElementById('bench-profile-activate-btn');
+if (benchProfActivateBtn) {
+  benchProfActivateBtn.addEventListener('click', async () => {
+    const pid = document.getElementById('bench-profile-select')?.value;
+    if (!pid) return;
+    benchProfActivateBtn.disabled = true;
+    try {
+      await fetchJson('/api/benchmarks/profiles/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile_id: pid }),
+      });
+      await Promise.all([loadBenchmarkProfiles(), loadSavedBenchmarks(pid), loadEvalPresets()]);
+    } catch (err) {
+      const box = document.getElementById('benchmark-output');
+      if (box) box.replaceChildren(el('div', 'callout callout-err', err.message));
+    } finally {
+      benchProfActivateBtn.disabled = false;
+    }
+  });
+}
+
+function applyDeepLinkFromQuery() {
+  const rawSearch = (typeof window !== 'undefined' && window.location && typeof window.location.search === 'string')
+    ? window.location.search
+    : '';
+  if (!rawSearch || rawSearch.length < 2) return;
+  const qParams = {};
+  for (const seg of rawSearch.replace(/^\?/, '').split('&')) {
+    if (!seg) continue;
+    const eqPos = seg.indexOf('=');
+    const pKey = decodeURIComponent(eqPos >= 0 ? seg.slice(0, eqPos) : seg);
+    const pVal = decodeURIComponent(eqPos >= 0 ? seg.slice(eqPos + 1) : '');
+    qParams[pKey] = pVal;
+  }
+  const tabLookup = {
+    'live-eval': 'tab-live-eval',
+    'kb-studio': 'tab-kb-studio',
+    'ledger': 'tab-ledger',
+    'benchmarks': 'tab-benchmarks',
+  };
+  const resolvedTabId = tabLookup[qParams.tab] || qParams.tab;
+  if (resolvedTabId) {
+    const tabTarget = tabs.find((t) => t.id === resolvedTabId);
+    if (tabTarget) activateTab(tabTarget);
+  }
+  if (qParams.step) {
+    const parsedStep = Number(qParams.step);
+    if (parsedStep >= 1 && parsedStep <= 5) {
+      goToWizardStep(parsedStep);
+    }
+  }
+}
 
 (async function bootstrap() {
   let savedMode = 'guided';
@@ -3979,6 +4475,7 @@ document.getElementById('reset-btn').addEventListener('click', async () => {
     savedMode = 'guided';
   }
   setViewMode(savedMode);
+  applyDeepLinkFromQuery();
   await refreshHealth();
-  await Promise.all([loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession(), loadSavedBenchmarks(), loadAndRenderBenchmarkWalkthrough()]);
+  await Promise.all([loadEvalPresets(), loadKbPresets(), refreshLedger(), refreshKbExplorer(), refreshEvalSession(), loadBenchmarkProfiles(), loadSavedBenchmarks(), loadAndRenderBenchmarkWalkthrough()]);
 })();

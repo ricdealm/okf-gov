@@ -42,6 +42,40 @@ def normalize_vertex_anthropic_model(model_name: str) -> str:
     return cleaned
 
 
+def _build_usage_metadata(
+    prompt_tokens: int, output_tokens: int
+) -> types.GenerateContentResponseUsageMetadata:
+    """Construct Gemini-compatible usage metadata so ADK telemetry never warns on missing counts."""
+    p_tok = max(1, int(prompt_tokens))
+    o_tok = max(1, int(output_tokens))
+    return types.GenerateContentResponseUsageMetadata(
+        prompt_token_count=p_tok,
+        candidates_token_count=o_tok,
+        total_token_count=p_tok + o_tok,
+    )
+
+
+def _estimate_request_prompt_tokens(llm_request: LlmRequest) -> int:
+    """Estimate prompt token count from request system instruction and content parts."""
+    total_chars = 0
+    sys_inst = getattr(getattr(llm_request, "config", None), "system_instruction", None)
+    if sys_inst:
+        total_chars += len(str(sys_inst))
+    for content in llm_request.contents or []:
+        for part in content.parts or []:
+            if getattr(part, "text", None):
+                total_chars += len(part.text)
+            elif getattr(part, "function_call", None):
+                total_chars += len(str(part.function_call.name or "")) + len(
+                    json.dumps(part.function_call.args or {}, ensure_ascii=False)
+                )
+            elif getattr(part, "function_response", None):
+                total_chars += len(str(part.function_response.name or "")) + len(
+                    json.dumps(part.function_response.response or {}, ensure_ascii=False)
+                )
+    return max(1, total_chars // 4)
+
+
 class OkfDeterministicLlm(BaseLlm):
     """Lightweight unit-test state-machine ``BaseLlm`` for offline non-LLM ADK plumbing tests.
 
@@ -97,16 +131,20 @@ class OkfDeterministicLlm(BaseLlm):
             last_content
             and any(getattr(p, "function_response", None) is not None for p in (last_content.parts or []))
         )
+        prompt_toks = _estimate_request_prompt_tokens(llm_request)
 
         if has_tools and not last_has_fr and self.tool_selector is not None:
             selected = self.tool_selector(llm_request)
             if selected is not None:
                 tool_name, tool_args = selected
+                out_toks = max(1, (len(tool_name) + len(json.dumps(tool_args, ensure_ascii=False))) // 4)
                 yield LlmResponse(
                     content=types.Content(
                         role="model",
                         parts=[types.Part.from_function_call(name=tool_name, args=tool_args)],
                     ),
+                    model_version=self.model,
+                    usage_metadata=_build_usage_metadata(prompt_toks, out_toks),
                     partial=False,
                     turn_complete=True,
                 )
@@ -115,15 +153,19 @@ class OkfDeterministicLlm(BaseLlm):
         if has_tools and not last_has_fr and self.tool_selector is None:
             first_tool = next(iter(llm_request.tools_dict.keys()))
             user_text = self._latest_user_text(llm_request)
+            tool_args = {"input_text": user_text}
+            out_toks = max(1, (len(first_tool) + len(json.dumps(tool_args, ensure_ascii=False))) // 4)
             yield LlmResponse(
                 content=types.Content(
                     role="model",
                     parts=[
                         types.Part.from_function_call(
-                            name=first_tool, args={"input_text": user_text}
+                            name=first_tool, args=tool_args
                         )
                     ],
                 ),
+                model_version=self.model,
+                usage_metadata=_build_usage_metadata(prompt_toks, out_toks),
                 partial=False,
                 turn_complete=True,
             )
@@ -136,11 +178,14 @@ class OkfDeterministicLlm(BaseLlm):
         else:
             text_out = self._latest_user_text(llm_request)
 
+        out_toks = max(1, len(text_out) // 4)
         yield LlmResponse(
             content=types.Content(
                 role="model",
                 parts=[types.Part.from_text(text=text_out)],
             ),
+            model_version=self.model,
+            usage_metadata=_build_usage_metadata(prompt_toks, out_toks),
             partial=False,
             turn_complete=True,
         )
@@ -237,8 +282,16 @@ class OpenAICompatibleLocalLlm(BaseLlm):
         if not parts:
             parts.append(types.Part.from_text(text=""))
 
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        est_prompt = _estimate_request_prompt_tokens(llm_request)
+        est_out = max(1, len(str(choice.get("content") or "")) // 4)
+        p_toks = int(usage.get("prompt_tokens") or est_prompt)
+        o_toks = int(usage.get("completion_tokens") or est_out)
+
         yield LlmResponse(
             content=types.Content(role="model", parts=parts),
+            model_version=str(data.get("model") or self.model),
+            usage_metadata=_build_usage_metadata(p_toks, o_toks),
             partial=False,
             turn_complete=True,
         )

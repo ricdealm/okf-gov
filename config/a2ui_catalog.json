@@ -1,0 +1,73 @@
+{
+  "version": "v0.9",
+  "catalogId": "urn:okf-gov:a2ui:catalog:v0.9",
+  "title": "OKF-Gov Trusted A2UI v0.9 Component Catalog",
+  "description": "Declarative UI component catalog compiled deterministically by OKF-Gov backends and rendered by the trusted Web Console DOM renderer.",
+  "components": {
+    "Column": {
+      "category": "layout",
+      "description": "Vertical stack container referencing child component IDs.",
+      "properties": ["children", "gap"]
+    },
+    "Row": {
+      "category": "layout",
+      "description": "Horizontal flex/wrap container referencing child component IDs.",
+      "properties": ["children", "wrap", "align"]
+    },
+    "Card": {
+      "category": "container",
+      "description": "Structured section card with optional semantic tone and collapsible header.",
+      "properties": ["title", "subtitle", "tone", "children", "collapsible", "defaultOpen"]
+    },
+    "Tabs": {
+      "category": "container",
+      "description": "Tabbed view switcher referencing child component IDs.",
+      "properties": ["tabs"]
+    },
+    "List": {
+      "category": "layout",
+      "description": "Ordered or unordered list supporting nested sub-items via JSON Pointer binding.",
+      "properties": ["ordered", "itemsPath"]
+    },
+    "Text": {
+      "category": "display",
+      "description": "Formatted inline-Markdown-aware text block rendered via XSS-safe DOM nodes.",
+      "properties": ["text", "textPath", "variant"]
+    },
+    "Divider": {
+      "category": "display",
+      "description": "Horizontal visual section separator.",
+      "properties": []
+    },
+    "Callout": {
+      "category": "display",
+      "description": "Semantic highlight banner (verified, auxiliary, conflict, quarantined, info).",
+      "properties": ["tone", "title", "text", "textPath"]
+    },
+    "DataTable": {
+      "category": "domain",
+      "description": "Structured responsive data table bound to JSON Pointer rows with full-screen modal expansion.",
+      "properties": ["caption", "columns", "rowsPath", "expandable"]
+    },
+    "KeyValueGroup": {
+      "category": "domain",
+      "description": "Aligned key-value specification grid for policy parameters and frontmatter metadata.",
+      "properties": ["itemsPath"]
+    },
+    "ProvenanceBanner": {
+      "category": "domain",
+      "description": "Cryptographic Compartment A provenance & ledger attribution banner.",
+      "properties": ["domain", "deltaId", "effectiveFrom", "steward", "abstained"]
+    },
+    "MetricStrip": {
+      "category": "domain",
+      "description": "Compact row of evaluation metric & guardrail verdict pills.",
+      "properties": ["pillsPath"]
+    },
+    "CodeSurface": {
+      "category": "domain",
+      "description": "Expandable code, prompt, or Markdown source viewer with line-wrap and modal controls.",
+      "properties": ["label", "codePath", "wrap"]
+    }
+  }
+}

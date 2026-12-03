@@ -361,6 +361,25 @@ def render_evaluation_html(
     reranker_name = str(data.get("reranker_name", "not executed"))
     h1_validated = bool(data.get("h1_validated", False))
     h2_validated = bool(data.get("h2_validated", False))
+    stat_ready = data.get("statistical_readiness") or {}
+    stat_powered = stat_ready.get("statistically_powered", True) if stat_ready else True
+    profile_badge = (
+        f'<span class="meta-pill">Profile: <code>{_esc(data.get("profile_id", "enterprise-credit-alpha"))} '
+        f'(v{int(data.get("profile_version", 1))})</code> · {_esc(stat_ready.get("tier_label", "Preprint Grade"))}</span>'
+        if data
+        else ""
+    )
+    evaluator_banner_html = ""
+    if stat_ready and not stat_powered:
+        gaps_li = "".join(
+            f"<li>{_esc(g)}</li>" for g in (stat_ready.get("missing_requirements") or [])
+        )
+        evaluator_banner_html = (
+            '<div class="card" style="border-left:4px solid #b45309; background:#fffbeb; margin-bottom:1rem;">'
+            f'<h3 style="margin-top:0; color:#92400e;">Incubating / Evaluator Mode Notice ({_esc(stat_ready.get("tier_label", "Underpowered"))})</h3>'
+            "<p>Hypotheses <strong>H1</strong> and <strong>H2</strong> are locked to <code>UNDERPOWERED</code> until this benchmark family meets the minimum corpus breadth, bitemporal multi-version depth (v1 &rarr; v2), and stratified query power:</p>"
+            f"<ul>{gaps_li}</ul></div>"
+        )
 
     suites: list[dict[str, Any]] = list(data.get("suites", []))
     by_id = {s.get("suite_id"): s for s in suites}
@@ -1407,6 +1426,7 @@ def render_evaluation_html(
         <span class="meta-pill">Reranker: <code>{_esc(reranker_name)}</code></span>
         <span class="meta-pill">RAGAS Judge: <code>{_esc(ragas_judge_pill)}</code></span>
         <span class="meta-pill">Scale: <code>{concepts_count} concepts / {deltas_count} deltas / {queries_count} queries</code></span>
+        {profile_badge}
         {pytest_pill}
       </div>
     </div>
@@ -1430,6 +1450,7 @@ def render_evaluation_html(
     <main class="container">
     <!-- 1. EXECUTIVE SUMMARY -->
     <section id="summary">
+      {evaluator_banner_html}
       <div class="kpi-grid">
         <div class="kpi {'kpi-ok' if all_suites_ok else 'kpi-danger'}">
           <div class="kpi-label">Hypotheses H1 &amp; H2</div>

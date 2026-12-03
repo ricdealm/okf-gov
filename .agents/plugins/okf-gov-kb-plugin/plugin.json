@@ -1,0 +1,12 @@
+{
+  "name": "okf-gov-kb-plugin",
+  "displayName": "OKF-Gov KB & Benchmark Studio",
+  "version": "0.4.0",
+  "description": "Onboard governed OKF v0.2 knowledge bases (.pdf, .md, .txt) and mint immutable, statistically validated benchmark profile versions without overwriting prior baselines.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Onboard a PDF or Markdown document into the governed OKF v0.2 repository and run its readiness check",
+    "Extend the active benchmark profile with a newly created KB as a new immutable version",
+    "Create a new benchmark profile family and inspect its statistical readiness gaps"
+  ]
+}

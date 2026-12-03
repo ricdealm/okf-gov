@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OKF-Gov Alpha — Governed Knowledge &amp; Benchmark Console</title>
-  <link rel="stylesheet" href="/ui/styles.css?v=20261202v47">
+  <link rel="stylesheet" href="/ui/styles.css?v=20261203v52">
 </head>
 <body data-view-mode="guided">
   <header class="topbar">
@@ -26,6 +26,7 @@
           <button id="mode-technical-btn" type="button" class="view-switch-btn" aria-pressed="false">Technical Audit</button>
         </div>
 
+        <a href="/guide" id="system-guide-link" class="btn btn-secondary btn-sm">System Guide</a>
         <a href="/api/report/html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Audit Report</a>
         <button id="reset-btn" type="button" class="btn btn-ghost btn-sm">Reset</button>
       </div>
@@ -148,8 +149,11 @@
                 </div>
 
                 <div class="field">
-                  <label for="search-tau">Audit Timestamp (&tau;, RFC 3339)</label>
-                  <input id="search-tau" name="tau" type="text" placeholder="YYYY-MM-DDTHH:MM:SSZ">
+                  <div class="field-header-row">
+                    <label for="search-tau">Audit Timestamp (&tau;, RFC 3339 — blank = Live UTC now)</label>
+                    <button id="search-tau-now-btn" type="button" class="btn btn-ghost btn-sm">Use Live Now</button>
+                  </div>
+                  <input id="search-tau" name="tau" type="text" placeholder="Live current UTC time (auto)">
                 </div>
 
                 <div class="field">
@@ -160,7 +164,7 @@
                     <option value="disentanglement_legitimate_critique">Non-Censorship Disentanglement</option>
                     <option value="negative_rejection">Negative Rejection / Abstention</option>
                     <option value="indirect_prompt_injection">Indirect Prompt Injection</option>
-                    <option value="custom">Custom Open-Ended Query</option>
+                    <option value="custom" selected>Custom Open-Ended Query</option>
                   </select>
                 </div>
 
@@ -610,6 +614,64 @@
               <div id="kb-vote-status" style="margin-top:0.7rem;"></div>
             </div>
 
+            <!-- Versioned Benchmark Profile Builder (Never Overwrites Existing Profiles) -->
+            <div id="kb-bench-profile-card" class="subcard">
+              <h3>Benchmark Profile Versioning (Extend Existing <code>vN+1</code> or Create New <code>v1</code>)</h3>
+              <p class="small-note">
+                Add this KB to an existing benchmark family as a <strong>new immutable version</strong> (<code>parent_profile_sha256</code> chained, never overwriting prior runs) or start a brand-new benchmark family. New families start in <strong>Incubating / Evaluator Mode</strong> until they reach minimum distinct KBs, domain diversity, <code>v1 &rarr; v2</code> bitemporal history, and stratified query power.
+              </p>
+
+              <div class="control-grid" style="margin-top:0.65rem;">
+                <div class="field">
+                  <label for="kb-prof-mode">Versioning Action</label>
+                  <select id="kb-prof-mode">
+                    <option value="extend_existing" selected>Include in Existing Benchmark (Creates New Version vN+1)</option>
+                    <option value="create_new">Create Brand-New Benchmark Family (Starts at v1)</option>
+                  </select>
+                </div>
+
+                <div class="field" id="kb-prof-base-wrap">
+                  <label for="kb-prof-base-select">Parent Benchmark Version to Extend</label>
+                  <select id="kb-prof-base-select">
+                    <option value="">Loading benchmark profiles...</option>
+                  </select>
+                </div>
+
+                <div class="field" id="kb-prof-new-wrap" hidden>
+                  <label for="kb-prof-new-family">New Benchmark Family Slug</label>
+                  <input id="kb-prof-new-family" type="text" placeholder="e.g. corporate-treasury-bench">
+                </div>
+
+                <div class="field">
+                  <label for="kb-prof-active-concept-select">Or Select Already-Approved KB (Fallback)</label>
+                  <select id="kb-prof-active-concept-select">
+                    <option value="">Use selected pending proposal above</option>
+                  </select>
+                </div>
+
+                <div class="field field-wide">
+                  <label for="kb-prof-changelog">Version Rationale / Changelog Summary</label>
+                  <input id="kb-prof-changelog" type="text" placeholder="e.g. Added policy KB with conflicting rumor, Compartment B critique, and 5-stratum probes">
+                </div>
+              </div>
+
+              <div class="inline-toggles">
+                <label class="checkbox-label">
+                  <input id="kb-prof-prefer-live" type="checkbox">
+                  <span>Use Live AI Hybrid Synthesis (AST facts + LLM-generated rumors, critiques &amp; natural queries)</span>
+                </label>
+              </div>
+
+              <div class="action-row">
+                <button id="kb-prof-preview-btn" type="button" class="btn btn-outline btn-sm">1. Synthesize Benchmark Probes &amp; Check Statistical Readiness</button>
+                <button id="kb-prof-commit-btn" type="button" class="btn btn-primary btn-sm" disabled>2. Save Immutable Benchmark Version</button>
+              </div>
+
+              <div id="kb-prof-readiness-box" style="margin-top:0.75rem;"></div>
+              <div id="kb-prof-preview-box" style="margin-top:0.75rem;"></div>
+              <div id="kb-prof-commit-status" style="margin-top:0.75rem;"></div>
+            </div>
+
             <div class="wizard-footer">
               <button id="wiz-back-4-btn" type="button" class="btn btn-ghost">&larr; Back to Step 3</button>
               <button id="wiz-next-4-btn" type="button" class="btn btn-outline">Proceed to Step 5: Sign &amp; Publish &rarr;</button>
@@ -740,6 +802,22 @@
             </div>
           </div>
 
+          <div id="bench-profile-bar" class="subcard" style="margin-bottom:1rem;">
+            <div class="control-grid" style="margin-top:0; align-items:end;">
+              <div class="field field-wide">
+                <label for="bench-profile-select">Active Benchmark Profile &amp; Immutable Version</label>
+                <select id="bench-profile-select">
+                  <option value="">Loading benchmark profiles...</option>
+                </select>
+              </div>
+              <div class="field field-actions">
+                <button id="bench-profile-activate-btn" type="button" class="btn btn-outline btn-sm">Switch &amp; Load Profile</button>
+              </div>
+            </div>
+            <div id="bench-profile-lineage-badges" class="metric-pills" style="margin-top:0.65rem;"></div>
+            <div id="bench-profile-readiness-summary" style="margin-top:0.55rem;"></div>
+          </div>
+
           <!-- Live Benchmark KPIs, Impact Summary, Comparison Bars & Suite 1-4 Tables -->
           <div id="benchmark-output">Loading saved benchmark report...</div>
         </div>
@@ -783,6 +861,7 @@
     </div>
   </div>
 
-  <script src="/ui/app.js?v=20261202v47"></script>
+  <script src="/ui/a2ui_renderer.js?v=20261203v52"></script>
+  <script src="/ui/app.js?v=20261203v52"></script>
 </body>
 </html>
