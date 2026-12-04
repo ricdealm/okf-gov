@@ -604,7 +604,7 @@ for path in candidate_paths:
               </div>
             </div>
             <div class="callout">
-              <strong>Design Nuance — Why <code>block_on_sdp: false</code> in Google Cloud Model Armor:</strong> Governed OKF provenance banners legitimately contain Steward emails and corporate identifiers (e.g., <code>steward-board@acme-corp.org</code>). Setting <code>block_on_sdp: false</code> records Cloud DLP Sensitive Data Protection (SDP) tags as <em>informational</em> telemetry while blocking strictly on genuine security threats (<code>pi_and_jailbreak</code>, <code>malicious_uris</code>, <code>rai</code>, <code>csam</code>).
+              <strong>Zero Vendor Lock-In &amp; <code>block_on_sdp: false</code> Nuance:</strong> While this reference prototype executes on the <strong>Gemini Enterprise Agent Platform</strong> and instantiates <strong>Google Cloud Model Armor</strong>, <code>PromptGuardProvider</code> is strictly vendor-neutral&mdash;organizations can hot-swap OpenAI-compatible classifiers (Llama Guard, ShieldGemma), HTTP security webhooks (e.g., Lakera Guard), or local heuristics via <code>config/llm_config.yaml</code>. When using Model Armor, setting <code>block_on_sdp: false</code> keeps Cloud DLP Sensitive Data Protection (SDP) tags on legitimate public Steward emails (e.g., <code>steward-board@acme-corp.org</code>) as <em>informational</em> telemetry while blocking strictly on genuine security threats (<code>pi_and_jailbreak</code>, <code>malicious_uris</code>, <code>rai</code>, <code>csam</code>).
             </div>
           </div>
 
@@ -647,9 +647,9 @@ for path in candidate_paths:
           </div>
 
           <div class="panel-card" data-guide-section>
-            <h2 id="arch-a2ui-publish">2.6 Feature Deep-Dive: Deterministic A2UI v0.9 Surfaces &amp; Atomic Git PR Publishing</h2>
+            <h2 id="arch-a2ui-publish">2.6 Feature Deep-Dive: Optional A2UI v0.9 Inspection Surfaces &amp; Git-Host Agnostic Atomic Publishing</h2>
             <p>
-              To render rich tables, key-value clauses, provenance banners, and conflict cards safely in the browser without trusting arbitrary HTML or markdown-injected scripts, <code>src/okf_gov/core/a2ui.py</code> deterministically compiles markdown blocks into validated <strong>Google A2UI v0.9</strong> component payloads rendered via safe DOM APIs in <code>ui/a2ui_renderer.js</code>. Once approved in Step 5, <code>src/okf_gov/artifacts/publisher.py</code> builds an atomic changeset committing the pure concept Markdown, <code>.okf/ledger.jsonl</code>, <code>.okf/history/&lt;sha256&gt;.md</code>, <code>index.md</code>, and <code>log.md</code> simultaneously to disk, as a downloadable <code>.zip</code> governance bundle, or as a server-side GitHub Pull Request / GitLab Merge Request via <code>OKF_GOV_GIT_TOKEN</code>.
+              In production deployments, OKF-Gov operates primarily as an upstream grounding layer returning structured, provenance-verified payloads directly to consuming AI agents, MCP tools, or LLMs (which themselves decide whether to render A2UI or another UI for end users). To facilitate human architectural inspection, auditing, and testing in the Studio console without trusting arbitrary HTML, <code>src/okf_gov/core/a2ui.py</code> optionally compiles markdown blocks into validated <strong>Google A2UI v0.9</strong> component payloads rendered via safe DOM APIs in <code>ui/a2ui_renderer.js</code>. Once approved in Step 5, <code>src/okf_gov/artifacts/publisher.py</code> builds an atomic changeset committing the pure concept Markdown, <code>.okf/ledger.jsonl</code>, <code>.okf/history/&lt;sha256&gt;.md</code>, <code>index.md</code>, and <code>log.md</code> simultaneously to local disk, as a portable air-gapped <code>.zip</code> bundle, or as a server-side Pull/Merge Request across GitHub, GitLab, or any Git host via <code>OKF_GOV_GIT_TOKEN</code>.
             </p>
           </div>
 
@@ -760,6 +760,54 @@ for path in candidate_paths:
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <div class="panel-card" data-guide-section>
+            <h2 id="arch-design-rationale">2.9 Architectural Design Rationale &amp; Trade-Offs (Preprint Section 3.4)</h2>
+            <p class="muted">
+              Every engineering choice in OKF-Gov balances strict cryptographic verifiability against operational simplicity, zero vendor lock-in, and real-world enterprise adoption. Below are the 15 core design decisions organized into four dimensions.
+            </p>
+
+            <div class="guide-2col">
+              <div class="subcard">
+                <h3>1. Storage, Cryptography &amp; Key Lifecycle</h3>
+                <ul>
+                  <li><strong>File-Based Canonical Truth + Disposable SQLite Acceleration:</strong> Plain repository files (<code>.md</code>, <code>.okf/ledger.jsonl</code>, <code>.okf/history/</code>) are the sole Source of Truth. Embedded SQLite is strictly a disposable local accelerator across three caches: <code>EphemeralTemporalIndex</code> (in-memory <code>:memory:</code> B-tree for $O(\log D)$ bitemporal lookups), <code>.okf_cache/embeddings.sqlite</code> (WAL + LRU dense vector cache), and <code>.okf_cache/prompt_guard.sqlite</code> (guardrail verdict cache, never caching fallback errors). Deleting all SQLite files causes zero data or audit loss.</li>
+                  <li><strong>Full Content-Addressed Snapshots Over Diffs:</strong> Enterprise Markdown policies are only a few kilobytes; storing complete immutable snapshots named by <code>SHA-256</code> trades negligible disk space for $O(1)$ historical retrieval and standalone verification outside <code>.git/</code>.</li>
+                  <li><strong>Sidecar RFC 8785 JCS + Ed25519 Over Inline Signatures:</strong> Avoids frontmatter clutter, self-referential hash circularity, and cross-language JSON drift while keeping concept files 100% pure OKF v0.2.</li>
+                  <li><strong>Lightweight <code>.well-known</code> Key Manifests Over Heavyweight PKI:</strong> Publishing Ed25519 keys at <code>.well-known/okf-manifest.json</code> (TTL-cached and evaluated at each delta&rsquo;s <code>recorded_at</code>) enables key rotation and revocation for future writes without breaking historical Point-in-Time audits.</li>
+                </ul>
+              </div>
+
+              <div class="subcard">
+                <h3>2. Retrieval, Security &amp; Agent-First Integration</h3>
+                <ul>
+                  <li><strong>Markdown Link Traversal Over Graph Databases:</strong> Avoids dedicated graph servers and brittle LLM-generated Cypher queries while cutting prompt tokens by 50%+ via <code>index.md</code> and 1&ndash;2 hop relative links.</li>
+                  <li><strong>Dual-Compartment Disentanglement Over Filtering:</strong> Separating Compartment A (verified truth) from Compartment B (relevance-filtered auxiliary context) eliminates authoritative ambiguity without censoring valid customer critiques or drafts.</li>
+                  <li><strong>Deterministic Input Normalization &amp; Zero-Lock-In Guardrails:</strong> Local <code>core/security.py</code> enforces path confinement, safe YAML parsing, NFKC normalization, and homoglyph folding before external guardrails or LLMs run. Although this study runs on the <strong>Gemini Enterprise Agent Platform</strong> and <strong>Google Cloud Model Armor</strong>, both layers swap via configuration with zero vendor lock-in.</li>
+                  <li><strong>Agent-First Payload Delivery (Optional A2UI Inspection):</strong> OKF-Gov returns structured provenance payloads directly to consuming AI agents, MCP tools, or LLMs; user-facing UI rendering (such as A2UI) belongs to those downstream agents. The Studio&rsquo;s A2UI v0.9 renderer is optional and exists solely for human inspection and testing.</li>
+                </ul>
+              </div>
+
+              <div class="subcard">
+                <h3>3. Governance, Tooling &amp; Organizational Adoption</h3>
+                <ul>
+                  <li><strong>Deterministic AST, CEL &amp; Template-Locked Indexes Over LLM Judges:</strong> Prevents silent false negatives from probabilistic LLM approvers and closes Tier A privilege-escalation loopholes by locking <code>index.md</code> to <code>IndexTemplateSpec</code> (edits to <code>.okf/index_template.yaml</code> escalate fail-closed to Tier B).</li>
+                  <li><strong>Google ADK Workflow Agents Without Framework Lock-In:</strong> OKF-Gov&rsquo;s format and validators work with any agent framework (LangGraph, CrewAI, AutoGen, LlamaIndex, or direct MCP servers). <code>google-adk</code> was selected for the reference prototype for deterministic <code>SequentialAgent</code> ordering and multi-provider <code>BaseLlm</code> wrapping.</li>
+                  <li><strong>Portable Agent Plugin Alongside CLI &amp; Web Studio:</strong> Packaging governance rules (<code>AGENTS.md</code>) and onboarding/benchmarking skills in <code>.agents/plugins/okf-gov-kb-plugin</code> enforces Bounded Autonomy directly inside modern agentic coding assistants.</li>
+                  <li><strong>Git-Host Agnostic Publishing + Hybrid Git Identity + Readiness Vote:</strong> Works across GitHub, GitLab, any Git server, local disk, or air-gapped <code>.zip</code> bundles; Hybrid Git Identity (SSO business author + least-privilege bot committer) and Single-KB Readiness with mandatory human voting enable business curation while counteracting automation bias.</li>
+                </ul>
+              </div>
+
+              <div class="subcard">
+                <h3>4. Portability, Configuration &amp; Reproducible Benchmarking</h3>
+                <ul>
+                  <li><strong>Externalized Zero-Hardcoding Configuration &amp; Secret Isolation:</strong> All domains, keys, models, and guardrails live in <code>config/okf_gov.yaml</code> and <code>config/llm_config.yaml</code> with <code>${ENV_VAR}</code> interpolation (zero secrets in YAML, enforced by static anti-hardcoding tests), allowing any organization to adopt the codebase without source edits.</li>
+                  <li><strong>Zero-Cloud-Cost Offline Verification for CI &amp; Auditing:</strong> Ed25519 verification, SHA-256 hash chains, bitemporal $\tau$ reconstruction, AST gating, and CEL attestation run 100% locally without network RPCs, with an explicitly labeled offline mode for air-gapped CI.</li>
+                  <li><strong>Domain-Extensible, Write-Once Benchmark Profiles + 3D Gate:</strong> Organizations can create or extend custom YAML profiles under strict immutability (<code>vN &rarr; vN+1</code> chained via <code>parent_profile_sha256</code>) and a 3D statistical readiness gate, ensuring domain adaptability without losing longitudinal comparability or statistical honesty.</li>
+                </ul>
+              </div>
             </div>
           </div>
         </section>

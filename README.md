@@ -1,8 +1,8 @@
-# OKF-Gov (Alpha — `v0.4.0` / `v4.3`)
+# OKF-Gov (Alpha — `v0.4.0` / `v4.4`)
 
 **OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture extending the **Open Knowledge Format (OKF v0.2)** without sacrificing its *"just Markdown, just files"* philosophy.
 
-It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Grounding: Engineering Verifiable Enterprise Single Sources of Truth"*, running **Cloud-first** across multiple LLMs and embeddings (Vertex AI / Agents Platform including Gemini & Anthropic models, Gemini API, and local OpenAI-compatible endpoints) via **Google ADK (`google-adk`)**, with pluggable prompt/response security guardrails (**Google Cloud Model Armor** + alternatives) and end-to-end Web Console workflows.
+It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Grounding: Engineering Verifiable Enterprise Single Sources of Truth"*, running **Cloud-first** across multiple LLMs and embeddings (**Gemini Enterprise Agent Platform** including Gemini & Anthropic models, Gemini API, and local OpenAI-compatible endpoints — zero vendor lock-in) via **Google ADK (`google-adk`)**, with pluggable prompt/response security guardrails (instantiated with **Google Cloud Model Armor** in this reference setup, interchangeable with any equivalent guardrail tool) and end-to-end Web Console workflows.
 
 ---
 
@@ -24,7 +24,7 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
   3. **Stage 3 — Pluggable Re-Ranking & Negative Rejection:** Cloud-first `AgentsPlatformBatchReranker` and `EmbeddingSimilarityReranker`, plus deterministic `offline_lexical_fallback` for zero-network unit tests.
 - **Pluggable Bidirectional Prompt & Response Guardrails (`src/okf_gov/core/prompt_guard.py`):**
   - Screens untrusted inputs/prompts (`:sanitizeUserPrompt`) and generated model responses (`:sanitizeModelResponse`) with persistent SQLite verdict caching (`PromptGuardCache`).
-  - Supports **Google Cloud Model Armor** (with `block_on_sdp: false` separating informational Cloud DLP SDP tags on provenance emails/public IDs from true security filter hits like `pi_and_jailbreak`, `malicious_uris`, `rai`, `csam`), OpenAI-compatible moderation/classifiers (Llama Guard, ShieldGemma), HTTP security webhooks (e.g., Lakera Guard v2), local deterministic heuristics, and custom Python plugin registration.
+  - Instantiated in this reference implementation with **Google Cloud Model Armor** (with `block_on_sdp: false` separating informational Cloud DLP SDP tags on provenance emails/public IDs from true security filter hits like `pi_and_jailbreak`, `malicious_uris`, `rai`, `csam`), and designed for zero lock-in — hot-swappable with OpenAI-compatible moderation/classifiers (Llama Guard, ShieldGemma), HTTP security webhooks (e.g., Lakera Guard v2), local deterministic heuristics, and custom Python plugin registration.
 - **Fail-Closed Bounded-Autonomy Ingestion + PDF Extraction (`src/okf_gov/governance/`, `artifacts/pdf_extractor.py`, `importer.py`):**
   - Extracts `.pdf`, `.md`, `.markdown`, and `.txt` source documents into pure OKF v0.2 Markdown drafts (`epistemic_status: proposed`, `verified: null`) via the 3-stage Google ADK workflow (`ParserAgent -> GraphLinkerAgent -> DeltaDispatcherAgent`).
   - Validates native OKF v0.2 `attester` predicates (`cel-python` and `json-schema`/`yaml-schema`) and routes changes through the deterministic AST **Tier A / Tier B Gate** (Tier A is strictly limited to structural/formatting/index maintenance; any new concept, prose, numeric, temporal, or link mutation escalates to Tier B human Steward signing).
@@ -32,6 +32,10 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
   - Evaluates any candidate KB in isolation (supporting multi-line custom evaluator questions `custom_queries` and simultaneous **Model A vs. Model B** LLM/Embedding comparisons) and records explicit human sign-off (`approved` / `needs_improvement`) before Steward ledger signing.
 - **Atomic Disk Persistence & Server-Side Git PR Publishing (`src/okf_gov/artifacts/publisher.py`, `git_pr_client.py`):**
   - Supports Dry-Run previews, `.zip` governance bundle downloads, Draft Proposal PRs, and Signed Full-Ledger GitHub Pull Requests / GitLab Merge Requests committing the concept Markdown, `.okf/ledger.jsonl`, `.okf/history/`, `index.md`, and `log.md` atomically via a least-privilege service bot (`OKF_GOV_GIT_TOKEN`) or per-request token override.
+- **Optional A2UI v0.9 Inspection & Testing Surfaces (`src/okf_gov/core/a2ui.py`, `config/a2ui_catalog.json`, `ui/a2ui_renderer.js`):**
+  - Not mandatory for production deployments: in general usage, OKF-Gov returns structured, provenance-verified payloads directly to consuming AI agents, agentic tools, or LLMs (which themselves may render A2UI or another UI when responding to human users). The bundled A2UI v0.9 compiler/renderer is included in the Studio solely to facilitate human inspection, auditing, and testing without `innerHTML`.
+- **Write-Once Immutable Versioned Benchmark Profiles & 3D Statistical Readiness Gate (`src/okf_gov/core/profile.py`, `src/okf_gov/evaluation/profile_builder.py`, `.agents/plugins/okf-gov-kb-plugin`):**
+  - Mints parent-chained immutable benchmark versions (`<family>__v<N>.yaml` via `parent_profile_sha256`) and gates statistical claims across `incubating_evaluator`, `statistically_valid`, and `preprint_grade`.
 
 ---
 
@@ -41,7 +45,25 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
 2. **Tab 2 — Create & Import KBs:** 5-step guided business wizard: **(1)** Upload PDF/Markdown/TXT -> **(2)** Destination folder & Ed25519 keys -> **(3)** AI extraction & 7 safety checks -> **(4)** Isolated Single-KB Readiness Benchmark (with multi-line custom questions & A/B model comparison) + Mandatory Human Vote -> **(5)** Steward Sign, Disk Save, GitHub/GitLab PR or `.zip` export & KB Explorer.
 3. **Tab 3 — Audit Ledger & Time-Travel:** Append-only 15-field RFC 8785 JCS ledger table, `.well-known/okf-manifest.json` inspector, `log.md` viewer, and $O(1)$ Point-in-Time ($\tau$) snapshot reconstructor.
 4. **Tab 4 — Benchmarks & Architecture:** Empirical Suites 1–4 scorecard with polarity-aware deltas, interactive 5-step Benchmark Execution Inspector (inputs, retrieved context, system prompts, Python code snippets, live execution, metric formulas), and Architecture Flow Guide.
-5. **System Guide (`/guide`):** Dedicated 4-tab end-to-end engineering, methodology, and onboarding guide (*Problem & Research Motivation*, *Technical Architecture & Core Features*, *Benchmark Methodology & Execution*, and *Creating & Onboarding New KBs*) with preprint and literature links, live workspace Appendix A hydration, instant cross-tab search, copyable CLI/YAML/Python examples, and direct deep-links back into Studio tabs and wizard steps (`/?tab=...&step=...`).
+5. **System Guide (`/guide`):** Dedicated 4-tab end-to-end engineering, methodology, and onboarding guide (*Problem & Research Motivation*, *Technical Architecture & Core Features* including **Section 2.9 Architectural Design Rationale & Trade-Offs**, *Benchmark Methodology & Execution*, and *Creating & Onboarding New KBs*) with preprint and literature links, live workspace Appendix A hydration, instant cross-tab search, copyable CLI/YAML/Python examples, and direct deep-links back into Studio tabs and wizard steps (`/?tab=...&step=...`).
+
+---
+
+## Architectural Design Rationale & Trade-Offs
+
+OKF-Gov separates portable file-based canonical truth from swappable runtime components so organizations can adopt it with zero vendor, framework, or Git-host lock-in (detailed further in Preprint Section 3.4 and `/guide` Section 2.9):
+
+1. **Storage, Cryptography & Key Lifecycle:**
+   - **Files as SSOT + Disposable SQLite Caches:** Plain repository files (`.md`, `.okf/ledger.jsonl`, `.okf/history/`) are the sole source of truth. Embedded SQLite is strictly a disposable local accelerator (`EphemeralTemporalIndex` in `:memory:` for $O(\log D)$ bitemporal lookups, `.okf_cache/embeddings.sqlite` in WAL mode, and `.okf_cache/prompt_guard.sqlite` for guardrail verdicts); deleting all SQLite files causes zero data or audit loss.
+   - **Full Content-Addressed Snapshots, Sidecar JCS + Ed25519, and `.well-known` Manifests:** Complete `SHA-256`-named snapshots guarantee $O(1)$ point-in-time reconstruction outside `.git/`; RFC 8785 JCS sidecar deltas keep concept files pure OKF v0.2; and TTL-cached `.well-known/okf-manifest.json` keys validated at `recorded_at` support key rotation/revocation without breaking historical audits.
+2. **Retrieval, Security & Agent-First Integration:**
+   - **Markdown Links & Dual-Compartment Disentanglement:** `index.md` + 1–2 hop relative links avoid brittle Cypher/graph-DB infrastructure, while Compartment A/B separation prevents authoritative ambiguity without censoring external critiques.
+   - **Local Normalization, Zero-Lock-In Guardrails & Optional A2UI Inspection:** `core/security.py` runs deterministic path confinement, safe YAML parsing, NFKC normalization, and homoglyph folding before external guardrails/LLMs. While this study uses the **Gemini Enterprise Agent Platform** and **Google Cloud Model Armor**, both swap via config without lock-in. OKF-Gov returns structured payloads directly to consuming AI agents, MCP tools, or LLMs; A2UI v0.9 is optional and used only in Studio for human inspection/testing.
+3. **Governance, Tooling & Organizational Adoption:**
+   - **Deterministic AST/CEL + Template-Locked Indexes:** Prevents silent false negatives from probabilistic LLM judges and closes Tier A escalation loopholes by locking `index.md` to `IndexTemplateSpec` (edits to `.okf/index_template.yaml` require Tier B).
+   - **Google ADK Without Framework Lock-In, Portable Agent Plugin & Git-Host Agnostic Publishing:** `google-adk` provides deterministic `SequentialAgent` workflows and multi-provider `BaseLlm` wrapping in this reference prototype, while the format works with any agent framework (LangGraph, CrewAI, AutoGen, MCP). Governance rules/skills are packaged as `.agents/plugins/okf-gov-kb-plugin`, and publishing supports GitHub, GitLab, any Git server, local disk, or air-gapped `.zip` bundles with Hybrid Git Identity and mandatory pre-signing readiness voting.
+4. **Portability, Configuration & Reproducible Benchmarking:**
+   - **Zero-Hardcoding Config, Offline CI Verification & Write-Once Benchmark Profiles:** All domains, keys, models, and guardrails live in `config/*.yaml` with `${ENV_VAR}` interpolation (zero secrets in YAML); all cryptographic, bitemporal, AST, and CEL verification runs 100% locally/offline with zero cloud cost; and custom domain benchmark profiles follow strict write-once versioning (`vN -> vN+1`) gated by the 3D statistical readiness check.
 
 ---
 
@@ -53,7 +75,7 @@ All organization identities, keys, publishing targets, LLM/embedding catalogs, a
 - **Optional Environment Variables:**
   - `OKF_GOV_GIT_TOKEN` — Service bot PAT for opening real GitHub/GitLab Pull Requests (never stored in YAML).
   - `OKF_GOV_API_TOKEN` — Optional bearer token protecting mutation endpoints when exposing the server beyond localhost.
-  - `GOOGLE_API_KEY` / `LOCAL_LLM_API_KEY` / `PROMPT_GUARD_API_KEY` / `PROMPT_GUARD_WEBHOOK_KEY` — Provider keys if using Gemini API, local Ollama/vLLM endpoints, or HTTP webhook guards instead of Vertex AI ADC.
+  - `GOOGLE_API_KEY` / `LOCAL_LLM_API_KEY` / `PROMPT_GUARD_API_KEY` / `PROMPT_GUARD_WEBHOOK_KEY` — Provider keys if using Gemini API, local Ollama/vLLM endpoints, or HTTP webhook guards instead of Gemini Enterprise Agent Platform ADC.
 
 ---
 
@@ -69,7 +91,7 @@ source .venv/bin/activate
 cp -n config/okf_gov.example.yaml config/okf_gov.yaml
 cp -n config/llm_config.example.yaml config/llm_config.yaml
 
-# Authenticate Google Cloud ADC for live Vertex AI LLMs, Embeddings, and Model Armor
+# Authenticate Google Cloud ADC for live Gemini Enterprise Agent Platform LLMs, Embeddings, and Model Armor
 gcloud auth application-default login
 ```
 
@@ -100,6 +122,10 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 
 # 4. Promote a staged .okf/proposals/<id>.json draft into full ledger + index.md + history
 .venv/bin/okf-gov promote-proposal --target ./my_okf_repo --proposal ./my_okf_repo/.okf/proposals/<id>.json
+
+# 5. List, inspect, or mint write-once versioned benchmark profiles
+.venv/bin/okf-gov benchmark-profile list
+.venv/bin/okf-gov benchmark-profile add-kb --kb policies/credit_tier_platinum.md --extend enterprise_credit_alpha
 ```
 
 ---
