@@ -30,6 +30,7 @@ import httpx
 
 from okf_gov.artifacts.builder import load_okf_bundle, verify_okf_bundle_on_disk
 from okf_gov.artifacts.importer import init_governed_repository
+from okf_gov.core.conformance import is_concept_markdown
 from okf_gov.core.config import (
     GitPublishingConfig,
     OkfRepositoryConfig,
@@ -341,11 +342,30 @@ def _materialize_bundle_to_temp_dir(bundle: LoadedOkfBundle, tmp_dir: Path) -> N
         bundle.manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
     )
 
-    if bundle.template_spec is not None and bundle.bundle_dir is not None:
-        tpl_src = bundle.bundle_dir / ".okf" / "index_template.yaml"
-        if tpl_src.exists():
-            (tmp_dir / ".okf").mkdir(parents=True, exist_ok=True)
-            (tmp_dir / ".okf" / "index_template.yaml").write_bytes(tpl_src.read_bytes())
+    if bundle.template_spec is not None:
+        tpl_dst = tmp_dir / ".okf" / "index_template.yaml"
+        tpl_src = (
+            bundle.bundle_dir / ".okf" / "index_template.yaml"
+            if bundle.bundle_dir is not None
+            else None
+        )
+        if tpl_src is not None and tpl_src.exists():
+            tpl_dst.parent.mkdir(parents=True, exist_ok=True)
+            tpl_dst.write_bytes(tpl_src.read_bytes())
+        else:
+            from okf_gov.core.index_builder import IndexTemplateSpec
+            import yaml as _yaml
+
+            if bundle.template_spec != IndexTemplateSpec():
+                tpl_dst.parent.mkdir(parents=True, exist_ok=True)
+                tpl_dst.write_text(
+                    _yaml.safe_dump(
+                        bundle.template_spec.model_dump(mode="json"),
+                        sort_keys=False,
+                        allow_unicode=True,
+                    ),
+                    encoding="utf-8",
+                )
 
     # Copy existing immutable history snapshots
     hist_dst = tmp_dir / ".okf" / "history"
@@ -729,7 +749,7 @@ async def _fetch_remote_base_bundle_async(
         nodes: dict[str, ConceptNode] = {}
         for rel in md_paths:
             raw_md = await _get_file_text(_prefix_subpath(sub, rel))
-            if raw_md is None:
+            if raw_md is None or not is_concept_markdown(raw_md):
                 continue
             latest = ledger.latest_governing_record(rel)
             node = parse_concept_markdown(

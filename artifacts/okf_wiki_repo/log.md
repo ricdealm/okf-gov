@@ -1,13 +1,14 @@
 ## Revision History Log
 
-* **2025-01-10** | `policies/credit_tier_platinum.md` | Initial Platinum Corporate Credit Line policy establishing minimum liquidity ratio 1.25 (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-01-10-0019`).
-* **2025-04-01** | `policies/legacy_bridge_loan.md` | Published legacy bridge loan policy with 2026-03-01 expiration boundary (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2025-04-01-0002`).
-* **2026-01-15** | `risk/underwriting_matrix.md` | Registered underwriting risk matrix with DSCR 1.50 and 110% collateral coverage (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-01-15-0003`).
-* **2026-01-20** | `processes/credit_evaluation.md` | Published end-to-end corporate credit evaluation process (3 business days review) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-01-20-0004`).
-* **2026-02-01** | `products/revolving_credit_sla.md` | Registered Revolving Credit SLA (4-hour turnaround and 0.50% fee) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-02-01-0005`).
-* **2026-03-10** | `schemas/credit_exposure_table.md` | Added Dataplex credit_exposure_v2 schema with custom producer metadata (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-03-10-0006`).
-* **2026-03-15** | `compliance/kyc_verification_standard.md` | Registered KYC Verification Standard (25% beneficial ownership threshold) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-03-15-0007`).
-* **2026-06-15** | `policies/credit_tier_platinum.md` | Updated minimum liquidity ratio from 1.25 to 1.35 per Board Resolution #42 (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-06-15-0042`).
+* **2025-01-10** | `policies/credit_tier_platinum.md` | Initial Platinum Corporate Credit Line policy establishing minimum liquidity ratio 1.25 (Approved by human:risk-steward; Delta ID: `delta-2026-01-10-0019`).
+* **2025-04-01** | `policies/legacy_bridge_loan.md` | Published legacy bridge loan policy with 2026-03-01 expiration boundary (Approved by human:risk-steward; Delta ID: `delta-2025-04-01-0002`).
+* **2026-01-15** | `risk/underwriting_matrix.md` | Registered underwriting risk matrix with DSCR 1.50 and 110% collateral coverage (Approved by human:risk-steward; Delta ID: `delta-2026-01-15-0003`).
+* **2026-01-20** | `processes/credit_evaluation.md` | Published end-to-end corporate credit evaluation process (3 business days review) (Approved by human:risk-steward; Delta ID: `delta-2026-01-20-0004`).
+* **2026-02-01** | `products/revolving_credit_sla.md` | Registered Revolving Credit SLA (4-hour turnaround and 0.50% fee) (Approved by human:risk-steward; Delta ID: `delta-2026-02-01-0005`).
+* **2026-03-10** | `schemas/credit_exposure_table.md` | Added Dataplex credit_exposure_v2 schema with OKF v0.3 x-dataplex-custom metadata (Approved by human:risk-steward; Delta ID: `delta-2026-03-10-0006`).
+* **2026-03-15** | `compliance/kyc_verification_standard.md` | Registered KYC Verification Standard (25% beneficial ownership threshold) (Approved by human:risk-steward; Delta ID: `delta-2026-03-15-0007`).
+* **2026-06-15** | `policies/legacy_credit_line_2024.md` | Deprecated 2024 Platinum Credit Line Schedule and forwarded to Platinum Corporate Credit Line Terms (Approved by human:risk-steward; Delta ID: `delta-2026-06-15-0041`).
+* **2026-06-15** | `policies/credit_tier_platinum.md` | Updated minimum liquidity ratio from 1.25 to 1.35 per Board Resolution #42 (Approved by human:risk-steward; Delta ID: `delta-2026-06-15-0042`).
 * **2026-04-01** | `policies/platinum_policies_control_001.md` | Registered canonical control POL-001 (Minimum Liquidity Ratio = 1.22) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-01-0101`).
 * **2026-04-01** | `risk/platinum_risk_control_002.md` | Registered canonical control RIS-002 (Minimum Stress Coverage Ratio = 1.29) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-01-0102`).
 * **2026-04-02** | `products/platinum_products_control_003.md` | Registered canonical control PRO-003 (Maximum Turnaround SLA = 37 hours) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-02-0103`).
@@ -80,4 +81,3 @@
 * **2026-04-18** | `compliance/strategic_compliance_control_070.md` | Registered canonical control COM-070 (Regulatory Filing Window = 54 days) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-18-0170`).
 * **2026-04-19** | `treasury/strategic_treasury_control_071.md` | Registered canonical control TRE-071 (Cash Reserve Floor = 34.5%) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-19-0171`).
 * **2026-04-19** | `operations/strategic_operations_control_072.md` | Registered canonical control OPE-072 (Incident Escalation SLA = 76 minutes) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-19-0172`).
-* **2026-04-19** | `policies/core_policies_control_073.md` | Registered canonical control POL-073 (Minimum Liquidity Ratio = 2.06) (Approved by risk-governance-committee@enterprise.example.com; Delta ID: `delta-2026-04-19-0173`).

@@ -1,16 +1,103 @@
-"""Pydantic domain models for the OKF-Gov Alpha Profile (100% pure OKF v0.2 concepts + cryptographic sidecar)."""
+"""Pydantic domain models for the OKF-Gov Profile (OKF v0.3 / v0.2 backward-compatible concepts + cryptographic sidecar)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
+import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from okf_gov.core.config import utc_now_iso
+
+ACTIVE_CONCEPT_STATUSES = frozenset({"stable", "active"})
+KNOWN_CONCEPT_STATUSES = frozenset({"stable", "active", "draft", "deprecated", "revoked"})
+FORBIDDEN_CRYPTO_FRONTMATTER_KEYS = frozenset(
+    {"content_sha256", "last_delta_id", "prev_delta_sha256", "ed25519_signature"}
+)
+_PRODUCER_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+
+
+def _parse_iso_utc(ts: str) -> datetime | None:
+    raw = (ts or "").strip()
+    if not raw:
+        return None
+    try:
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+class TrustTier(str, Enum):
+    """Advisory OKF v0.3 concept trust tier derived from latest verification vs. generation."""
+
+    UNVERIFIED = "unverified"
+    MACHINE_CONFIRMED = "machine-confirmed"
+    HUMAN_REVIEWED = "human-reviewed"
+
+
+class ActorEvent(BaseModel):
+    """OKF v0.3 provenance actor + ISO 8601 timestamp record (``generated`` or ``verified[]``)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    by: str
+    at: str
+
+    @field_validator("by", "at")
+    @classmethod
+    def _non_empty_str(cls, val: str) -> str:
+        cleaned = (val or "").strip()
+        if not cleaned:
+            raise ValueError("ActorEvent 'by' and 'at' fields must be non-empty strings")
+        return cleaned
+
+
+class BundleRootMetadata(BaseModel):
+    """OKF v0.3 bundle-root ``index.md`` YAML frontmatter metadata."""
+
+    model_config = ConfigDict(extra="allow")
+
+    okf_version: str = "0.3"
+    title: str | None = None
+    description: str | None = None
+    license: str | None = None
+
+
+def actor_scheme(actor: str) -> str:
+    """Classify an OKF actor identifier (``human:``, ``process:``, ``team:``, ``<producer>/<ver>``, or ``legacy``)."""
+    cleaned = (actor or "").strip()
+    if cleaned.startswith("human:"):
+        return "human"
+    if cleaned.startswith("process:"):
+        return "process"
+    if cleaned.startswith("team:"):
+        return "team"
+    if _PRODUCER_VERSION_RE.match(cleaned):
+        return "producer"
+    return "legacy"
+
+
+def normalize_actor_id(raw: str, *, default_scheme: str = "human") -> str:
+    """Normalize a steward/process identifier into OKF v0.3 ``<scheme>:<id>`` syntax."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return f"{default_scheme}:unknown"
+    if cleaned.startswith(("human:", "process:", "team:")):
+        return cleaned
+    if _PRODUCER_VERSION_RE.match(cleaned):
+        return cleaned
+    local = cleaned.split("@", 1)[0] if "@" in cleaned else cleaned
+    slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", local).strip("-._").lower() or "steward"
+    return f"{default_scheme}:{slug}"
 
 
 class EpistemicStatus(str, Enum):
@@ -48,7 +135,7 @@ class DeltaType(str, Enum):
 
 
 class AttesterContract(BaseModel):
-    """Native OKF v0.2 declarative Attested Computation contract (CEL or JSON/YAML Schema)."""
+    """Declarative Attested Computation contract (CEL, JSON/YAML Schema, or OKF v0.3 resource)."""
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 
@@ -56,21 +143,27 @@ class AttesterContract(BaseModel):
     expression: str | None = None
     schema_rules: dict[str, Any] | None = Field(default=None, alias="schema")
     parameters: dict[str, Any] = Field(default_factory=dict)
-    executor: str | None = None
-    attester: str
+    executor: str | dict[str, Any] | None = None
+    attester: str | dict[str, Any] | None = None
+    resource: str | None = None
+    receipt: Any = None
 
 
 class SourceRecord(BaseModel):
-    """OKF v0.2 source provenance and freshness entry.
+    """OKF v0.3 / v0.2 source provenance and freshness entry.
 
-    Volatile operational telemetry (e.g., ``usage_count``) is prohibited inside signed
-    canonical Markdown files and belongs strictly in external ephemeral indexes.
+    Supports OKF v0.3 (``id``, ``resource``, ``title``, optional ``author``/``last_modified``)
+    and legacy OKF v0.2 (``author``, ``last_modified``). Volatile telemetry (``usage_count``)
+    is strictly prohibited inside signed canonical Markdown files.
     """
 
     model_config = ConfigDict(extra="allow")
 
-    author: str
-    last_modified: str
+    id: str | None = None
+    resource: str | None = None
+    title: str | None = None
+    author: str | None = None
+    last_modified: str | None = None
     license: str | None = None
 
     @model_validator(mode="before")
@@ -83,13 +176,21 @@ class SourceRecord(BaseModel):
             )
         return data
 
+    @model_validator(mode="after")
+    def _require_resource_or_author(self) -> SourceRecord:
+        has_res = bool(self.resource and self.resource.strip())
+        has_auth = bool(self.author and self.author.strip())
+        if not (has_res or has_auth):
+            raise ValueError("SourceRecord must define at least 'resource' (OKF v0.3) or 'author' (OKF v0.2)")
+        return self
+
 
 class ConceptFrontmatter(BaseModel):
-    """100% Pure OKF v0.2 YAML frontmatter contract (Appendix A.2, zero cryptographic clutter).
+    """Pure OKF v0.3 / v0.2 YAML frontmatter contract (zero cryptographic or volatile clutter).
 
     - Canonical asserted ``<concept>.md`` files carry zero hashes or ledger pointers.
     - Uses ``extra='allow'`` to guarantee lossless round-trip preservation of custom
-      producer-defined keys (e.g., Dataplex metadata).
+      producer-defined keys (``x-<producer>-<name>`` and legacy ``x_*``).
     - ``epistemic_status`` is omitted in canonical files (tracked authoritatively in
       ``.okf/ledger.jsonl``) and set explicitly to ``proposed`` on Skill Plugin PR drafts.
     """
@@ -98,25 +199,124 @@ class ConceptFrontmatter(BaseModel):
 
     type: str
     title: str | None = None
-    status: str = "active"
+    description: str | None = None
+    status: str = "stable"
+    superseded_by: str | None = None
+    supersedes: list[str] = Field(default_factory=list)
     stale_after: str | None = None
-    generated: str | None = None
-    verified: str | None = None
+    generated: ActorEvent | str | None = None
+    verified: list[ActorEvent] | ActorEvent | str | None = None
     sources: list[SourceRecord] = Field(default_factory=list)
     attester: AttesterContract | None = None
     tags: list[str] = Field(default_factory=list)
     resource: str | None = None
     epistemic_status: EpistemicStatus | None = None
 
+    @field_validator("type")
+    @classmethod
+    def _non_empty_type(cls, val: str) -> str:
+        cleaned = (val or "").strip()
+        if not cleaned:
+            raise ValueError("OKF concept 'type' must be a non-empty string")
+        return cleaned
+
     @model_validator(mode="before")
     @classmethod
     def _reject_volatile_or_crypto_clutter(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "usage_count" in data:
-            raise ValueError(
-                "Volatile telemetry field 'usage_count' is prohibited inside canonical "
-                "OKF concept frontmatter."
-            )
+        if isinstance(data, dict):
+            if "usage_count" in data:
+                raise ValueError(
+                    "Volatile telemetry field 'usage_count' is prohibited inside canonical "
+                    "OKF concept frontmatter."
+                )
+            forbidden = sorted(set(data.keys()) & FORBIDDEN_CRYPTO_FRONTMATTER_KEYS)
+            if forbidden:
+                raise ValueError(
+                    f"Cryptographic ledger fields {forbidden} are prohibited inside pure OKF concept frontmatter."
+                )
         return data
+
+
+def has_verification(fm: ConceptFrontmatter) -> bool:
+    """Return True if frontmatter contains any verification claim (v0.3 list/object or v0.2 string)."""
+    ver = fm.verified
+    if ver is None:
+        return False
+    if isinstance(ver, str):
+        return bool(ver.strip())
+    if isinstance(ver, ActorEvent):
+        return True
+    if isinstance(ver, list):
+        return len(ver) > 0
+    return False
+
+
+def extract_primary_verifier(fm: ConceptFrontmatter) -> str | None:
+    """Return the primary verifier identifier from either OKF v0.3 ``verified[]`` or legacy string."""
+    ver = fm.verified
+    if ver is None:
+        return None
+    if isinstance(ver, str):
+        return ver.strip() or None
+    if isinstance(ver, ActorEvent):
+        return ver.by
+    if isinstance(ver, list) and ver:
+        human_events = [ev for ev in ver if actor_scheme(ev.by) == "human"]
+        chosen = human_events[-1] if human_events else ver[-1]
+        return chosen.by
+    return None
+
+
+def compute_trust_tier(
+    fm: ConceptFrontmatter,
+    *,
+    at_tau: str | None = None,
+) -> TrustTier:
+    """Compute OKF v0.3 dynamic Trust Tier (``unverified`` | ``machine-confirmed`` | ``human-reviewed``).
+
+    - Only verification events with ``verified.at >= generated.at`` (and ``<= at_tau`` if given) count.
+    - Only ``human:<id>`` earns ``human-reviewed``; ``team:<id>``, ``process:<id>``, and producer
+      identifiers evaluate to ``machine-confirmed``.
+    """
+    ver = fm.verified
+    if ver is None:
+        return TrustTier.UNVERIFIED
+
+    if isinstance(ver, str):
+        cleaned = ver.strip()
+        if not cleaned:
+            return TrustTier.UNVERIFIED
+        if actor_scheme(cleaned) == "human":
+            return TrustTier.HUMAN_REVIEWED
+        return TrustTier.MACHINE_CONFIRMED
+
+    events: list[ActorEvent] = [ver] if isinstance(ver, ActorEvent) else list(ver)
+    if not events:
+        return TrustTier.UNVERIFIED
+
+    gen_dt: datetime | None = None
+    if isinstance(fm.generated, ActorEvent):
+        gen_dt = _parse_iso_utc(fm.generated.at)
+
+    tau_dt: datetime | None = _parse_iso_utc(at_tau) if at_tau else None
+
+    qualifying: list[ActorEvent] = []
+    for ev in events:
+        ev_dt = _parse_iso_utc(ev.at)
+        if ev_dt is None:
+            continue
+        if gen_dt is not None and ev_dt < gen_dt:
+            continue
+        if tau_dt is not None and ev_dt > tau_dt:
+            continue
+        qualifying.append(ev)
+
+    if not qualifying:
+        return TrustTier.UNVERIFIED
+
+    if any(actor_scheme(ev.by) == "human" for ev in qualifying):
+        return TrustTier.HUMAN_REVIEWED
+    return TrustTier.MACHINE_CONFIRMED
 
 
 class Triplet(BaseModel):
@@ -227,7 +427,7 @@ class OkfDomainManifest(BaseModel):
 
 @dataclass
 class LoadedOkfBundle:
-    """In-memory representation of a loaded OKF-Gov Alpha repository."""
+    """In-memory representation of a loaded OKF-Gov repository."""
 
     bundle_dir: Path
     manifest: OkfDomainManifest
@@ -235,3 +435,4 @@ class LoadedOkfBundle:
     index_summaries: dict[str, str]
     ledger: Any
     template_spec: Any = None
+    root_metadata: BundleRootMetadata | None = None

@@ -1,12 +1,21 @@
 ---
 type: Enterprise Service Level Agreement
 title: Enterprise Products Control PRO-011
-status: active
+description: Canonical governance specification for control PRO-011 in the products
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-04T02:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-04T02:05:00Z'
 sources:
-- author: Products Governance Board
+- id: board-products
+  resource: urn:okf:governance:products:pro-011
+  title: Products Governance Board
+  author: Products Governance Board
   last_modified: '2026-04-04T02:00:00Z'
 attester:
   runtime: cel

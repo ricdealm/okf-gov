@@ -1,12 +1,21 @@
 ---
 type: Data Table Schema
 title: Strategic Schemas Control SCH-069
-status: active
+description: Canonical governance specification for control SCH-069 in the schemas
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-18T14:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-18T14:05:00Z'
 sources:
-- author: Schemas Governance Board
+- id: board-schemas
+  resource: urn:okf:governance:schemas:sch-069
+  title: Schemas Governance Board
+  author: Schemas Governance Board
   last_modified: '2026-04-18T14:00:00Z'
 attester:
   runtime: cel

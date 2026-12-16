@@ -313,8 +313,14 @@ class PublishingConfig(BaseModel):
 class OkfRepositoryConfig(BaseModel):
     """Organization-level OKF-Gov governance configuration (domain, steward, keys, TTL, profile)."""
 
+    okf_version: str = "0.3"
+    bundle_title: str = ""
+    bundle_description: str = ""
+    bundle_license: str = ""
     canonical_domain: str = "local.okf"
     steward_id: str = ""
+    steward_actor: str = ""
+    steward_actor_scheme: Literal["human", "team"] = "human"
     producer_id: str = "okf-gov-ingestion-skill"
     default_stale_after_days: int = 180
     benchmark_profile: str | None = None
@@ -340,6 +346,14 @@ class OkfRepositoryConfig(BaseModel):
             return self.steward_id.strip()
         dom = self.canonical_domain.strip() or "local.okf"
         return f"steward@{dom}"
+
+    @property
+    def effective_steward_actor(self) -> str:
+        if self.steward_actor.strip():
+            return self.steward_actor.strip()
+        from okf_gov.core.models import normalize_actor_id
+
+        return normalize_actor_id(self.effective_steward_id, default_scheme=self.steward_actor_scheme)
 
     @property
     def resolved_benchmark_profile_path(self) -> Path | None:

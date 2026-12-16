@@ -1,12 +1,20 @@
 ---
 type: Enterprise Operational Process
 title: Credit Evaluation Process
-status: active
+description: Standard end-to-end corporate credit underwriting committee review workflow.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-01-20T10:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-01-20T10:05:00Z'
 sources:
-- author: Commercial Risk Operations
+- id: credit-ops-sop
+  resource: https://enterprise.example.com/ops/credit-evaluation-sop
+  title: Commercial Risk Operations SOP
+  author: team:commercial-risk-ops
   last_modified: '2026-01-20T10:00:00Z'
 attester:
   runtime: cel
@@ -24,7 +32,7 @@ tags:
 
 ## Credit Evaluation Process
 
-Standard end-to-end corporate credit underwriting workflow.
+Standard end-to-end corporate credit underwriting workflow[^credit-ops-sop].
 
 ### Workflow Controls
 

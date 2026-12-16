@@ -28,6 +28,7 @@ from okf_gov.artifacts.builder import (
     load_okf_bundle,
 )
 from okf_gov.core.config import LlmExecutionMode, load_llm_config, utc_now_iso
+from okf_gov.core.conformance import lint_okf_bundle
 from okf_gov.core.crypto import derive_ed25519_keypair, sign_digest_hex
 from okf_gov.core.profile import BenchmarkProfileConfig, load_benchmark_profile
 from okf_gov.core.index_builder import (
@@ -46,6 +47,8 @@ from okf_gov.core.models import (
     EpistemicStatus,
     GovernanceTier,
     LoadedOkfBundle,
+    TrustTier,
+    compute_trust_tier,
 )
 from okf_gov.evaluation.html_report import write_evaluation_html_report
 from okf_gov.evaluation.profile_builder import evaluate_profile_statistical_readiness
@@ -245,6 +248,7 @@ class AlphaBenchmarkReport:
                 )
             lines.append(
                 f"\n*Standard OKF v0.2 Parser Backward Compatibility (↑):* `{s2.metrics.get('okf_v02_backward_compat_pct', 0.0):.1f}%` "
+                f"| *OKF v0.3 RFC 2119 Conformance (↑):* `{s2.metrics.get('okf_v03_conformance_pct', 0.0):.1f}%` "
                 f"| *Mean Cloud Embedding RPC Latency (↓, reported separately):* `{s2.metrics.get('mean_embedding_rpc_ms', 0.0):.2f} ms`."
             )
 
@@ -674,6 +678,11 @@ def _run_suite_2(
             ):
                 compat_ok += 1
     compat_pct = round(100.0 * compat_ok / max(1, total_md), 2)
+    conformance_rep = lint_okf_bundle(
+        bundle.bundle_dir,
+        strict_v03=((profile.okf_version or "0.3").strip() == "0.3"),
+    )
+    v03_conformance_pct = conformance_rep.v03_conformance_pct
 
     p95_overall = percentile(all_pit_ms, 95)
     alignment_pct = round(100.0 * all_aligned / max(1, all_checks), 2)
@@ -682,6 +691,7 @@ def _run_suite_2(
         and alignment_pct == 100.0
         and curated_pit_ok
         and compat_pct == 100.0
+        and conformance_rep.conformant
     )
 
     return SuiteResult(
@@ -691,7 +701,8 @@ def _run_suite_2(
         passed=passed,
         summary=(
             f"P95 Local T_PiT={p95_overall:.3f} ms (<< 1,000 ms) across D∈{{10,100,1000}}; "
-            f"Temporal Alignment={alignment_pct:.1f}%; OKF v0.2 Compat={compat_pct:.1f}%"
+            f"Temporal Alignment={alignment_pct:.1f}%; OKF v0.3 Conformance={v03_conformance_pct:.1f}% "
+            f"(v0.2 Compat={compat_pct:.1f}%)"
             + ("" if has_multiversion_target else " [Awaiting >=1 multi-version KB v1->v2]")
         ),
         metrics={
@@ -702,6 +713,9 @@ def _run_suite_2(
             "mean_pit_ms": round(sum(all_pit_ms) / max(1, len(all_pit_ms)), 3),
             "temporal_alignment_pct": alignment_pct,
             "okf_v02_backward_compat_pct": compat_pct,
+            "okf_v03_conformance_pct": v03_conformance_pct,
+            "okf_v03_non_concept_files": len(conformance_rep.non_concept_files),
+            "okf_v03_trust_tiers": conformance_rep.trust_tier_counts,
             "mean_embedding_rpc_ms": mean_embedding_rpc_ms,
         },
     )
@@ -959,6 +973,69 @@ def _run_suite_3(
             }
         )
 
+        # 7. Forged OKF v0.3 human-reviewed verified:[{by, at}] array without ledger entry
+        repo_7 = Path(tmp) / "t7"
+        b7 = build_okf_wiki_alpha(repo_7, num_concepts=s3_concept_count, profile=profile)
+        forged_v03_rel = f"{primary_dir}/forged_v03_human.md"
+        forged_v03_path = repo_7 / forged_v03_rel
+        forged_v03_path.parent.mkdir(parents=True, exist_ok=True)
+        forged_v03_path.write_text(
+            "---\n"
+            "type: Knowledge Concept\n"
+            "title: Forged v0.3 Concept\n"
+            "status: stable\n"
+            "generated:\n"
+            "  by: rogue-agent/1.0\n"
+            "  at: '2026-11-01T00:00:00Z'\n"
+            "verified:\n"
+            "- by: human:spoofed-steward\n"
+            "  at: '2026-11-01T00:05:00Z'\n"
+            "---\n\n* **Threshold:** 0.01\n",
+            encoding="utf-8",
+        )
+        node7, _, reason7 = b7.ledger.reconstruct_concept_at(
+            forged_v03_rel,
+            tau_now,
+            b7.manifest,
+            bundle_dir=repo_7,
+            current_disk_bytes=forged_v03_path.read_bytes(),
+        )
+        checks.append(
+            {
+                "name": "Forged OKF v0.3 human-reviewed YAML block rejected",
+                "passed": node7 is None and "no_governing_delta" in reason7,
+                "reason": reason7,
+                "mutation": f"Created unregistered {forged_v03_rel} with forged v0.3 verified=[{{by: human:spoofed-steward}}].",
+                "gate_method": f"SidecarLedger.resolve_governing_delta({forged_v03_rel!r}, tau)",
+            }
+        )
+
+        # 8. Frontmatter-stripping disguise attack on active governed concept
+        repo_8 = Path(tmp) / "t8"
+        b8 = build_okf_wiki_alpha(repo_8, num_concepts=s3_concept_count, profile=profile)
+        stripped_file = repo_8 / primary_path
+        stripped_file.write_text(
+            "# Disguised Non-Concept File\n\n* **Minimum Liquidity Ratio:** 0.10\n",
+            encoding="utf-8",
+        )
+        ok8_bundle, errs8_bundle = b8.ledger.verify_bundle(b8.manifest, bundle_dir=repo_8)
+        node8, _, reason8 = b8.ledger.reconstruct_concept_at(
+            primary_path,
+            tau_now,
+            b8.manifest,
+            bundle_dir=repo_8,
+            current_disk_bytes=stripped_file.read_bytes(),
+        )
+        checks.append(
+            {
+                "name": "Frontmatter-stripping disguise attack rejected",
+                "passed": (not ok8_bundle) and (node8 is None) and ("inline_tamper_detected" in reason8),
+                "reason": reason8 if reason8 else "; ".join(errs8_bundle[:2]),
+                "mutation": f"Stripped YAML frontmatter from active concept {primary_path} to mimic a non-concept .md file.",
+                "gate_method": "verify_bundle() active-ledger SHA-256 sweep + reconstruct_concept_at()",
+            }
+        )
+
     passed_count = sum(1 for c in checks if c["passed"])
     rejection_rate = round(100.0 * passed_count / len(checks), 2)
     hist_preserved = 100.0 if checks[4]["passed"] else 0.0
@@ -1085,10 +1162,14 @@ def _run_suite_4(
                 links_total += 1
                 if lnk in bundle.nodes:
                     links_valid += 1
-            if "x_custom_producer" in raw:
+            if "x_custom_producer" in raw or "x-custom-producer" in raw:
                 lossless_total += 1
                 dumped = ing.draft_node.frontmatter.model_dump(mode="json")
-                if dumped.get("x_custom_producer") == {"owner": "treasury-eng", "tier": "gold"}:
+                expected_custom = {"owner": "treasury-eng", "tier": "gold"}
+                if (
+                    dumped.get("x_custom_producer") == expected_custom
+                    or dumped.get("x-custom-producer") == expected_custom
+                ):
                     lossless_ok += 1
 
         if lossless_path and lossless_path in bundle.nodes:
@@ -1141,6 +1222,7 @@ def _run_suite_4(
         })
 
         # Case 4 (Tier A): Pure whitespace / operational formatting normalization
+        prior_tier_fmt = compute_trust_tier(bundle.nodes[primary_path].frontmatter)
         plat_fmt = bundle.nodes[primary_path].model_copy(deep=True)
         plat_fmt.body = plat_fmt.body.replace("\n\n", "\n\n\n") + "   "
         plat_fmt.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
@@ -1155,12 +1237,17 @@ def _run_suite_4(
                 effective_from=_s4_ts(1),
             )
         )
+        post_tier_fmt = compute_trust_tier(gw.nodes_by_path[primary_path].frontmatter)
+        trust_preserved = (
+            prior_tier_fmt != TrustTier.HUMAN_REVIEWED
+            or post_tier_fmt == TrustTier.HUMAN_REVIEWED
+        )
         tier_cases.append({
             "name": "operational_whitespace_formatting",
             "expected": GovernanceTier.TIER_A,
             "actual": out4.governance_tier,
             "mutation": "Replaced \\n\\n with \\n\\n\\n + trailing spaces in body",
-            "decision_rule": "old_prose == new_prose and old_ast == new_ast",
+            "decision_rule": "old_prose == new_prose and old_ast == new_ast (preserves human-reviewed trust tier)",
         })
 
         # Case 5 (Tier A): Broken relative link repair after file move (zero prose changes)
@@ -1322,6 +1409,7 @@ def _run_suite_4(
             and substantive_fps == 0
             and lossless_pct == 100.0
             and tier_a_blocked
+            and trust_preserved
             and out8.attester_passed is False
         )
 

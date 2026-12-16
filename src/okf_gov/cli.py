@@ -16,6 +16,7 @@ from pathlib import Path
 from okf_gov.artifacts.builder import load_okf_bundle, verify_okf_bundle_on_disk
 from okf_gov.artifacts.importer import import_kb_directory, init_governed_repository
 from okf_gov.core.config import load_repository_config
+from okf_gov.core.conformance import lint_okf_bundle, migrate_bundle_to_v03
 from okf_gov.core.profile import (
     DEFAULT_PROFILES_DIR,
     ProfileImmutabilityError,
@@ -92,6 +93,41 @@ def main(argv: list[str] | None = None) -> int:
     p_prom.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
     p_prom.add_argument("--steward", type=str, default=None, help="Override Steward ID.")
     p_prom.add_argument("--signing-key", type=str, default=None, help="Override Tier B signing key ID.")
+
+    p_lint = sub.add_parser(
+        "lint",
+        help="Validate an OKF repository against OKF v0.3 RFC 2119 conformance rules.",
+    )
+    p_lint.add_argument("--target", type=Path, required=True, help="Target OKF repository directory.")
+    p_lint.add_argument(
+        "--strict-v03",
+        action="store_true",
+        help="Enforce strict OKF v0.3 rules (okf_version=='0.3', structured generated/verified, status='stable').",
+    )
+
+    p_mig = sub.add_parser(
+        "migrate-v03",
+        help="Upgrade an OKF v0.2 bundle to OKF v0.3 conformance (optionally committing signed ledger deltas).",
+    )
+    p_mig.add_argument("--target", type=Path, required=True, help="Target OKF repository directory.")
+    p_mig.add_argument("--config", type=Path, default=None, help="Path to okf_gov.yaml config.")
+    p_mig.add_argument("--dry-run", action="store_true", help="Preview migration actions without writing files.")
+    p_mig.add_argument(
+        "--portable-links",
+        action="store_true",
+        help="Convert legacy [[wikilinks]] to RFC 3986 percent-encoded relative Markdown links.",
+    )
+    p_mig.add_argument(
+        "--migrate-x-keys",
+        action="store_true",
+        help="Convert legacy underscored x_* extension keys to hyphenated x-okfgov-* keys.",
+    )
+    p_mig.add_argument(
+        "--sign",
+        action="store_true",
+        help="Commit signed Tier B ledger deltas for migrated concept files (sandbox signing).",
+    )
+    p_mig.add_argument("--steward", type=str, default=None, help="Override Steward actor identity.")
 
     p_bp = sub.add_parser(
         "benchmark-profile",
@@ -194,6 +230,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res.get("verified") else 1
+
+    if args.command == "lint":
+        report = lint_okf_bundle(args.target, strict_v03=args.strict_v03)
+        print(report.model_dump_json(indent=2))
+        return 0 if report.conformant else 1
+
+    if args.command == "migrate-v03":
+        cfg = load_repository_config(args.config)
+        mig_report = migrate_bundle_to_v03(
+            args.target,
+            dry_run=args.dry_run,
+            portable_links=args.portable_links,
+            migrate_x_keys=args.migrate_x_keys,
+            sign_migration=args.sign,
+            repo_config=cfg,
+            steward_actor=args.steward,
+        )
+        print(mig_report.model_dump_json(indent=2))
+        if not args.dry_run and args.sign and mig_report.verified_after is False:
+            return 1
+        return 0
 
     if args.command == "benchmark-profile":
         if args.bp_action == "list":

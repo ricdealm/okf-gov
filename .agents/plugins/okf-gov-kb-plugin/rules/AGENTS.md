@@ -3,8 +3,8 @@
 1. **Strict Privilege Separation (`proposed` vs. `asserted`):**
    Every ingested or updated Knowledge Base draft MUST enter `GovernanceGateway` with `epistemic_status: proposed` and `verified: null`. Never forge cryptographic signatures, never hold Tier B private signing keys inside ingestion agents, and never bypass fail-closed AST Tier A/B gating.
 
-2. **Pure OKF v0.2 Concept Files:**
-   Never inject `content_sha256`, `last_delta_id`, `prev_delta_sha256`, `ed25519_signature`, or `usage_count` into concept YAML frontmatter. Preserve custom producer keys (`x_*`) losslessly.
+2. **Pure OKF v0.3 / v0.2 Concept Files:**
+   Never inject `content_sha256`, `last_delta_id`, `prev_delta_sha256`, `ed25519_signature`, or `usage_count` into concept YAML frontmatter. Preserve custom producer keys (`x-<producer>-<name>` and legacy `x_*`) losslessly, and never add YAML frontmatter to `log.md` or subdirectory `<dir>/index.md` files.
 
 3. **Write-Once Immutable Benchmark Profiles (Never Overwrite):**
    Never edit, overwrite, or delete an existing file under `config/profiles/*.yaml` when adding a new KB to a benchmark.

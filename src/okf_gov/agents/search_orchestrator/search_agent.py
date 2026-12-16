@@ -22,7 +22,8 @@ from okf_gov.agents.adk_model import (
     resolve_adk_model,
 )
 from okf_gov.core.ledger import serialize_concept_markdown
-from okf_gov.core.models import LoadedOkfBundle
+from okf_gov.core.models import ACTIVE_CONCEPT_STATUSES, LoadedOkfBundle
+from okf_gov.core.paths import resolve_okf_path
 from okf_gov.core.prompt_guard import ManagedPromptGuard, resolve_prompt_guard
 from okf_gov.core.security import detect_prompt_injection, spotlight_untrusted_text
 from okf_gov.routing.selective_router import (
@@ -57,6 +58,7 @@ class SearchMode(str, Enum):
 
     VANILLA_RAG = "vanilla_rag"
     STANDARD_OKF_V02 = "standard_okf_v02"
+    STANDARD_OKF_V03 = "standard_okf_v02"
     OKF_GOV = "okf_gov"
 
 
@@ -392,9 +394,9 @@ def _execute_mode_locally(
             )
         )
 
-    # Baseline 2 — Standard OKF v0.2 (Ungoverned): uses index.md + 1-2 hop Markdown links +
-    # declarative YAML status == active, WITHOUT cryptographic verification, sidecar bitemporal
-    # snapshots (.okf/ledger.jsonl + .okf/history/), or epistemic source disentanglement.
+    # Baseline 2 — Standard OKF v0.3/v0.2 (Ungoverned): uses index.md + 1-2 hop Markdown links +
+    # declarative YAML status (stable/active) and superseded_by forwarding, WITHOUT cryptographic
+    # verification, sidecar bitemporal snapshots (.okf/ledger.jsonl + .okf/history/), or disentanglement.
     if mode == SearchMode.STANDARD_OKF_V02:
         _, _, hop_map, _, emb_ms = retriever.navigate_stage1(
             bundle,
@@ -405,18 +407,39 @@ def _execute_mode_locally(
             max_hops=2,
         )
         okf_chunks: list[dict[str, Any]] = []
+        seen_okf_paths: set[str] = set()
         for path in hop_map:
             node = bundle.nodes.get(path)
-            if node is None:
+            cur_path = path
+            visited = [path]
+            for _ in range(5):
+                if node is None:
+                    break
+                st = node.frontmatter.status.strip().lower()
+                if st in ACTIVE_CONCEPT_STATUSES:
+                    break
+                if st == "deprecated" and node.frontmatter.superseded_by:
+                    res = resolve_okf_path(cur_path, node.frontmatter.superseded_by)
+                    if res.kind == "external_uri" or res.escaped_root or not res.resolved_posix:
+                        node = None
+                        break
+                    if res.resolved_posix in visited:
+                        node = None
+                        break
+                    visited.append(res.resolved_posix)
+                    cur_path = res.resolved_posix
+                    node = bundle.nodes.get(cur_path)
+                    continue
+                node = None
+                break
+            if node is None or cur_path in seen_okf_paths:
                 continue
-            # Ungoverned OKF v0.2 trusts inline status == active on disk (no crypto, no PiT history, no stale gate)
-            if node.frontmatter.status.strip().lower() != "active":
-                continue
+            seen_okf_paths.add(cur_path)
             okf_chunks.append(
                 {
-                    "id": path,
-                    "source": f"OKFv0.2:{path}",
-                    "text": f"{node.frontmatter.title or path}\n{node.body}",
+                    "id": cur_path,
+                    "source": f"OKF:{cur_path}",
+                    "text": f"{node.frontmatter.title or cur_path}\n{node.body}",
                 }
             )
         # Ungoverned connector also pulls top-3 auxiliary docs into the same undifferentiated prompt context

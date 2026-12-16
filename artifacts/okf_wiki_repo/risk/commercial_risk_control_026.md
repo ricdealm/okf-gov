@@ -1,12 +1,20 @@
 ---
 type: Enterprise Risk Policy
 title: Commercial Risk Control RIS-026
-status: active
+description: Canonical governance specification for control RIS-026 in the risk domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-07T20:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-07T20:05:00Z'
 sources:
-- author: Risk Governance Board
+- id: board-risk
+  resource: urn:okf:governance:risk:ris-026
+  title: Risk Governance Board
+  author: Risk Governance Board
   last_modified: '2026-04-07T20:00:00Z'
 attester:
   runtime: cel

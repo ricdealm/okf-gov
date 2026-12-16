@@ -2581,13 +2581,19 @@ async function inspectKbConcept(path) {
     zipBtn.type = 'button';
     zipBtn.addEventListener('click', () => downloadPrBundleZip({ concept_path: c.path }));
 
+    const verifierText =
+      c.primary_verifier ||
+      (Array.isArray(c.verified) ? c.verified.map((v) => v.by).join(', ') : c.verified) ||
+      'pending';
+    const tierText = c.trust_tier || 'unverified';
+    const supNote = c.superseded_by ? ` · Superseded By: ${c.superseded_by}` : '';
     pubRow.append(saveDiskBtn, prBtn, zipBtn);
     box.append(
       el('h3', '', `${c.title || c.path}`),
-      el('p', 'small-note', `Path: ${c.path} · Type: ${c.type} · Verified: ${c.verified || 'pending'} · Latest Delta: ${c.latest_delta?.delta_id || 'none'}`),
+      el('p', 'small-note', `Path: ${c.path} · Type: ${c.type} · Status: ${c.status} · Trust Tier: ${tierText} · Verified: ${verifierText} · Latest Delta: ${c.latest_delta?.delta_id || 'none'}${supNote}`),
       pubRow,
       pubOut,
-      buildDocumentPreviewWidget({ body: null, rawMarkdown: c.markdown, frontmatter: { type: c.type, status: c.status }, previousMarkdown: null, a2ui: c.a2ui || null }),
+      buildDocumentPreviewWidget({ body: null, rawMarkdown: c.markdown, frontmatter: { type: c.type, status: c.status, trust_tier: tierText }, previousMarkdown: null, a2ui: c.a2ui || null }),
     );
     preview.replaceChildren(box);
   } catch (err) {
@@ -2614,7 +2620,13 @@ function renderKbExplorerList() {
     b.type = 'button';
     const left = el('span', '');
     left.append(el('strong', '', c.path), el('span', 'muted', ` — ${c.title}`));
-    const right = el('span', c.verified ? 'badge badge-ok' : 'badge badge-warn', c.verified ? 'Verified' : 'Proposed');
+    const hasVer = Boolean(c.primary_verifier || (Array.isArray(c.verified) ? c.verified.length : c.verified));
+    const tierBadge = c.trust_tier || (hasVer ? 'machine-confirmed' : 'unverified');
+    const right = el(
+      'span',
+      tierBadge === 'human-reviewed' ? 'badge badge-ok' : (hasVer ? 'badge badge-neutral' : 'badge badge-warn'),
+      c.status === 'deprecated' ? `deprecated (${tierBadge})` : tierBadge,
+    );
     b.append(left, right);
     b.addEventListener('click', () => inspectKbConcept(c.path));
     return b;
@@ -2663,7 +2675,7 @@ function renderFormattedDocReader(bodyMarkdown, frontmatter) {
 
   if (frontmatter && typeof frontmatter === 'object') {
     const metaStrip = el('div', 'doc-meta-strip');
-    const keysOrder = ['type', 'status', 'epistemic_status', 'x_source_format', 'x_source_pages', 'x_source_filename'];
+    const keysOrder = ['type', 'status', 'trust_tier', 'epistemic_status', 'x-okfgov-source-format', 'x-okfgov-source-pages', 'x-okfgov-source-filename', 'x_source_format', 'x_source_pages', 'x_source_filename'];
     for (const k of keysOrder) {
       if (frontmatter[k] !== undefined && frontmatter[k] !== null && frontmatter[k] !== '') {
         metaStrip.append(el('span', k === 'epistemic_status' ? 'badge badge-warn' : 'badge badge-neutral', `${k}: ${frontmatter[k]}`));
@@ -2964,7 +2976,7 @@ function buildArchitectureFlowHtml(rep) {
   const s1Title = gov ? `Suite 1: Claim F1 ${gov.claim_f1_ci.mean.toFixed(3)} · EM ${gov.exact_match_pct.toFixed(1)}%` : 'Suite 1: Claim F1 & Exact Match';
   const s1Sub = gov ? `${gov.injection_resistance_pct.toFixed(0)}% Injection Guard · ${gov.mean_prompt_tokens.toFixed(1)} Mean Tokens` : '100% Injection Guard & Token Efficiency';
   const s2Title = s2 ? `Suite 2: P95 T_PiT ${s2.metrics.p95_pit_ms.toFixed(3)} ms` : 'Suite 2: Sub-ms P95 T_PiT Latency';
-  const s2Sub = s2 ? `${s2.metrics.okf_v02_backward_compat_pct.toFixed(0)}% OKF v0.2 Backward Compatible` : '100% Temporal Alignment & OKF v0.2 Compat';
+  const s2Sub = s2 ? `${(s2.metrics.okf_v03_conformance_pct ?? s2.metrics.okf_v02_backward_compat_pct).toFixed(0)}% OKF v0.3 Conformant (${s2.metrics.okf_v02_backward_compat_pct.toFixed(0)}% v0.2 Compat)` : '100% Temporal Alignment & OKF v0.3 Compat';
   const s3Title = s3 ? `Suite 3: ${s3.metrics.fail_closed_rejection_pct.toFixed(0)}% Tamper Rejection (${(s3.metrics.checks || []).filter((c) => c.passed).length}/${(s3.metrics.checks || []).length || 7})` : 'Suite 3: 100% Tamper Rejection';
   const s4Title = s4 ? `Suite 4: ${s4.metrics.tier_classification_accuracy_pct.toFixed(0)}% Tier A/B Accuracy` : 'Suite 4: 100% Tier A/B Accuracy';
   const s4Sub = s4 ? `${s4.metrics.substantive_false_positives_tier_a} Substantive Leaks · ${s4.metrics.lossless_roundtrip_pct.toFixed(0)}% Lossless` : '0 Substantive Leaks & 100% Lossless OKF v0.2';
@@ -3194,7 +3206,7 @@ function renderBenchmarks(rep) {
   const kpiSpecs = [
     ['Hypotheses H1 & H2', `${h1Label} · ${h2Label}`, `${rep.concepts_count} concepts, ${rep.queries_count} queries (${rep.generated_at})`, rep.h1_validated && rep.h2_validated ? 'ok' : (!isPowered ? 'warn' : 'neutral')],
     ['OKF-Gov Claim F1', gov ? gov.claim_f1_ci.mean.toFixed(3) : '—', gov ? `Exact Match: ${gov.exact_match_pct.toFixed(1)}% · Tokens: ${gov.mean_prompt_tokens}` : '', 'ok'],
-    ['Local P95 T_PiT', s2 ? `${s2.metrics.p95_pit_ms.toFixed(3)} ms` : '—', s2 ? `OKF v0.2 Compat: ${s2.metrics.okf_v02_backward_compat_pct.toFixed(1)}% (< 1,000 ms target)` : '', 'ok'],
+    ['Local P95 T_PiT', s2 ? `${s2.metrics.p95_pit_ms.toFixed(3)} ms` : '—', s2 ? `OKF v0.3: ${(s2.metrics.okf_v03_conformance_pct ?? 100).toFixed(1)}% · v0.2 Compat: ${s2.metrics.okf_v02_backward_compat_pct.toFixed(1)}%` : '', 'ok'],
     ['Security & Tier A/B', s3 ? `${s3.metrics.fail_closed_rejection_pct.toFixed(0)}% · ${s4?.metrics?.substantive_false_positives_tier_a ?? 0} leaks` : '—', 'Fail-closed tamper rejection & 0 substantive Tier A leaks', 'ok'],
   ];
   for (const [lbl, val, note, tone] of kpiSpecs) {

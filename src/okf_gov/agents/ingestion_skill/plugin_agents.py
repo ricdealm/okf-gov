@@ -27,6 +27,7 @@ from okf_gov.core.ledger import (
     resolve_link_path,
 )
 from okf_gov.core.models import (
+    ActorEvent,
     ConceptFrontmatter,
     ConceptNode,
     EpistemicStatus,
@@ -216,7 +217,12 @@ def sanitize_and_parse_collateral(
         # Negative Allocation of Authority: producer drafts are ALWAYS proposed & unverified
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         parsed.frontmatter.verified = None
-        parsed.frontmatter.generated = parsed.frontmatter.generated or prod_id
+        if parsed.frontmatter.generated is None:
+            parsed.frontmatter.generated = ActorEvent(by=prod_id, at=eff_from)
+        elif isinstance(parsed.frontmatter.generated, str) and parsed.frontmatter.generated.strip():
+            parsed.frontmatter.generated = ActorEvent(
+                by=parsed.frontmatter.generated.strip(), at=eff_from
+            )
         if existing_node is not None and existing_node.frontmatter.attester is not None:
             parsed.frontmatter.attester = existing_node.frontmatter.attester.model_copy(deep=True)
         parsed.links = [
@@ -247,18 +253,26 @@ def sanitize_and_parse_collateral(
         fm = existing_node.frontmatter.model_copy(deep=True)
         fm.epistemic_status = EpistemicStatus.PROPOSED
         fm.verified = None
-        fm.generated = prod_id
+        fm.generated = ActorEvent(by=prod_id, at=eff_from)
     else:
         fm = ConceptFrontmatter(
             type=concept_type,
             title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
-            status="active",
+            status="stable",
             stale_after=utc_plus_days_iso(ttl_days, base_iso=eff_from),
-            generated=prod_id,
+            generated=ActorEvent(by=prod_id, at=eff_from),
             verified=None,
             epistemic_status=EpistemicStatus.PROPOSED,
             tags=["ingested", Path(safe_path).parts[0]],
-            sources=[SourceRecord(author=author, last_modified=eff_from)],
+            sources=[
+                SourceRecord(
+                    id="source-1",
+                    resource=f"urn:okf:ingested:{safe_path}",
+                    title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
+                    author=author,
+                    last_modified=eff_from,
+                )
+            ],
         )
 
     extracted_links = [

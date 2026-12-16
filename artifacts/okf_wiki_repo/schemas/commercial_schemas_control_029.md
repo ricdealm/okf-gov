@@ -1,12 +1,21 @@
 ---
 type: Data Table Schema
 title: Commercial Schemas Control SCH-029
-status: active
+description: Canonical governance specification for control SCH-029 in the schemas
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-08T14:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-08T14:05:00Z'
 sources:
-- author: Schemas Governance Board
+- id: board-schemas
+  resource: urn:okf:governance:schemas:sch-029
+  title: Schemas Governance Board
+  author: Schemas Governance Board
   last_modified: '2026-04-08T14:00:00Z'
 attester:
   runtime: cel

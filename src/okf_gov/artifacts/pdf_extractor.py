@@ -316,23 +316,32 @@ def extract_pdf_bytes_to_okf_collateral(
     frontmatter: dict[str, Any] = {
         "type": concept_type,
         "title": inferred_title,
-        "status": "active",
+        "description": f"Extracted OKF v0.3 knowledge concept from PDF '{Path(filename).name}'.",
+        "status": "stable",
         "epistemic_status": "proposed",
         "verified": None,
-        "x_source_format": "pdf",
-        "x_source_filename": Path(filename).name,
-        "x_source_pages": total_pages,
+        "sources": [
+            {
+                "id": "pdf-source",
+                "resource": f"urn:okf:pdf:{Path(filename).name}",
+                "title": inferred_title,
+                **({"author": meta_author} if meta_author else {}),
+            }
+        ],
+        "x-okfgov-source-format": "pdf",
+        "x-okfgov-source-filename": Path(filename).name,
+        "x-okfgov-source-pages": total_pages,
     }
     if meta_author:
-        frontmatter["x_source_author"] = meta_author
+        frontmatter["x-okfgov-source-author"] = meta_author
     if meta_subject:
-        frontmatter["x_source_subject"] = meta_subject
+        frontmatter["x-okfgov-source-subject"] = meta_subject
 
     fm_yaml = yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True).strip()
     markdown_collateral = f"---\n{fm_yaml}\n---\n\n{body_md}\n"
     rationale = (
         f"Imported from PDF '{Path(filename).name}' ({total_pages} page"
-        f"{'s' if total_pages != 1 else ''}, {total_chars:,} chars) and converted to pure OKF v0.2 KB format."
+        f"{'s' if total_pages != 1 else ''}, {total_chars:,} chars) and converted to pure OKF v0.3 KB format."
     )
 
     return ExtractedPdfDocument(

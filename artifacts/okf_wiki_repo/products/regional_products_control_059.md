@@ -1,12 +1,21 @@
 ---
 type: Enterprise Service Level Agreement
 title: Regional Products Control PRO-059
-status: active
+description: Canonical governance specification for control PRO-059 in the products
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-16T02:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-16T02:05:00Z'
 sources:
-- author: Products Governance Board
+- id: board-products
+  resource: urn:okf:governance:products:pro-059
+  title: Products Governance Board
+  author: Products Governance Board
   last_modified: '2026-04-16T02:00:00Z'
 attester:
   runtime: cel

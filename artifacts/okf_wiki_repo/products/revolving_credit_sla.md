@@ -1,12 +1,21 @@
 ---
 type: Enterprise Service Level Agreement
 title: Revolving Credit SLA
-status: active
+description: Operational drawdown turnaround and fee schedule for revolving corporate
+  credit lines.
+status: stable
 stale_after: '2027-01-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-02-01T08:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-02-01T08:05:00Z'
 sources:
-- author: Commercial Operations
+- id: revolving-sla-spec
+  resource: https://enterprise.example.com/products/revolving-sla
+  title: Commercial Operations SLA Schedule
+  author: team:commercial-ops
   last_modified: '2026-02-01T08:00:00Z'
 attester:
   runtime: cel
@@ -25,7 +34,7 @@ tags:
 
 ## Revolving Credit SLA
 
-Operational disbursement commitments for approved corporate credit lines.
+Operational disbursement commitments for approved corporate credit lines[^revolving-sla-spec].
 
 ### Operational Service Terms
 

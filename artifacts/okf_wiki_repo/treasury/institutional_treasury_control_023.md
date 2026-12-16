@@ -1,12 +1,21 @@
 ---
 type: Treasury Liquidity Mandate
 title: Institutional Treasury Control TRE-023
-status: active
+description: Canonical governance specification for control TRE-023 in the treasury
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-07T02:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-07T02:05:00Z'
 sources:
-- author: Treasury Governance Board
+- id: board-treasury
+  resource: urn:okf:governance:treasury:tre-023
+  title: Treasury Governance Board
+  author: Treasury Governance Board
   last_modified: '2026-04-07T02:00:00Z'
 attester:
   runtime: cel

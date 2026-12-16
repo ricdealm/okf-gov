@@ -1,12 +1,21 @@
 ---
 type: Regulatory Compliance Standard
 title: Commercial Compliance Control COM-030
-status: active
+description: Canonical governance specification for control COM-030 in the compliance
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-08T20:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-08T20:05:00Z'
 sources:
-- author: Compliance Governance Board
+- id: board-compliance
+  resource: urn:okf:governance:compliance:com-030
+  title: Compliance Governance Board
+  author: Compliance Governance Board
   last_modified: '2026-04-08T20:00:00Z'
 attester:
   runtime: cel

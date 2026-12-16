@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import re
 import string
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
+import yaml
 
-from okf_gov.core.models import ConceptNode
+from okf_gov.core.models import BundleRootMetadata, ConceptNode, compute_trust_tier
 from okf_gov.core.security import safe_load_yaml_no_aliases
+
+_INDEX_FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
 
 INDEX_TEMPLATE_REL_PATH = ".okf/index_template.yaml"
 
@@ -43,6 +47,8 @@ ALLOWED_CONCEPT_ENTRY_FIELDS = {
     "stale_after",
     "tags",
     "tags_suffix",
+    "trust_tier",
+    "description",
 }
 
 ALLOWED_SORT_KEYS = {"path", "title", "type", "status", "filename"}
@@ -113,6 +119,11 @@ class IndexTemplateSpec(BaseModel):
     """
 
     version: int = 1
+    okf_version: str = "0.3"
+    include_root_frontmatter: bool = True
+    bundle_title: str = ""
+    bundle_description: str = ""
+    bundle_license: str = ""
     sort_by: list[str] = Field(default_factory=lambda: ["path"])
     max_root_preview_items: int = Field(default=12, ge=1, le=200)
     max_root_tags: int = Field(default=20, ge=0, le=200)
@@ -170,8 +181,19 @@ class IndexTemplateSpec(BaseModel):
         )
 
 
+def parse_root_index_metadata(raw_text: str) -> BundleRootMetadata | None:
+    """Parse optional OKF v0.3 YAML frontmatter from bundle-root ``index.md``."""
+    match = _INDEX_FRONTMATTER_RE.match((raw_text or "").replace("\r\n", "\n"))
+    if not match:
+        return None
+    data = safe_load_yaml_no_aliases(match.group(1)) or {}
+    if not isinstance(data, dict):
+        return None
+    return BundleRootMetadata.model_validate(data)
+
+
 def load_index_template_spec(bundle_dir: Path | None = None) -> IndexTemplateSpec:
-    """Load repository-specific ``.okf/index_template.yaml`` if present, else neutral OKF v0.2 default."""
+    """Load repository-specific ``.okf/index_template.yaml`` if present, else neutral OKF v0.3 default."""
     if bundle_dir is not None:
         tpl_path = bundle_dir / INDEX_TEMPLATE_REL_PATH
         if tpl_path.exists():
@@ -227,6 +249,8 @@ def _format_concept_entry(node: ConceptNode, spec: IndexTemplateSpec) -> str:
         stale_after=node.frontmatter.stale_after or "",
         tags=tags_str,
         tags_suffix=tags_suffix,
+        trust_tier=compute_trust_tier(node.frontmatter).value,
+        description=node.frontmatter.description or "",
         _fm_scalars=_extract_scalar_frontmatter(node),
     )
 
@@ -303,7 +327,19 @@ def render_root_index(
         concept_count=total_concepts,
         entries="\n".join(entry_lines),
     )
-    return rendered.replace("\r\n", "\n").rstrip() + "\n"
+    body_text = rendered.replace("\r\n", "\n").rstrip() + "\n"
+    if spec.include_root_frontmatter and spec.okf_version:
+        root_fm: dict[str, Any] = {
+            "okf_version": str(spec.okf_version),
+            "title": spec.bundle_title.strip() or f"{canonical_domain} Knowledge Bundle",
+            "description": spec.bundle_description.strip()
+            or f"Governed OKF v{spec.okf_version} knowledge bundle for {canonical_domain}.",
+        }
+        if spec.bundle_license.strip():
+            root_fm["license"] = spec.bundle_license.strip()
+        fm_yaml = yaml.safe_dump(root_fm, sort_keys=False, allow_unicode=True).strip()
+        return f"---\n{fm_yaml}\n---\n\n{body_text}"
+    return body_text
 
 
 def _group_by_directory(nodes: dict[str, ConceptNode]) -> dict[str, list[ConceptNode]]:

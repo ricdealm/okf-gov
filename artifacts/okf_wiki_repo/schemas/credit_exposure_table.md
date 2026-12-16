@@ -1,12 +1,21 @@
 ---
 type: Data Table Schema
 title: Credit Exposure Table Schema
-status: active
+description: Canonical BigQuery analytical schema for corporate credit facility exposure
+  tracking.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-03-10T12:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-03-10T12:05:00Z'
 sources:
-- author: Data Governance Team
+- id: dataplex-catalog
+  resource: https://enterprise.example.com/catalog/credit_exposure_v2
+  title: Dataplex Credit Exposure Schema Registry
+  author: team:data-governance
   last_modified: '2026-03-10T12:00:00Z'
 attester:
   runtime: cel
@@ -20,14 +29,14 @@ tags:
 - bigquery
 - dataplex
 - credit-exposure
-x_dataplex_custom:
+x-dataplex-custom:
   catalog_project: okf-prod-catalog
   retention_days: 2555
 ---
 
 ## Credit Exposure Table Schema
 
-Canonical analytical schema for corporate credit facility exposure tracking.
+Canonical analytical schema for corporate credit facility exposure tracking[^dataplex-catalog].
 
 ### Table Columns & Join Keys
 

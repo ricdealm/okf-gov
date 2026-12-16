@@ -74,7 +74,12 @@ class BenchmarkProfileConfig(BaseModel):
     )
     canonical_domain: str = "local.okf"
     steward_id: str = "steward@local.okf"
+    steward_actor: str = ""
     producer_id: str = "okf-gov-ingestion-skill"
+    okf_version: str = "0.2"
+    bundle_title: str = ""
+    bundle_description: str = ""
+    bundle_license: str = ""
     default_tau: str = ""
     historical_tau: str = ""
     default_stale_after: str = ""

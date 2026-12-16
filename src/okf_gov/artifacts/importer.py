@@ -22,7 +22,11 @@ from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.artifacts.pdf_extractor import extract_pdf_bytes_to_okf_collateral
 from okf_gov.core.config import OkfRepositoryConfig, load_repository_config, utc_now_iso
 from okf_gov.core.crypto import build_domain_manifest
-from okf_gov.core.index_builder import load_index_template_spec, write_progressive_indexes
+from okf_gov.core.index_builder import (
+    load_index_template_spec,
+    parse_root_index_metadata,
+    write_progressive_indexes,
+)
 from okf_gov.core.ledger import SidecarLedger
 from okf_gov.core.models import GovernanceTier, LoadedOkfBundle
 from okf_gov.core.security import validate_safe_concept_path
@@ -94,6 +98,24 @@ def init_governed_repository(
     ledger = SidecarLedger.load(target_dir) if (target_dir / ".okf" / "ledger.jsonl").exists() else SidecarLedger(bundle_dir=target_dir)
     ledger.save(target_dir)
     template_spec = load_index_template_spec(target_dir)
+    template_spec.okf_version = (cfg.okf_version or "0.3").strip()
+    template_spec.include_root_frontmatter = template_spec.okf_version == "0.3"
+    if cfg.bundle_title:
+        template_spec.bundle_title = cfg.bundle_title
+    if cfg.bundle_description:
+        template_spec.bundle_description = cfg.bundle_description
+    if cfg.bundle_license:
+        template_spec.bundle_license = cfg.bundle_license
+    from okf_gov.core.index_builder import INDEX_TEMPLATE_REL_PATH, IndexTemplateSpec
+    import yaml as _yaml
+
+    if template_spec != IndexTemplateSpec():
+        tpl_out = target_dir / INDEX_TEMPLATE_REL_PATH
+        tpl_out.parent.mkdir(parents=True, exist_ok=True)
+        tpl_out.write_text(
+            _yaml.safe_dump(template_spec.model_dump(mode="json"), sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
     index_summaries = write_progressive_indexes(
         target_dir,
         {},
@@ -107,6 +129,7 @@ def init_governed_repository(
         index_summaries=index_summaries,
         ledger=ledger,
         template_spec=template_spec,
+        root_metadata=parse_root_index_metadata(index_summaries.get("index.md", "")),
     )
 
 
@@ -133,7 +156,7 @@ async def import_kb_documents_async(
         if bundle.manifest
         else None
     )
-    steward_id = cfg.effective_steward_id
+    steward_id = cfg.effective_steward_actor
     outcomes: list[ImportedDocumentOutcome] = []
     committed_count = 0
     pending_count = 0

@@ -1,12 +1,21 @@
 ---
 type: Enterprise Operational Process
 title: Syndicated Processes Control PRO-052
-status: active
+description: Canonical governance specification for control PRO-052 in the processes
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-14T08:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-14T08:05:00Z'
 sources:
-- author: Processes Governance Board
+- id: board-processes
+  resource: urn:okf:governance:processes:pro-052
+  title: Processes Governance Board
+  author: Processes Governance Board
   last_modified: '2026-04-14T08:00:00Z'
 attester:
   runtime: cel

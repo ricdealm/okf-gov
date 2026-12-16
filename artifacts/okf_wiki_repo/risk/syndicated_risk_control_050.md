@@ -1,12 +1,20 @@
 ---
 type: Enterprise Risk Policy
 title: Syndicated Risk Control RIS-050
-status: active
+description: Canonical governance specification for control RIS-050 in the risk domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-13T20:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-13T20:05:00Z'
 sources:
-- author: Risk Governance Board
+- id: board-risk
+  resource: urn:okf:governance:risk:ris-050
+  title: Risk Governance Board
+  author: Risk Governance Board
   last_modified: '2026-04-13T20:00:00Z'
 attester:
   runtime: cel

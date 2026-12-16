@@ -1,6 +1,6 @@
-# OKF-Gov (Alpha — `v0.4.0` / `v4.4`)
+# OKF-Gov (Alpha — `v0.4.0` / `v5.0`)
 
-**OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture extending the **Open Knowledge Format (OKF v0.2)** without sacrificing its *"just Markdown, just files"* philosophy.
+**OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture built on **Open Knowledge Format (OKF v0.3)** (with full OKF v0.2 backward compatibility) without sacrificing its *"just Markdown, just files"* philosophy.
 
 It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Grounding: Engineering Verifiable Enterprise Single Sources of Truth"*, running **Cloud-first** across multiple LLMs and embeddings (**Gemini Enterprise Agent Platform** including Gemini & Anthropic models, Gemini API, and local OpenAI-compatible endpoints — zero vendor lock-in) via **Google ADK (`google-adk`)**, with pluggable prompt/response security guardrails (instantiated with **Google Cloud Model Armor** in this reference setup, interchangeable with any equivalent guardrail tool) and end-to-end Web Console workflows.
 
@@ -9,7 +9,8 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
 ## Decoupled Architecture & Core Capabilities
 
 ### 1. OKF-Gov Profile (Portable Format Extension — `src/okf_gov/core/`)
-- **100% Pure OKF v0.2 Concept Files (`<domain>/<concept>.md`):** Zero cryptographic hashes or ledger clutter inside Markdown frontmatter (`type`, `title`, `status`, `stale_after`, `generated`, `verified`, `sources`, `attester`, plus lossless preservation of custom producer keys via `extra="allow"`).
+- **100% Pure OKF v0.3 / v0.2 Concept Files (`<domain>/<concept>.md`):** Zero cryptographic hashes or ledger clutter inside Markdown frontmatter (`type`, `title`, `description`, `status: stable|deprecated`, `superseded_by`, `supersedes`, `stale_after`, structured `generated: {by, at}`, `verified: [{by, at}]`, rich `sources[]` with `id`/`resource`/`title`, `attester`, plus lossless preservation of `x-<producer>-<name>` and legacy `x_*` custom keys via `extra="allow"`). Supports dynamic **OKF v0.3 Trust Tiers** (`unverified`, `machine-confirmed`, `human-reviewed`), unified **§6.2 path resolution**, and safe **non-concept `.md` file coexistence** (`README.md`, `AGENTS.md`, `SKILL.md`) with anti-frontmatter-stripping tamper defense.
+- **Root `index.md` Metadata & Clean Reserved Files:** Root `index.md` carries minimal OKF v0.3 metadata (`okf_version: "0.3"`, `title`, `description`, `license`), while subdirectory `<dir>/index.md` and `log.md` strictly remain frontmatter-free.
 - **Separation of Human Log & Cryptographic Sidecar:**
   - `log.md`: clean, human-readable chronological Markdown revision narrative.
   - `.okf/ledger.jsonl`: strictly append-only cryptographic sidecar — 1 RFC 8785 JCS line per transition $\Delta_k$ covering the **15-field Eq. (1a)** preimage (separating `recorded_at` transaction time from `effective_from` valid time), SHA-256 hash-chained (`prev_delta_sha256`), and signed with **Ed25519**.
@@ -126,6 +127,13 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 # 5. List, inspect, or mint write-once versioned benchmark profiles
 .venv/bin/okf-gov benchmark-profile list
 .venv/bin/okf-gov benchmark-profile add-kb --kb policies/credit_tier_platinum.md --extend enterprise_credit_alpha
+
+# 6. Validate OKF v0.3 RFC 2119 conformance & Trust Tiers
+.venv/bin/okf-gov lint --target ./my_okf_repo --strict-v03
+
+# 7. Migrate an OKF v0.2 bundle to OKF v0.3 (preview with --dry-run, commit ledger with --sign)
+.venv/bin/okf-gov migrate-v03 --target ./my_okf_repo --dry-run
+.venv/bin/okf-gov migrate-v03 --target ./my_okf_repo --portable-links --migrate-x-keys --sign
 ```
 
 ---

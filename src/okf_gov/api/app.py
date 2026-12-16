@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import unicodedata
@@ -37,6 +38,7 @@ from okf_gov.artifacts.importer import import_kb_documents_async, init_governed_
 from okf_gov.artifacts.pdf_extractor import extract_pdf_bytes_to_okf_collateral
 from okf_gov.artifacts.publisher import (
     PreparedChangeSet,
+    _materialize_bundle_to_temp_dir,
     build_draft_proposal_changeset,
     build_signed_full_ledger_changeset,
     export_changeset_zip_bytes,
@@ -57,17 +59,25 @@ from okf_gov.core.config import (
     load_repository_config,
     utc_now_iso,
 )
+from okf_gov.core.conformance import lint_okf_bundle
 from okf_gov.core.index_builder import render_directory_index
 from okf_gov.core.ledger import (
     ConceptIntegrityError,
     ConcurrencyConflictError,
     serialize_concept_markdown,
 )
-from okf_gov.core.models import EpistemicStatus, GovernanceTier
+from okf_gov.core.models import (
+    EpistemicStatus,
+    GovernanceTier,
+    compute_trust_tier,
+    extract_primary_verifier,
+    has_verification,
+)
 from okf_gov.core.profile import (
     DEFAULT_PROFILES_DIR,
     DEFAULT_PROFILE_PATH,
     ProfileImmutabilityError,
+    discover_profile_files,
     load_benchmark_profile,
     normalize_profile_slug,
     resolve_benchmark_profile_by_id,
@@ -606,8 +616,18 @@ def create_app(
         state["proposal_benchmarks"] = {}
         state["proposal_human_reviews"] = {}
         state["repo_config"] = load_repository_config()
-        state["profile"] = load_benchmark_profile()
-        state["active_profile_path"] = state["repo_config"].resolved_benchmark_profile_path or DEFAULT_PROFILE_PATH
+        resolved_prof_path = state["repo_config"].resolved_benchmark_profile_path or DEFAULT_PROFILE_PATH
+        if profiles_dir is not None and effective_profiles_dir != DEFAULT_PROFILES_DIR:
+            try:
+                in_dir = resolved_prof_path.resolve().is_relative_to(effective_profiles_dir.resolve())
+            except Exception:
+                in_dir = False
+            if not in_dir:
+                found_files = discover_profile_files(effective_profiles_dir)
+                if found_files:
+                    resolved_prof_path = found_files[0]
+        state["active_profile_path"] = resolved_prof_path
+        state["profile"] = load_benchmark_profile(resolved_prof_path)
         state["profile_reports"] = {}
 
     def _verify_bundle_cached() -> tuple[bool, list[str]]:
@@ -801,6 +821,17 @@ def create_app(
                 "point_in_time_latency_ms": res.routing_result.point_in_time_latency_ms,
                 "embedding_rpc_latency_ms": res.routing_result.embedding_rpc_latency_ms,
                 "reranker_latency_ms": res.routing_result.reranker_latency_ms,
+                "passages": [
+                    {
+                        "concept_path": p.concept_path,
+                        "delta_id": p.delta_id,
+                        "verified_by": p.verified_by,
+                        "trust_tier": p.trust_tier,
+                        "forwarded_from": p.forwarded_from,
+                        "reranker_score": p.reranker_score,
+                    }
+                    for p in res.routing_result.passages
+                ],
             }
         active_guard = resolve_prompt_guard(
             prefer_live=req.prefer_live,
@@ -1051,8 +1082,8 @@ def create_app(
             latest = bundle.ledger.latest_governing_record(concept_path)
             steward_id = (
                 (latest.approved_by if latest else None)
-                or node.frontmatter.verified
-                or repo_cfg.effective_steward_id
+                or extract_primary_verifier(node.frontmatter)
+                or repo_cfg.effective_steward_actor
             )
             signing_key = (
                 (latest.signing_key_id if latest else None)
@@ -1220,8 +1251,8 @@ def create_app(
             target_dir = _resolve_target_repo_dir(repo_cfg, artifacts_dir)
             steward_id = (
                 (latest.approved_by if latest else None)
-                or node.frontmatter.verified
-                or repo_cfg.effective_steward_id
+                or extract_primary_verifier(node.frontmatter)
+                or repo_cfg.effective_steward_actor
             )
             signing_key = (
                 (latest.signing_key_id if latest else None)
@@ -2188,15 +2219,30 @@ def create_app(
             "history": [],
         }
 
+    @application.get("/api/kb/conformance")
+    def get_kb_conformance(strict_v03: bool = False) -> dict[str, Any]:
+        """Validate active bundle against OKF v0.3 RFC 2119 conformance rules and return Trust Tier distribution."""
+        bundle = state["bundle"]
+        if bundle.bundle_dir is not None and bundle.bundle_dir.exists():
+            rep = lint_okf_bundle(bundle.bundle_dir, strict_v03=strict_v03)
+        else:
+            with tempfile.TemporaryDirectory(prefix="okf_conformance_") as tmp:
+                tmp_dir = Path(tmp) / "repo"
+                _materialize_bundle_to_temp_dir(bundle, tmp_dir)
+                rep = lint_okf_bundle(tmp_dir, strict_v03=strict_v03)
+        return rep.model_dump(mode="json")
+
     @application.get("/api/kb/concepts")
     def list_or_inspect_kb_concepts(path: str | None = None) -> dict[str, Any]:
         bundle = state["bundle"]
+        okf_ver = bundle.root_metadata.okf_version if getattr(bundle, "root_metadata", None) else None
         if path:
             node = bundle.nodes.get(path)
             if node is None:
                 raise HTTPException(status_code=404, detail=f"Concept not found: {path}")
             latest = bundle.ledger.latest_governing_record(path)
             latest_dumped = latest.model_dump(mode="json") if latest else None
+            t_tier = compute_trust_tier(node.frontmatter).value
             kb_a2ui = compile_kb_document_a2ui_surface(
                 surface_id=f"kb-view-{abs(hash(path)) % 100000}",
                 title=node.frontmatter.title or path,
@@ -2208,9 +2254,15 @@ def create_app(
             return {
                 "path": path,
                 "title": node.frontmatter.title,
+                "description": node.frontmatter.description,
                 "type": node.frontmatter.type,
                 "status": node.frontmatter.status,
+                "superseded_by": node.frontmatter.superseded_by,
+                "supersedes": node.frontmatter.supersedes,
                 "verified": node.frontmatter.verified,
+                "primary_verifier": extract_primary_verifier(node.frontmatter),
+                "trust_tier": t_tier,
+                "okf_version": okf_ver,
                 "stale_after": node.frontmatter.stale_after,
                 "links": node.links,
                 "markdown": serialize_concept_markdown(node),
@@ -2228,13 +2280,16 @@ def create_app(
                     "title": node.frontmatter.title or cpath,
                     "type": node.frontmatter.type,
                     "status": node.frontmatter.status,
+                    "superseded_by": node.frontmatter.superseded_by,
                     "verified": node.frontmatter.verified,
+                    "primary_verifier": extract_primary_verifier(node.frontmatter),
+                    "trust_tier": compute_trust_tier(node.frontmatter).value,
                     "links_count": len(node.links),
                     "latest_delta_id": latest.delta_id if latest else None,
                     "governance_tier": latest.governance_tier.value if latest else None,
                 }
             )
-        return {"count": len(items), "concepts": items}
+        return {"okf_version": okf_ver, "count": len(items), "concepts": items}
 
     @application.post("/api/kb/validate-create")
     async def validate_and_create_kb(req: KbValidateCreateRequest, request: Request) -> dict[str, Any]:
@@ -2272,7 +2327,7 @@ def create_app(
             generated_md = serialize_concept_markdown(draft)
             dumped_fm = draft.frontmatter.model_dump(mode="json", by_alias=True, exclude_none=True)
             forbidden_present = sorted(set(dumped_fm.keys()) & _FORBIDDEN_CRYPTO_FM_KEYS)
-            custom_x_keys = sorted(k for k in dumped_fm.keys() if k.startswith("x_"))
+            custom_x_keys = sorted(k for k in dumped_fm.keys() if k.startswith(("x-", "x_")))
 
             valid_links = [lnk for lnk in draft.links if lnk in bundle.nodes]
             broken_links = [lnk for lnk in draft.links if lnk not in bundle.nodes]
@@ -2302,16 +2357,16 @@ def create_app(
                 impacted_neighbors = list(assess.impacted_neighbors)
 
             priv_sep_ok = (
-                (out.governance_tier == GovernanceTier.TIER_B and out.epistemic_status == EpistemicStatus.PROPOSED and draft.frontmatter.verified is None and not out.auto_approved)
+                (out.governance_tier == GovernanceTier.TIER_B and out.epistemic_status == EpistemicStatus.PROPOSED and not has_verification(draft.frontmatter) and not out.auto_approved)
                 or (out.governance_tier == GovernanceTier.TIER_A and out.auto_approved)
             )
             checks = [
                 {
                     "id": "pure_okf_v02_schema",
-                    "label": "Pure OKF v0.2 Frontmatter Conformance",
+                    "label": "Pure OKF v0.3 Frontmatter Conformance",
                     "passed": bool(draft.frontmatter.type and not forbidden_present),
                     "detail": (
-                        f"Valid OKF v0.2 type='{draft.frontmatter.type}'; 0 cryptographic keys in YAML frontmatter."
+                        f"Valid OKF v0.3 type='{draft.frontmatter.type}'; 0 cryptographic keys in YAML frontmatter."
                         if not forbidden_present
                         else f"Forbidden cryptographic keys found in frontmatter: {forbidden_present}"
                     ),
@@ -2347,12 +2402,12 @@ def create_app(
                 },
                 {
                     "id": "lossless_metadata",
-                    "label": "Lossless Custom Metadata Round-Trip (x_*)",
+                    "label": "Lossless Custom Metadata Round-Trip (x-* / x_*)",
                     "passed": True,
                     "detail": (
                         f"Preserved custom extension keys: {custom_x_keys}."
                         if custom_x_keys
-                        else "Standard OKF v0.2 metadata preserved losslessly (no custom x_* keys supplied)."
+                        else "Standard OKF v0.3 metadata preserved losslessly (no custom x-* keys supplied)."
                     ),
                 },
                 {

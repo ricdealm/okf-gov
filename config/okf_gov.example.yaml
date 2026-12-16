@@ -6,9 +6,12 @@
 # for each key and sign Tier B deltas out-of-band. Leave `public_key: null` to
 # auto-derive deterministic sandbox keys during local development.
 
+okf_version: "0.3"
 canonical_domain: ""           # e.g. "knowledge.yourcompany.com"
 steward_id: ""                 # e.g. "governance-board@yourcompany.com"
-producer_id: "okf-gov-ingestion-skill"
+steward_actor: ""              # Optional OKF v0.3 actor (e.g. "human:steward-name" or "team:risk-board")
+steward_actor_scheme: "human"  # "human" (human-reviewed) or "team" (machine-confirmed)
+producer_id: "okf-gov-ingestion-skill/0.5"
 default_stale_after_days: 180
 benchmark_profile: null        # Optional: path to a custom benchmark profile YAML
 

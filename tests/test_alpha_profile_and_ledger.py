@@ -57,7 +57,13 @@ def test_pure_okf_v02_files_have_zero_cryptographic_clutter(tmp_path: Path) -> N
     assert not (tmp_path / "repo" / "root_manifest.md").exists()
     assert not (tmp_path / "repo" / "policies" / "log.md").exists()
 
-    # Check Appendix A.2 pure OKF v0.2 frontmatter on Platinum concept
+    # Check pure OKF v0.3 frontmatter on Platinum concept & root index.md
+    root_idx_raw = (tmp_path / "repo" / "index.md").read_text(encoding="utf-8")
+    m_root = FRONTMATTER_RE.match(root_idx_raw)
+    assert m_root is not None
+    root_fm = yaml.safe_load(m_root.group(1))
+    assert root_fm["okf_version"] == "0.3"
+
     plat_raw = (tmp_path / "repo" / "policies" / "credit_tier_platinum.md").read_text(
         encoding="utf-8"
     )
@@ -65,7 +71,9 @@ def test_pure_okf_v02_files_have_zero_cryptographic_clutter(tmp_path: Path) -> N
     assert m is not None
     fm = yaml.safe_load(m.group(1))
     assert fm["type"] == "Enterprise Product Policy"
-    assert fm["status"] == "active"
+    assert fm["status"] == "stable"
+    assert isinstance(fm["generated"], dict) and fm["generated"]["by"]
+    assert isinstance(fm["verified"], list) and fm["verified"][0]["by"] == "human:risk-steward"
     assert fm["attester"]["runtime"] == "cel"
     assert "content_sha256" not in fm
     assert "last_delta_id" not in fm
@@ -171,9 +179,22 @@ def test_o1_snapshot_tamper_detection_and_append_only_guard(tmp_path: Path) -> N
     assert ok is False
     assert any("Inline tamper detected" in e for e in errs)
 
-    # Volatile telemetry usage_count is rejected at schema level
+    # Volatile telemetry usage_count and crypto ledger clutter are rejected at schema level
     with pytest.raises(ValueError, match="usage_count"):
         ConceptFrontmatter.model_validate({"type": "Policy", "usage_count": 42})
+    with pytest.raises(ValueError, match="prohibited"):
+        ConceptFrontmatter.model_validate({"type": "Policy", "content_sha256": "abc"})
+
+
+def test_legacy_okf_v02_profile_backward_compatibility(tmp_path: Path) -> None:
+    """Confirm v1 OKF v0.2 profile (enterprise_credit_alpha.yaml) still builds and verifies 100%."""
+    v1_profile = Path(__file__).resolve().parents[1] / "config" / "profiles" / "enterprise_credit_alpha.yaml"
+    repo_v1 = tmp_path / "repo_v1"
+    bundle = build_okf_wiki_alpha(repo_v1, num_concepts=15, profile_path=v1_profile)
+    assert len(bundle.nodes) == 15
+    assert bundle.nodes["policies/credit_tier_platinum.md"].frontmatter.status == "active"
+    ok, errs = verify_okf_bundle_on_disk(repo_v1, strict_working_tree=True)
+    assert ok is True, errs
 
 
 def test_generalizable_index_template_spec_custom_and_safe(tmp_path: Path) -> None:

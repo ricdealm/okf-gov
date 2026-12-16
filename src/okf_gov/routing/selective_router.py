@@ -30,7 +30,14 @@ from okf_gov.core.ledger import (
     domain_for_concept_path,
     serialize_concept_markdown,
 )
-from okf_gov.core.models import ConceptNode, LoadedOkfBundle, TemporalDeltaRecord
+from okf_gov.core.models import (
+    ConceptNode,
+    LoadedOkfBundle,
+    TemporalDeltaRecord,
+    compute_trust_tier,
+    extract_primary_verifier,
+)
+from okf_gov.core.paths import resolve_okf_path
 from okf_gov.core.security import detect_prompt_injection, strip_zero_width
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
@@ -435,7 +442,7 @@ class OfflineLexicalFallbackReranker:
             for t in tset:
                 df[t] = df.get(t, 0) + 1
 
-        # Compute title/header token sets (first line of each candidate) for strong entity anchoring
+        # Compute title/header token sets (first line of each candidate)
         title_token_sets = [_tokenize_content(c.splitlines()[0] if c else "") for c in candidates]
 
         scores: list[float] = []
@@ -472,7 +479,7 @@ class OfflineLexicalFallbackReranker:
 
             # Penalize candidates that only match generic/high-DF words (e.g., "credit", "ratio")
             # without matching at least one distinctive title/entity term
-            distinctive_overlap = [t for t in overlap if df.get(t, 0) <= max(2, n_cands // 2)]
+            distinctive_overlap = [t for t in overlap if df.get(t, 0) <= max(2, (n_cands * 2) // 3)]
             if not distinctive_overlap and title_coverage < 0.45:
                 score = min(0.25, 0.35 * idf_recall)
             else:
@@ -587,6 +594,8 @@ class GroundedPassage:
     provenance_header: str
     content: str
     node: ConceptNode
+    trust_tier: str = "unverified"
+    forwarded_from: str | None = None
 
 
 @dataclass
@@ -598,6 +607,7 @@ class SegmentDiagnostic:
     reason: str
     hop_distance: int
     reranker_score: float = 0.0
+    forwarded_to: str | None = None
 
 
 @dataclass
@@ -894,28 +904,96 @@ class ThreeStageDeterministicRetriever:
             max_hops=max_hops,
         )
 
-        # Stage 2 — Fail-Closed Cryptographic & Bitemporal Governance Gate (tau)
+        # Stage 2 — Fail-Closed Cryptographic & Bitemporal Governance Gate (tau) + superseded_by forwarding
         t_pit0 = time.perf_counter()
         diagnostics: list[SegmentDiagnostic] = []
         rejected: list[dict[str, str]] = []
-        verified_candidates: list[tuple[str, ConceptNode, TemporalDeltaRecord, int]] = []
+        verified_candidates: list[tuple[str, ConceptNode, TemporalDeltaRecord, int, str | None]] = []
+        admitted_paths: set[str] = set()
         neighbors_verified = 0
+        max_supersede_hops = 5
+
+        def _read_disk_bytes(cpath: str) -> bytes | str | None:
+            if bundle.bundle_dir is not None and (bundle.bundle_dir / cpath).exists():
+                return (bundle.bundle_dir / cpath).read_bytes()
+            if cpath in bundle.nodes:
+                return serialize_concept_markdown(bundle.nodes[cpath])
+            return None
 
         for concept_path, hop_dist in hop_map.items():
-            disk_bytes: bytes | str | None = None
-            if bundle.bundle_dir is not None and (bundle.bundle_dir / concept_path).exists():
-                disk_bytes = (bundle.bundle_dir / concept_path).read_bytes()
-            elif concept_path in bundle.nodes:
-                disk_bytes = serialize_concept_markdown(bundle.nodes[concept_path])
-
             node_at_tau, delta_rec, gate_reason = bundle.ledger.reconstruct_concept_at(
                 concept_path,
                 effective_tau,
                 bundle.manifest,
                 bundle_dir=bundle.bundle_dir,
-                current_disk_bytes=disk_bytes,
+                current_disk_bytes=_read_disk_bytes(concept_path),
             )
             if node_at_tau is None or delta_rec is None:
+                if gate_reason.startswith("deprecated_concept:"):
+                    raw_target = gate_reason.split(":", 1)[1].strip()
+                    visited = [concept_path]
+                    cur_path = concept_path
+                    forwarded_ok = False
+                    fwd_fail_reason = "deprecated_concept_without_successor"
+                    for _ in range(max_supersede_hops):
+                        if not raw_target:
+                            break
+                        res = resolve_okf_path(cur_path, raw_target)
+                        if res.kind == "external_uri" or res.escaped_root or not res.resolved_posix:
+                            fwd_fail_reason = f"superseded_by_invalid_path:{raw_target}"
+                            break
+                        next_path = res.resolved_posix
+                        if next_path in visited:
+                            fwd_fail_reason = (
+                                f"superseded_by_cycle_detected:{'->'.join(visited + [next_path])}"
+                            )
+                            break
+                        visited.append(next_path)
+                        succ_node, succ_delta, succ_reason = bundle.ledger.reconstruct_concept_at(
+                            next_path,
+                            effective_tau,
+                            bundle.manifest,
+                            bundle_dir=bundle.bundle_dir,
+                            current_disk_bytes=_read_disk_bytes(next_path),
+                        )
+                        if succ_node is not None and succ_delta is not None:
+                            forwarded_ok = True
+                            diagnostics.append(
+                                SegmentDiagnostic(
+                                    concept_path=concept_path,
+                                    i_valid=0,
+                                    reason=f"forwarded_via_superseded_by:{next_path}",
+                                    hop_distance=hop_dist,
+                                    forwarded_to=next_path,
+                                )
+                            )
+                            if next_path not in admitted_paths:
+                                admitted_paths.add(next_path)
+                                if hop_dist > 0:
+                                    neighbors_verified += 1
+                                verified_candidates.append(
+                                    (next_path, succ_node, succ_delta, hop_dist, concept_path)
+                                )
+                                diagnostics.append(
+                                    SegmentDiagnostic(
+                                        concept_path=next_path,
+                                        i_valid=1,
+                                        reason="verified",
+                                        hop_distance=hop_dist,
+                                    )
+                                )
+                            break
+                        if succ_reason.startswith("deprecated_concept:"):
+                            cur_path = next_path
+                            raw_target = succ_reason.split(":", 1)[1].strip()
+                            fwd_fail_reason = f"superseded_by_chain_terminated:{next_path}"
+                            continue
+                        fwd_fail_reason = f"superseded_by_target_rejected:{next_path}:{succ_reason}"
+                        break
+                    if forwarded_ok:
+                        continue
+                    gate_reason = fwd_fail_reason
+
                 diagnostics.append(
                     SegmentDiagnostic(
                         concept_path=concept_path,
@@ -927,9 +1005,12 @@ class ThreeStageDeterministicRetriever:
                 rejected.append({"concept_path": concept_path, "reason": gate_reason})
                 continue
 
+            if concept_path in admitted_paths:
+                continue
+            admitted_paths.add(concept_path)
             if hop_dist > 0:
                 neighbors_verified += 1
-            verified_candidates.append((concept_path, node_at_tau, delta_rec, hop_dist))
+            verified_candidates.append((concept_path, node_at_tau, delta_rec, hop_dist, None))
             diagnostics.append(
                 SegmentDiagnostic(
                     concept_path=concept_path,
@@ -976,7 +1057,7 @@ class ThreeStageDeterministicRetriever:
         # Stage 3 — Re-Ranking over verified canonical snapshots (f_RR) & Negative Rejection
         domain = bundle.manifest.canonical_domain
         candidate_texts: list[str] = []
-        for path, node_at_tau, _, _ in verified_candidates:
+        for path, node_at_tau, _, _, _ in verified_candidates:
             title = node_at_tau.frontmatter.title or path
             candidate_texts.append(f"{title} ({path})\n{node_at_tau.body}")
 
@@ -984,14 +1065,19 @@ class ThreeStageDeterministicRetriever:
         rr_scores = active_reranker.score_batch(query, candidate_texts)
         rr_ms = round((time.perf_counter() - t_rr0) * 1000.0, 3)
 
-        diag_by_path = {d.concept_path: d for d in diagnostics}
+        diag_by_path = {d.concept_path: d for d in diagnostics if d.i_valid == 1}
         scored_passages: list[GroundedPassage] = []
-        for idx, (path, node_at_tau, delta_rec, hop_dist) in enumerate(verified_candidates):
+        for idx, (path, node_at_tau, delta_rec, hop_dist, fwd_from) in enumerate(verified_candidates):
             score = float(rr_scores[idx]) if idx < len(rr_scores) else 0.0
             if path in diag_by_path:
                 diag_by_path[path].reranker_score = score
-            verified_by = node_at_tau.frontmatter.verified or delta_rec.approved_by or delta_rec.signing_key_id
-            header = f"[{domain} | {delta_rec.delta_id} | {delta_rec.effective_from} | {verified_by}]"
+            t_tier = compute_trust_tier(node_at_tau.frontmatter, at_tau=effective_tau).value
+            verified_by = (
+                extract_primary_verifier(node_at_tau.frontmatter)
+                or delta_rec.approved_by
+                or delta_rec.signing_key_id
+            )
+            header = f"[{domain} | {delta_rec.delta_id} | {delta_rec.effective_from} | {verified_by} | {t_tier}]"
             scored_passages.append(
                 GroundedPassage(
                     concept_path=path,
@@ -1005,6 +1091,8 @@ class ThreeStageDeterministicRetriever:
                     provenance_header=header,
                     content=node_at_tau.body,
                     node=node_at_tau,
+                    trust_tier=t_tier,
+                    forwarded_from=fwd_from,
                 )
             )
 

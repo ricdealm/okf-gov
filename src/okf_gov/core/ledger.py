@@ -16,6 +16,7 @@ from typing import Any
 
 import yaml
 
+from okf_gov.core.conformance import is_concept_markdown
 from okf_gov.core.crypto import (
     GENESIS_PREV_HASH,
     DomainKeyCache,
@@ -27,6 +28,8 @@ from okf_gov.core.crypto import (
     verify_delta_with_manifest,
 )
 from okf_gov.core.models import (
+    ACTIVE_CONCEPT_STATUSES,
+    ActorEvent,
     ConceptFrontmatter,
     ConceptNode,
     DeltaType,
@@ -36,6 +39,7 @@ from okf_gov.core.models import (
     TemporalDeltaRecord,
     Triplet,
 )
+from okf_gov.core.paths import resolve_okf_path
 from okf_gov.core.security import safe_load_yaml_no_aliases
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
@@ -80,32 +84,26 @@ def domain_for_concept_path(concept_path: str) -> str:
 
 
 def extract_relative_links(body: str) -> list[str]:
-    """Extract relative Markdown hyperlinks (excluding http/https/mailto) from body."""
+    """Extract bundle-internal Markdown hyperlinks (excluding external URI schemes) from body."""
     links: list[str] = []
     for _, target in MD_LINK_RE.findall(body):
         cleaned = target.split("#", 1)[0].strip()
-        if cleaned and not cleaned.startswith(("http://", "https://", "mailto:")):
+        if cleaned and resolve_okf_path("", cleaned).kind != "external_uri":
             if cleaned not in links:
                 links.append(cleaned)
     return links
 
 
 def resolve_link_path(source_concept_path: str, relative_target: str) -> str:
-    """Normalize a relative Markdown hyperlink from a concept file to a bundle-relative POSIX path."""
-    if relative_target.startswith("/"):
-        return relative_target.lstrip("/")
-    base_dir = Path(source_concept_path).parent
-    resolved = (base_dir / relative_target).as_posix()
-    parts: list[str] = []
-    for part in resolved.split("/"):
-        if part in ("", "."):
-            continue
-        if part == "..":
-            if parts:
-                parts.pop()
-        else:
-            parts.append(part)
-    return "/".join(parts)
+    """Normalize a bundle-internal Markdown hyperlink or OKF path to a bundle-relative POSIX path (§6.2)."""
+    res = resolve_okf_path(source_concept_path, relative_target)
+    if res.escaped_root:
+        raise ValueError(
+            f"Relative link {relative_target!r} escapes bundle root from {source_concept_path!r}"
+        )
+    if res.resolved_posix is None:
+        return relative_target.strip()
+    return res.resolved_posix
 
 
 def _clean_md_inline(raw_text: str) -> str:
@@ -199,11 +197,17 @@ def extract_triplets_from_node(
 ) -> list[Triplet]:
     """Extract structured (Subject, Predicate, Object) triplets across Markdown AST blocks & tables."""
     subject = frontmatter.title or Path(concept_path).stem.replace("_", " ").title()
-    eff = effective_from or (
-        frontmatter.sources[0].last_modified
-        if frontmatter.sources
-        else "1970-01-01T00:00:00Z"
+    gen_at = (
+        frontmatter.generated.at
+        if isinstance(frontmatter.generated, ActorEvent)
+        else None
     )
+    src_mod = (
+        frontmatter.sources[0].last_modified
+        if (frontmatter.sources and frontmatter.sources[0].last_modified)
+        else None
+    )
+    eff = effective_from or src_mod or gen_at or "1970-01-01T00:00:00Z"
     ast_blocks = parse_markdown_ast_blocks(body)
     triplets: list[Triplet] = []
 
@@ -300,16 +304,18 @@ def parse_concept_markdown(
 
 
 def serialize_concept_markdown(node: ConceptNode) -> str:
-    """Serialize a ``ConceptNode`` losslessly to pure OKF v0.2 YAML-frontmatter Markdown.
+    """Serialize a ``ConceptNode`` losslessly to pure OKF v0.3/v0.2 YAML-frontmatter Markdown.
 
-    Omits empty optional collections (``tags: []``, ``sources: []``) and ``None`` fields so
-    canonical files stay minimal and human-readable (Appendix A.2).
+    Omits empty optional collections (``tags: []``, ``sources: []``, ``supersedes: []``) and ``None``
+    fields so canonical files stay minimal and human-readable.
     """
     fm_dict = node.frontmatter.model_dump(mode="json", by_alias=True, exclude_none=True)
     if fm_dict.get("tags") == []:
         fm_dict.pop("tags", None)
     if fm_dict.get("sources") == []:
         fm_dict.pop("sources", None)
+    if fm_dict.get("supersedes") == []:
+        fm_dict.pop("supersedes", None)
     if isinstance(fm_dict.get("attester"), dict):
         if fm_dict["attester"].get("parameters") == {}:
             fm_dict["attester"].pop("parameters", None)
@@ -1048,7 +1054,10 @@ class SidecarLedger:
         except Exception as exc:
             return None, delta, f"snapshot_parse_failed:{exc}"
 
-        if node.frontmatter.status.strip().lower() != "active":
+        norm_status = node.frontmatter.status.strip().lower()
+        if norm_status == "deprecated":
+            return None, delta, f"deprecated_concept:{node.frontmatter.superseded_by or ''}"
+        if norm_status not in ACTIVE_CONCEPT_STATUSES:
             return None, delta, f"inactive_status:{node.frontmatter.status}"
 
         if node.frontmatter.stale_after:
@@ -1098,6 +1107,13 @@ class SidecarLedger:
 
         # Verify every working concept file on disk matches its latest signed ledger entry
         if target_dir is not None and target_dir.exists():
+            human_log = target_dir / HUMAN_LOG_REL_PATH
+            if human_log.exists():
+                log_raw = human_log.read_text(encoding="utf-8").replace("\r\n", "\n")
+                if FRONTMATTER_RE.match(log_raw):
+                    errors.append("Reserved file log.md must not contain YAML frontmatter (OKF v0.3)")
+
+            checked_active_paths: set[str] = set()
             for md_path in sorted(target_dir.rglob("*.md")):
                 rel_path = md_path.relative_to(target_dir)
                 if any(part.startswith(".") for part in rel_path.parts):
@@ -1105,18 +1121,40 @@ class SidecarLedger:
                 if md_path.name in ("log.md", "index.md"):
                     continue
                 rel = rel_path.as_posix()
+                raw_bytes = md_path.read_bytes()
+                raw_text = raw_bytes.decode("utf-8", errors="replace")
                 latest = latest_by_path.get(rel)
                 if latest is None:
-                    errors.append(f"Unregistered concept file on disk (missing ledger delta): {rel}")
+                    # OKF v0.3: non-concept Markdown files (no frontmatter or no `type`) coexist safely
+                    if is_concept_markdown(raw_text):
+                        errors.append(f"Unregistered concept file on disk (missing ledger delta): {rel}")
                     continue
                 if latest.delta_type == DeltaType.REVOKE:
                     continue
-                actual_sha = compute_markdown_bytes_sha256(md_path.read_bytes())
+                checked_active_paths.add(rel)
+                actual_sha = compute_markdown_bytes_sha256(raw_bytes)
                 if actual_sha != latest.content_sha256:
                     errors.append(
                         f"Inline tamper detected on {rel}: disk SHA-256 {actual_sha} != "
                         f"signed ledger {latest.content_sha256} ({latest.delta_id})"
                     )
+
+            # Fail-closed anti-stripping defense: every active governed concept must still exist and match hash
+            for rel, latest in sorted(latest_by_path.items()):
+                if latest.delta_type == DeltaType.REVOKE or latest.epistemic_status != EpistemicStatus.ASSERTED:
+                    continue
+                if rel in checked_active_paths:
+                    continue
+                disk_file = target_dir / rel
+                if not disk_file.exists():
+                    errors.append(f"Missing governed concept file on disk: {rel} ({latest.delta_id})")
+                else:
+                    actual_sha = compute_markdown_bytes_sha256(disk_file.read_bytes())
+                    if actual_sha != latest.content_sha256:
+                        errors.append(
+                            f"Inline tamper detected on {rel}: disk SHA-256 {actual_sha} != "
+                            f"signed ledger {latest.content_sha256} ({latest.delta_id})"
+                        )
         elif nodes_on_disk is not None:
             for rel, node in sorted(nodes_on_disk.items()):
                 latest = latest_by_path.get(rel)

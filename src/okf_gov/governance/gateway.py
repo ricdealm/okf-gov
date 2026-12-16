@@ -32,6 +32,7 @@ from okf_gov.core.ledger import (
     serialize_concept_markdown,
 )
 from okf_gov.core.models import (
+    ActorEvent,
     ConceptNode,
     DeltaType,
     EpistemicStatus,
@@ -39,6 +40,8 @@ from okf_gov.core.models import (
     GovernanceTier,
     OkfDomainManifest,
     TemporalDeltaRecord,
+    has_verification,
+    normalize_actor_id,
 )
 from okf_gov.core.security import (
     PathConfinementError,
@@ -331,12 +334,48 @@ class GovernanceGateway:
         )
 
     def _prepare_canonical_node(
-        self, node: ConceptNode, *, verified_by: str, delta_type: DeltaType
+        self,
+        node: ConceptNode,
+        *,
+        verified_by: str,
+        recorded_at: str,
+        delta_type: DeltaType,
+        governance_tier: GovernanceTier = GovernanceTier.TIER_B,
+        prior_node: ConceptNode | None = None,
+        proposed_by: str | None = None,
     ) -> ConceptNode:
-        """Produce a 100% pure OKF v0.2 canonical ConceptNode (zero cryptographic clutter in YAML)."""
+        """Produce a 100% pure OKF v0.3 canonical ConceptNode (zero cryptographic clutter in YAML)."""
         clean = node.model_copy(deep=True)
         clean.frontmatter.epistemic_status = None  # Authoritatively tracked in .okf/ledger.jsonl
-        clean.frontmatter.verified = verified_by
+        default_scheme = "process" if governance_tier == GovernanceTier.TIER_A else "human"
+        actor = normalize_actor_id(verified_by, default_scheme=default_scheme)
+
+        if governance_tier == GovernanceTier.TIER_A and prior_node is not None:
+            # Tier A structural maintenance preserves prior generated.at and human-reviewed trust tier
+            clean.frontmatter.generated = prior_node.frontmatter.generated
+            prior_ver = prior_node.frontmatter.verified
+            events: list[ActorEvent] = []
+            if isinstance(prior_ver, list):
+                events = [ev.model_copy(deep=True) for ev in prior_ver]
+            elif isinstance(prior_ver, ActorEvent):
+                events = [prior_ver.model_copy(deep=True)]
+            elif isinstance(prior_ver, str) and prior_ver.strip():
+                events = [
+                    ActorEvent(
+                        by=normalize_actor_id(prior_ver, default_scheme="human"),
+                        at=recorded_at,
+                    )
+                ]
+            events.append(ActorEvent(by=actor, at=recorded_at))
+            clean.frontmatter.verified = events
+        else:
+            gen = clean.frontmatter.generated
+            if isinstance(gen, str) and gen.strip():
+                clean.frontmatter.generated = ActorEvent(by=gen.strip(), at=recorded_at)
+            elif gen is None and proposed_by:
+                clean.frontmatter.generated = ActorEvent(by=proposed_by, at=recorded_at)
+            clean.frontmatter.verified = [ActorEvent(by=actor, at=recorded_at)]
+
         if delta_type == DeltaType.REVOKE:
             clean.frontmatter.status = "revoked"
         return clean
@@ -383,7 +422,7 @@ class GovernanceGateway:
             raise NegativeAuthorityViolation(
                 "Skill Plugin proposal attempted to self-promote epistemic_status='asserted'"
             )
-        if node.frontmatter.verified is not None:
+        if has_verification(node.frontmatter):
             raise NegativeAuthorityViolation(
                 "Skill Plugin proposal attempted to forge a non-null 'verified' field"
             )
@@ -458,21 +497,27 @@ class GovernanceGateway:
                 "No active Tier A structural automation key is configured in .well-known/okf-manifest.json"
             )
         priv_ci, _, _ = derive_ed25519_keypair(domain, ci_key_id)
+        rec_ts = proposal.recorded_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         canonical_node = self._prepare_canonical_node(
-            node, verified_by="ci-structural-automation", delta_type=proposal.delta_type
+            node,
+            verified_by="process:ci-structural-automation",
+            recorded_at=rec_ts,
+            delta_type=proposal.delta_type,
+            governance_tier=GovernanceTier.TIER_A,
+            prior_node=old_node,
+            proposed_by=proposal.proposed_by,
         )
         delta_id = f"delta-{proposal.effective_from[:10]}-{len(self.ledger.records) + 1:04d}"
         rec = self.ledger.append_signed_delta(
             delta_id=delta_id,
             concept_node=canonical_node,
             effective_from=proposal.effective_from,
-            recorded_at=proposal.recorded_at
-            or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            recorded_at=rec_ts,
             governance_tier=GovernanceTier.TIER_A,
             author=proposal.author,
             proposed_by=proposal.proposed_by,
-            approved_by="ci-structural-automation",
+            approved_by="process:ci-structural-automation",
             rationale=proposal.rationale,
             signing_key_id=ci_key_id,
             private_key=priv_ci,
@@ -526,8 +571,16 @@ class GovernanceGateway:
                 "No active Tier B Steward signing key is configured in .well-known/okf-manifest.json"
             )
         proposal, _ = self.pending_proposals[proposal_id]
+        resolved_recorded_at = recorded_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        prior_node = self.nodes_by_path.get(proposal.concept_node.path)
         canonical_node = self._prepare_canonical_node(
-            proposal.concept_node, verified_by=resolved_steward, delta_type=proposal.delta_type
+            proposal.concept_node,
+            verified_by=resolved_steward,
+            recorded_at=resolved_recorded_at,
+            delta_type=proposal.delta_type,
+            governance_tier=GovernanceTier.TIER_B,
+            prior_node=prior_node,
+            proposed_by=proposal.proposed_by,
         )
         raw_md = (
             serialize_concept_markdown(canonical_node)
@@ -540,7 +593,7 @@ class GovernanceGateway:
             concept_path=canonical_node.path,
             raw_markdown=raw_md,
             effective_from=proposal.effective_from,
-            recorded_at=recorded_at,
+            recorded_at=resolved_recorded_at,
             governance_tier=GovernanceTier.TIER_B,
             author=proposal.author,
             proposed_by=proposal.proposed_by,
@@ -587,11 +640,13 @@ class GovernanceGateway:
             )
 
         proposal, assessment = self.pending_proposals[proposal_id]
+        resolved_recorded_at = recorded_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        prior_node = self.nodes_by_path.get(proposal.concept_node.path)
         unsigned, raw_md = self.prepare_tier_b_signing_payload(
             proposal_id,
             steward_id=resolved_steward,
             signing_key_id=resolved_key,
-            recorded_at=recorded_at,
+            recorded_at=resolved_recorded_at,
             expected_prev_hash=expected_prev_hash,
         )
 
@@ -619,7 +674,13 @@ class GovernanceGateway:
             bundle_dir=self.bundle_dir,
         )
         canonical_node = self._prepare_canonical_node(
-            proposal.concept_node, verified_by=resolved_steward, delta_type=proposal.delta_type
+            proposal.concept_node,
+            verified_by=resolved_steward,
+            recorded_at=resolved_recorded_at,
+            delta_type=proposal.delta_type,
+            governance_tier=GovernanceTier.TIER_B,
+            prior_node=prior_node,
+            proposed_by=proposal.proposed_by,
         )
         self._persist_committed_state(canonical_node, proposal.delta_type)
         self.pending_proposals.pop(proposal_id, None)
@@ -645,6 +706,89 @@ class GovernanceGateway:
             delta_record=committed,
             attester_passed=True,
         )
+
+    def deprecate_and_supersede(
+        self,
+        old_path: str,
+        successor_path: str,
+        *,
+        effective_from: str,
+        steward_id: str | None = None,
+        signing_key_id: str | None = None,
+        author: str = "Governance Steward",
+        proposed_by: str = "okf-gov-lifecycle",
+        rationale: str | None = None,
+        update_successor_supersedes: bool = True,
+        recorded_at: str | None = None,
+    ) -> GovernanceOutcome:
+        """Tier B operation marking ``old_path`` as ``deprecated`` with ``superseded_by: /<successor_path>``."""
+        old_node = self.nodes_by_path.get(old_path)
+        if old_node is None:
+            raise KeyError(f"Concept not found for deprecation: {old_path!r}")
+        if successor_path not in self.nodes_by_path:
+            raise KeyError(f"Successor concept not found: {successor_path!r}")
+
+        dep_draft = old_node.model_copy(deep=True)
+        dep_draft.frontmatter.status = "deprecated"
+        dep_draft.frontmatter.superseded_by = f"/{successor_path.lstrip('/')}"
+        dep_draft.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
+        dep_draft.frontmatter.verified = None
+
+        pid = f"deprecate-{len(self.ledger.records) + 1:04d}"
+        out = self.submit_proposal(
+            ProposalContract(
+                proposal_id=pid,
+                concept_node=dep_draft,
+                proposed_by=proposed_by,
+                author=author,
+                rationale=rationale or f"Deprecated {old_path}; superseded by /{successor_path}",
+                effective_from=effective_from,
+            )
+        )
+        if out.governance_tier == GovernanceTier.TIER_B and out.attester_passed is not False:
+            out = self.approve_tier_b_proposal(
+                pid,
+                steward_id=steward_id,
+                signing_key_id=signing_key_id,
+                recorded_at=recorded_at,
+            )
+
+        if update_successor_supersedes:
+            from datetime import timedelta as _td
+            from okf_gov.core.ledger import parse_iso8601
+
+            succ_node = self.nodes_by_path[successor_path].model_copy(deep=True)
+            old_ref = f"/{old_path.lstrip('/')}"
+            if old_ref not in succ_node.frontmatter.supersedes:
+                succ_node.frontmatter.supersedes.append(old_ref)
+                succ_node.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
+                succ_node.frontmatter.verified = None
+                succ_eff = effective_from
+                succ_prior = self.ledger.latest_governing_record(successor_path)
+                if succ_prior is not None:
+                    eff_dt = parse_iso8601(succ_eff)
+                    prior_dt = parse_iso8601(succ_prior.effective_from)
+                    if eff_dt <= prior_dt:
+                        succ_eff = (prior_dt + _td(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                succ_pid = f"supersedes-{len(self.ledger.records) + 1:04d}"
+                s_out = self.submit_proposal(
+                    ProposalContract(
+                        proposal_id=succ_pid,
+                        concept_node=succ_node,
+                        proposed_by=proposed_by,
+                        author=author,
+                        rationale=f"Recorded supersedes link to {old_ref}",
+                        effective_from=succ_eff,
+                    )
+                )
+                if s_out.governance_tier == GovernanceTier.TIER_B and s_out.attester_passed is not False:
+                    self.approve_tier_b_proposal(
+                        succ_pid,
+                        steward_id=steward_id,
+                        signing_key_id=signing_key_id,
+                        recorded_at=recorded_at,
+                    )
+        return out
 
 
 # Backward-compatible alias

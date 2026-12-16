@@ -1,12 +1,20 @@
 ---
 type: Enterprise Risk Policy
 title: Underwriting Risk Matrix
-status: active
+description: Enterprise DSCR and collateral coverage floors for revolving credit facilities.
+status: stable
 stale_after: '2027-01-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-01-15T09:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-01-15T09:05:00Z'
 sources:
-- author: Enterprise Risk Committee
+- id: risk-committee-2026
+  resource: https://enterprise.example.com/risk/underwriting-standard-2026
+  title: Enterprise Risk Committee Standard
+  author: team:enterprise-risk
   last_modified: '2026-01-15T09:00:00Z'
 attester:
   runtime: cel
@@ -24,7 +32,7 @@ tags:
 
 ## Underwriting Risk Matrix
 
-Official enterprise risk thresholds governing corporate revolving facilities.
+Official enterprise risk thresholds governing corporate revolving facilities[^risk-committee-2026].
 
 ### Corporate Risk Thresholds
 

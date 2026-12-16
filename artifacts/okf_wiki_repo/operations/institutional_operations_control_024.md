@@ -1,12 +1,21 @@
 ---
 type: Operational Runbook Standard
 title: Institutional Operations Control OPE-024
-status: active
+description: Canonical governance specification for control OPE-024 in the operations
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-07T08:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-07T08:05:00Z'
 sources:
-- author: Operations Governance Board
+- id: board-operations
+  resource: urn:okf:governance:operations:ope-024
+  title: Operations Governance Board
+  author: Operations Governance Board
   last_modified: '2026-04-07T08:00:00Z'
 attester:
   runtime: cel

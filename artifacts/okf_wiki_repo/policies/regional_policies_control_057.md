@@ -1,12 +1,21 @@
 ---
 type: Enterprise Product Policy
 title: Regional Policies Control POL-057
-status: active
+description: Canonical governance specification for control POL-057 in the policies
+  domain.
+status: stable
 stale_after: '2027-06-01T00:00:00Z'
-generated: ingestion-skill-v1.2
-verified: risk-governance-committee@enterprise.example.com
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-15T14:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-15T14:05:00Z'
 sources:
-- author: Policies Governance Board
+- id: board-policies
+  resource: urn:okf:governance:policies:pol-057
+  title: Policies Governance Board
+  author: Policies Governance Board
   last_modified: '2026-04-15T14:00:00Z'
 attester:
   runtime: cel

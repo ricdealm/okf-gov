@@ -510,14 +510,17 @@
                 </div>
               </div>
               <pre class="code-card-pre">class ConceptFrontmatter(BaseModel):
-    """100% Pure OKF v0.2 YAML contract (zero hashes; lossless custom x_* keys)."""
+    """100% Pure OKF v0.3 / v0.2 YAML contract (zero hashes; lossless custom x-* keys)."""
     model_config = ConfigDict(extra="allow")
     type: str
     title: str | None = None
-    status: str = "active"
+    description: str | None = None
+    status: str = "stable"  # Admits OKF v0.3 'stable' and legacy v0.2 'active'
+    superseded_by: str | None = None
+    supersedes: list[str] = Field(default_factory=list)
     stale_after: str | None = None
-    generated: str | None = None
-    verified: str | None = None
+    generated: ActorEvent | str | None = None
+    verified: list[ActorEvent] | ActorEvent | str | None = None
     sources: list[SourceRecord] = Field(default_factory=list)
     attester: AttesterContract | None = None
     epistemic_status: EpistemicStatus | None = None  # Set only on unsigned drafts
@@ -556,7 +559,7 @@ def compute_delta_hash(**preimage_15_fields) -&gt; str:
                 <li><strong>Active Bitemporal Interval:</strong> <code>.okf/ledger.jsonl</code> resolves a governing delta $\Delta_k$ for <code>concept_path</code> with <code>effective_from &le; &tau; &lt; effective_until</code> and <code>delta_type != revoke</code>.</li>
                 <li><strong>Valid Ed25519 Signature &amp; Key Lifecycle:</strong> $\sigma_k$ verifies against a manifest key valid at <code>recorded_at</code> (and SHA-256 hash chain <code>prev_delta_sha256</code> holds).</li>
                 <li><strong>Immutable Snapshot Integrity:</strong> Bytes at <code>.okf/history/&lt;content_sha256&gt;.md</code> (plus working <code>.md</code> bytes at head) hash strictly to <code>content_sha256</code>.</li>
-                <li><strong>Declarative Status &amp; Freshness:</strong> YAML metadata satisfies <code>status == "active"</code> and <code>&tau; &lt; stale_after</code>.</li>
+                <li><strong>Declarative Status, Supersession &amp; Freshness:</strong> YAML metadata satisfies <code>status in {"stable", "active"}</code> (or forwards cycle-safely on <code>deprecated</code> + <code>superseded_by</code>) and <code>&tau; &lt; stale_after</code>.</li>
                 <li><strong>Epistemic Assertion:</strong> Ledger entry records <code>epistemic_status == "asserted"</code> (never <code>proposed</code> or <code>invalidated</code>).</li>
               </ol>
             </div>

@@ -22,13 +22,18 @@ from okf_gov.core.crypto import (
     generate_ephemeral_keypair,
     sign_digest_hex,
 )
+from okf_gov.core.conformance import is_concept_markdown
 from okf_gov.core.index_builder import (
+    INDEX_TEMPLATE_REL_PATH,
+    IndexTemplateSpec,
     _normalize_index_lines,
     build_index_texts,
     load_index_template_spec,
+    parse_root_index_metadata,
     write_progressive_indexes,
 )
 from okf_gov.core.ledger import (
+    FRONTMATTER_RE,
     SidecarLedger,
     parse_concept_markdown,
     serialize_concept_markdown,
@@ -41,6 +46,8 @@ from okf_gov.core.models import (
     GovernanceTier,
     LoadedOkfBundle,
     OkfDomainManifest,
+    has_verification,
+    normalize_actor_id,
 )
 from okf_gov.core.profile import BenchmarkProfileConfig, load_benchmark_profile
 
@@ -127,6 +134,16 @@ def build_okf_wiki_alpha(
     ledger = SidecarLedger(bundle_dir=bundle_dir)
     final_nodes: dict[str, ConceptNode] = {}
 
+    steward_approved_by = (
+        prof.steward_actor.strip()
+        if prof.steward_actor.strip()
+        else (
+            normalize_actor_id(prof.steward_id, default_scheme="human")
+            if (prof.okf_version or "0.3").strip() == "0.3"
+            else prof.steward_id
+        )
+    )
+
     # 1. Materialize curated concept revisions declared in profile YAML
     for rev in prof.curated_revisions:
         fm_copy = copy.deepcopy(rev.frontmatter)
@@ -144,7 +161,7 @@ def build_okf_wiki_alpha(
             governance_tier=GovernanceTier.TIER_B,
             author=rev.author,
             proposed_by=rev.proposed_by,
-            approved_by=prof.steward_id,
+            approved_by=steward_approved_by,
             rationale=rev.rationale,
             signing_key_id=tier_b_key_id,
             private_key=priv_board,
@@ -169,6 +186,11 @@ def build_okf_wiki_alpha(
         per_domain_prev[d] = p
 
     if domain_specs:
+        is_v03 = (prof.okf_version or "0.3").strip() == "0.3"
+        steward_actor = (
+            prof.steward_actor.strip()
+            or normalize_actor_id(prof.steward_id, default_scheme="human")
+        )
         for idx in range(remaining):
             dom_spec = domain_specs[idx % len(domain_specs)]
             dom_dir = dom_spec["dir"]
@@ -203,29 +225,45 @@ def build_okf_wiki_alpha(
                 prev_title = final_nodes[prev_in_dom].frontmatter.title or Path(prev_in_dom).stem
                 links_md.append(f"* [{prev_title}](./{prev_name})")
 
-            node = _make_pure_node(
-                rel_path,
-                {
-                    "type": dom_spec["type"],
-                    "title": title,
-                    "status": "active",
-                    "stale_after": prof.default_stale_after or utc_now_iso(),
-                    "generated": prof.producer_id,
-                    "verified": prof.steward_id,
-                    "tags": list(dom_spec["tags"]) + [tier_name.lower(), code.lower()],
-                    "sources": [
+            fm_payload: dict[str, Any] = {
+                "type": dom_spec["type"],
+                "title": title,
+                "status": "stable" if is_v03 else "active",
+                "stale_after": prof.default_stale_after or utc_now_iso(),
+                "generated": {"by": prof.producer_id, "at": eff_iso} if is_v03 else prof.producer_id,
+                "verified": [{"by": steward_actor, "at": rec_iso}] if is_v03 else prof.steward_id,
+                "tags": list(dom_spec["tags"]) + [tier_name.lower(), code.lower()],
+                "sources": [
+                    (
                         {
+                            "id": f"board-{dom_dir}",
+                            "resource": f"urn:okf:governance:{dom_dir}:{code.lower()}",
+                            "title": f"{dom_dir.title()} Governance Board",
                             "author": f"{dom_dir.title()} Governance Board",
                             "last_modified": eff_iso,
                         }
-                    ],
-                    "attester": {
-                        "runtime": "cel",
-                        "expression": cel_expr,
-                        "parameters": {dom_spec["param"]: val},
-                        "attester": tier_b_key_id,
-                    },
+                        if is_v03
+                        else {
+                            "author": f"{dom_dir.title()} Governance Board",
+                            "last_modified": eff_iso,
+                        }
+                    )
+                ],
+                "attester": {
+                    "runtime": "cel",
+                    "expression": cel_expr,
+                    "parameters": {dom_spec["param"]: val},
+                    "attester": tier_b_key_id,
                 },
+            }
+            if is_v03:
+                fm_payload["description"] = (
+                    f"Canonical governance specification for control {code} in the {dom_dir} domain."
+                )
+
+            node = _make_pure_node(
+                rel_path,
+                fm_payload,
                 f"""## {title}
 
 Official governance specification for control `{code}` in the `{dom_dir}` domain.
@@ -270,6 +308,25 @@ Official governance specification for control `{code}` in the `{dom_dir}` domain
         out_path.write_text(serialize_concept_markdown(node), encoding="utf-8")
 
     template_spec = load_index_template_spec(bundle_dir)
+    template_spec.okf_version = (prof.okf_version or "0.3").strip()
+    template_spec.include_root_frontmatter = template_spec.okf_version == "0.3"
+    if prof.bundle_title:
+        template_spec.bundle_title = prof.bundle_title
+    if prof.bundle_description:
+        template_spec.bundle_description = prof.bundle_description
+    if prof.bundle_license:
+        template_spec.bundle_license = prof.bundle_license
+
+    if template_spec != IndexTemplateSpec():
+        import yaml as _yaml
+
+        tpl_out = bundle_dir / INDEX_TEMPLATE_REL_PATH
+        tpl_out.parent.mkdir(parents=True, exist_ok=True)
+        tpl_out.write_text(
+            _yaml.safe_dump(template_spec.model_dump(mode="json"), sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+
     index_summaries = write_progressive_indexes(
         bundle_dir,
         final_nodes,
@@ -277,6 +334,7 @@ Official governance specification for control `{code}` in the `{dom_dir}` domain
         template_spec=template_spec,
     )
     ledger.save(bundle_dir)
+    root_meta = parse_root_index_metadata(index_summaries.get("index.md", ""))
 
     return LoadedOkfBundle(
         bundle_dir=bundle_dir,
@@ -285,6 +343,7 @@ Official governance specification for control `{code}` in the `{dom_dir}` domain
         index_summaries=index_summaries,
         ledger=ledger,
         template_spec=template_spec,
+        root_metadata=root_meta,
     )
 
 
@@ -330,6 +389,12 @@ def build_ledger_scaling_fixture(
     checkpoints: list[dict[str, Any]] = []
     latest_node: ConceptNode | None = None
 
+    is_v03 = (prof.okf_version or "0.3").strip() == "0.3"
+    steward_actor = (
+        prof.steward_actor.strip()
+        or normalize_actor_id(prof.steward_id, default_scheme="human")
+    )
+
     for k in range(1, depth + 1):
         eff_dt = base_dt + timedelta(hours=k * 12)
         eff_iso = eff_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -340,12 +405,18 @@ def build_ledger_scaling_fixture(
             {
                 "type": ctype,
                 "title": title,
-                "status": "active",
+                "status": "stable" if is_v03 else "active",
                 "stale_after": "2030-01-01T00:00:00Z",
-                "generated": prof.producer_id,
-                "verified": prof.steward_id,
+                "generated": {"by": prof.producer_id, "at": eff_iso} if is_v03 else prof.producer_id,
+                "verified": [{"by": steward_actor, "at": rec_iso}] if is_v03 else prof.steward_id,
                 "tags": ["scaling-benchmark"],
-                "sources": [{"author": author, "last_modified": eff_iso}],
+                "sources": [
+                    {
+                        **({"id": "scale-src", "resource": f"urn:okf:scaling:{target_path}"} if is_v03 else {}),
+                        "author": author,
+                        "last_modified": eff_iso,
+                    }
+                ],
             },
             f"""## {title} (Revision #{k})
 
@@ -697,16 +768,23 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
         if md_path.name == "index.md":
             index_summaries[rel] = md_path.read_text(encoding="utf-8")
             continue
+        raw_md = md_path.read_text(encoding="utf-8")
+        if not is_concept_markdown(raw_md):
+            continue
         latest = ledger.latest_governing_record(rel)
         node = parse_concept_markdown(
             rel,
-            md_path.read_text(encoding="utf-8"),
+            raw_md,
             canonical_domain=manifest.canonical_domain,
             delta_id=latest.delta_id if latest else "uncommitted",
             effective_from=latest.effective_from if latest else None,
             epistemic_status=latest.epistemic_status if latest else EpistemicStatus.ASSERTED,
         )
         nodes[rel] = node
+
+    root_metadata = parse_root_index_metadata(index_summaries.get("index.md", ""))
+    if root_metadata is None:
+        template_spec.include_root_frontmatter = False
 
     for path, node in nodes.items():
         tag_str = ", ".join(sorted(node.frontmatter.tags))
@@ -721,6 +799,7 @@ def load_okf_bundle(bundle_dir: Path) -> LoadedOkfBundle:
         index_summaries=index_summaries,
         ledger=ledger,
         template_spec=template_spec,
+        root_metadata=root_metadata,
     )
 
 
@@ -748,7 +827,7 @@ def verify_okf_bundle_on_disk(
             all_errs.append(
                 f"{cpath}: frontmatter epistemic_status is '{fm_status.value}', expected 'asserted'"
             )
-        if not node.frontmatter.verified:
+        if not has_verification(node.frontmatter):
             all_errs.append(f"{cpath}: verified field is null/empty on working tree")
         latest = loaded.ledger.latest_governing_record(cpath)
         if latest is None:
@@ -765,6 +844,7 @@ def verify_okf_bundle_on_disk(
                 )
 
     # 3. Root index.md and every <dir>/index.md must match deterministic progressive index output
+    #    and subdirectory index.md files must not carry YAML frontmatter (OKF v0.3)
     expected_texts = build_index_texts(
         loaded.nodes,
         canonical_domain=loaded.manifest.canonical_domain,
@@ -778,6 +858,8 @@ def verify_okf_bundle_on_disk(
             all_errs.append(f"Missing deterministic index file: {rel_idx}")
             continue
         actual_md = idx_file.read_text(encoding="utf-8")
+        if rel_idx != "index.md" and FRONTMATTER_RE.match(actual_md.replace("\r\n", "\n")):
+            all_errs.append(f"Subdirectory index {rel_idx} must not contain YAML frontmatter (OKF v0.3)")
         if _normalize_index_lines(actual_md) != _normalize_index_lines(expected_md):
             all_errs.append(f"Out-of-sync deterministic index file: {rel_idx}")
 
@@ -833,7 +915,7 @@ if __name__ == "__main__":
         loaded_bundle.ledger.latest_governing_record(primary_path) if primary_path else None
     )
     print(
-        f"Built OKF-Gov Alpha Bundle [{prof.profile_id}] ({len(loaded_bundle.nodes)} pure OKF v0.2 concepts, "
+        f"Built OKF-Gov Alpha Bundle [{prof.profile_id}] ({len(loaded_bundle.nodes)} pure OKF v{prof.okf_version} concepts, "
         f"{len(loaded_bundle.ledger.records)} sidecar deltas) & Auxiliary Corpus ({len(docs)} docs). "
         f"Verified={ok}, Errors={errs}"
     )

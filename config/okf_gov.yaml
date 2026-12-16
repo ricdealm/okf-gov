@@ -5,11 +5,13 @@
 # scenario profile. Any organization can edit this file (or point
 # OKF_GOV_REPO_CONFIG_PATH to a custom YAML) without modifying Python or UI code.
 
+okf_version: "0.3"
 canonical_domain: "enterprise.example.com"
 steward_id: "risk-governance-committee@enterprise.example.com"
-producer_id: "ingestion-skill-v1.2"
+steward_actor: "human:risk-steward"
+producer_id: "okf-gov-ingestion-skill/0.5"
 default_stale_after_days: 180
-benchmark_profile: "config/profiles/enterprise_credit_alpha.yaml"
+benchmark_profile: "config/profiles/enterprise_credit_alpha__v2.yaml"
 
 keys:
   - key_id: "k2026-risk-board"
