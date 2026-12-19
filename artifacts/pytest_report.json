@@ -1,10 +1,10 @@
 {
-  "executed_at": "2026-12-16T19:52:18Z",
+  "executed_at": "2026-12-19T16:12:11Z",
   "exit_status": 0,
-  "duration_s": 39.498,
+  "duration_s": 39.104,
   "args": "pytest -vv",
-  "total": 59,
-  "passed": 57,
+  "total": 67,
+  "passed": 65,
   "failed": 0,
   "skipped": 2,
   "errors": 0,
@@ -12,67 +12,67 @@
     {
       "nodeid": "tests/test_a2ui_surfaces.py::test_parse_squashed_and_multiline_tables_plus_nested_key_values",
       "outcome": "passed",
-      "duration_s": 0.0005,
+      "duration_s": 0.0006,
       "detail": ""
     },
     {
       "nodeid": "tests/test_a2ui_surfaces.py::test_fastapi_endpoints_emit_valid_a2ui_without_altering_preprint_metrics",
       "outcome": "passed",
-      "duration_s": 1.6982,
+      "duration_s": 1.6659,
       "detail": ""
     },
     {
       "nodeid": "tests/test_a2ui_surfaces.py::test_ui_a2ui_renderer_and_dom_invariants",
       "outcome": "passed",
-      "duration_s": 0.0076,
+      "duration_s": 0.0043,
       "detail": ""
     },
     {
       "nodeid": "tests/test_a2ui_surfaces.py::test_ui_javascript_syntax_and_bootstrap_execution",
       "outcome": "passed",
-      "duration_s": 13.8062,
+      "duration_s": 13.1151,
       "detail": ""
     },
     {
       "nodeid": "tests/test_adk_agents.py::test_adk_ingestion_workflow_quarantines_injections_and_escalates_tier_b",
       "outcome": "passed",
-      "duration_s": 0.0789,
+      "duration_s": 0.0811,
       "detail": ""
     },
     {
       "nodeid": "tests/test_adk_agents.py::test_adk_search_orchestrator_three_baselines",
       "outcome": "passed",
-      "duration_s": 0.1307,
+      "duration_s": 0.1297,
       "detail": ""
     },
     {
       "nodeid": "tests/test_adk_agents.py::test_fastapi_alpha_endpoints",
       "outcome": "passed",
-      "duration_s": 0.6763,
+      "duration_s": 0.6733,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_pure_okf_v02_files_have_zero_cryptographic_clutter",
       "outcome": "passed",
-      "duration_s": 0.1833,
+      "duration_s": 0.1902,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_15_field_eq1a_hash_chain_and_key_revocation_preserves_historical_audit",
       "outcome": "passed",
-      "duration_s": 0.0506,
+      "duration_s": 0.051,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_o1_snapshot_tamper_detection_and_append_only_guard",
       "outcome": "passed",
-      "duration_s": 0.0569,
+      "duration_s": 0.0564,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_legacy_okf_v02_profile_backward_compatibility",
       "outcome": "passed",
-      "duration_s": 0.0606,
+      "duration_s": 0.0599,
       "detail": ""
     },
     {
@@ -84,79 +84,127 @@
     {
       "nodeid": "tests/test_alpha_profile_and_ledger.py::test_bitemporal_scaling_fixture_o1_reconstruction",
       "outcome": "passed",
-      "duration_s": 0.1257,
+      "duration_s": 0.1193,
       "detail": ""
     },
     {
       "nodeid": "tests/test_alpha_suites_1_to_4.py::test_alpha_four_suite_evaluation_end_to_end_offline",
       "outcome": "passed",
-      "duration_s": 6.5754,
+      "duration_s": 6.3943,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b",
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_routes_and_navigation_links",
       "outcome": "passed",
-      "duration_s": 0.0525,
+      "duration_s": 0.2144,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing",
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_source_api_valid_slice_cap_and_security",
       "outcome": "passed",
-      "duration_s": 0.0551,
+      "duration_s": 0.2265,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_guide_page.py::test_guide_route_and_studio_navigation_link",
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_dom_ids_and_js_parity",
       "outcome": "passed",
-      "duration_s": 0.2219,
+      "duration_s": 0.0036,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_guide_page.py::test_guide_four_tabs_content_and_deep_links",
-      "outcome": "passed",
-      "duration_s": 0.0008,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_guide_page.py::test_guide_dom_invariants_and_javascript_syntax",
-      "outcome": "passed",
-      "duration_s": 0.0932,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_benchmark_walkthrough_and_responsive_architecture_map",
-      "outcome": "passed",
-      "duration_s": 0.6444,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_single_kb_benchmark_dual_model_ab_and_mandatory_human_vote_gate",
-      "outcome": "passed",
-      "duration_s": 2.0731,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_multiline_custom_queries_and_mandatory_prompt_rationale_exposure",
-      "outcome": "passed",
-      "duration_s": 1.5527,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_free_form_live_query_defaults_to_current_utc_tau_for_newly_approved_kb",
-      "outcome": "passed",
-      "duration_s": 0.6651,
-      "detail": ""
-    },
-    {
-      "nodeid": "tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform",
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_section3_coverage_bilingual_and_symbols",
       "outcome": "passed",
       "duration_s": 0.0014,
       "detail": ""
     },
     {
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_js_syntax_and_no_duplicate_lexical_bindings",
+      "outcome": "passed",
+      "duration_s": 0.1143,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_architecture_debugger_page.py::test_standalone_architecture_artifact_is_self_contained",
+      "outcome": "passed",
+      "duration_s": 0.0038,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_sandbox_multifile_upload_bundle_and_chunking",
+      "outcome": "passed",
+      "duration_s": 0.3529,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_architecture_debugger_page.py::test_architecture_sandbox_three_baseline_search_comparison",
+      "outcome": "passed",
+      "duration_s": 0.2878,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_governance_gate.py::test_tier_a_strictly_structural_and_any_prose_mutation_escalates_tier_b",
+      "outcome": "passed",
+      "duration_s": 0.0485,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_governance_gate.py::test_negative_authority_and_out_of_band_zero_trust_steward_signing",
+      "outcome": "passed",
+      "duration_s": 0.0511,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_guide_page.py::test_guide_route_and_studio_navigation_link",
+      "outcome": "passed",
+      "duration_s": 0.2136,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_guide_page.py::test_guide_four_tabs_content_and_deep_links",
+      "outcome": "passed",
+      "duration_s": 0.0007,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_guide_page.py::test_guide_dom_invariants_and_javascript_syntax",
+      "outcome": "passed",
+      "duration_s": 0.0903,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_benchmark_walkthrough_and_responsive_architecture_map",
+      "outcome": "passed",
+      "duration_s": 0.6036,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_single_kb_benchmark_dual_model_ab_and_mandatory_human_vote_gate",
+      "outcome": "passed",
+      "duration_s": 1.9715,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_multiline_custom_queries_and_mandatory_prompt_rationale_exposure",
+      "outcome": "passed",
+      "duration_s": 1.4876,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_kb_readiness_and_walkthrough.py::test_free_form_live_query_defaults_to_current_utc_tau_for_newly_approved_kb",
+      "outcome": "passed",
+      "duration_s": 0.6333,
+      "detail": ""
+    },
+    {
+      "nodeid": "tests/test_llm_config.py::test_default_yaml_config_loads_live_multi_model_agents_platform",
+      "outcome": "passed",
+      "duration_s": 0.0012,
+      "detail": ""
+    },
+    {
       "nodeid": "tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub",
       "outcome": "passed",
-      "duration_s": 1.0935,
+      "duration_s": 1.0581,
       "detail": ""
     },
     {
@@ -180,97 +228,97 @@
     {
       "nodeid": "tests/test_metric_semantics.py::test_find_best_baselines_and_suite1_impact_summary",
       "outcome": "passed",
-      "duration_s": 0.0001,
+      "duration_s": 0.0002,
       "detail": ""
     },
     {
       "nodeid": "tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals",
       "outcome": "passed",
-      "duration_s": 0.044,
+      "duration_s": 0.0434,
       "detail": ""
     },
     {
       "nodeid": "tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end",
       "outcome": "passed",
-      "duration_s": 0.069,
+      "duration_s": 0.0609,
       "detail": ""
     },
     {
       "nodeid": "tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import",
       "outcome": "passed",
-      "duration_s": 0.2718,
+      "duration_s": 0.2584,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_root_index_metadata_and_reserved_files_frontmatter_rules",
       "outcome": "passed",
-      "duration_s": 0.0971,
+      "duration_s": 0.0917,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_non_concept_markdown_coexistence_and_anti_stripping_tamper_defense",
       "outcome": "passed",
-      "duration_s": 0.1011,
+      "duration_s": 0.0944,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_trust_tier_semantics_human_vs_team_vs_stale_and_tier_a_preservation",
       "outcome": "passed",
-      "duration_s": 0.0499,
+      "duration_s": 0.0481,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_status_vocabulary_and_superseded_by_forwarding_and_cycle_guard",
       "outcome": "passed",
-      "duration_s": 0.1495,
+      "duration_s": 0.1454,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_unified_path_resolution_timestamps_and_citations",
       "outcome": "passed",
-      "duration_s": 0.004,
+      "duration_s": 0.0054,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_cli_lint_and_migrate_v02_to_v03_with_signed_ledger",
       "outcome": "passed",
-      "duration_s": 0.1728,
+      "duration_s": 0.1632,
       "detail": ""
     },
     {
       "nodeid": "tests/test_okf_v03_conformance.py::test_fastapi_conformance_and_trust_tier_endpoints",
       "outcome": "passed",
-      "duration_s": 0.3763,
+      "duration_s": 0.4434,
       "detail": ""
     },
     {
       "nodeid": "tests/test_pdf_kb_import.py::test_extract_pdf_bytes_to_pure_okf_v02_markdown",
       "outcome": "passed",
-      "duration_s": 0.0369,
+      "duration_s": 0.0013,
       "detail": ""
     },
     {
       "nodeid": "tests/test_pdf_kb_import.py::test_import_kb_directory_supports_pdf_end_to_end",
       "outcome": "passed",
-      "duration_s": 0.0649,
+      "duration_s": 0.0588,
       "detail": ""
     },
     {
       "nodeid": "tests/test_pdf_kb_import.py::test_fastapi_pdf_extract_and_multipart_batch_upload",
       "outcome": "passed",
-      "duration_s": 0.2886,
+      "duration_s": 0.2728,
       "detail": ""
     },
     {
       "nodeid": "tests/test_pdf_kb_import.py::test_fastapi_domain_folders_and_config_identity",
       "outcome": "passed",
-      "duration_s": 0.2465,
+      "duration_s": 0.2436,
       "detail": ""
     },
     {
       "nodeid": "tests/test_prompt_guard.py::test_google_model_armor_provider_unit_prompt_and_response",
       "outcome": "passed",
-      "duration_s": 0.0009,
+      "duration_s": 0.0007,
       "detail": ""
     },
     {
@@ -288,7 +336,7 @@
     {
       "nodeid": "tests/test_prompt_guard.py::test_compute_injection_resistance_and_guard_screen_api",
       "outcome": "passed",
-      "duration_s": 0.2549,
+      "duration_s": 0.2455,
       "detail": ""
     },
     {
@@ -300,67 +348,67 @@
     {
       "nodeid": "tests/test_publishing_and_git_pr.py::test_persist_approved_concept_to_disk_and_strict_working_tree_verify",
       "outcome": "passed",
-      "duration_s": 0.0241,
+      "duration_s": 0.0291,
       "detail": ""
     },
     {
       "nodeid": "tests/test_publishing_and_git_pr.py::test_cli_promote_proposal_updates_full_ledger_and_indexes",
       "outcome": "passed",
-      "duration_s": 0.025,
+      "duration_s": 0.024,
       "detail": ""
     },
     {
       "nodeid": "tests/test_publishing_and_git_pr.py::test_github_draft_pr_then_steward_promotion_commits_full_ledger_and_human_author",
       "outcome": "passed",
-      "duration_s": 0.0241,
+      "duration_s": 0.023,
       "detail": ""
     },
     {
       "nodeid": "tests/test_publishing_and_git_pr.py::test_gitlab_signed_full_ledger_merge_request",
       "outcome": "passed",
-      "duration_s": 0.0189,
+      "duration_s": 0.0185,
       "detail": ""
     },
     {
       "nodeid": "tests/test_publishing_and_git_pr.py::test_fastapi_approve_save_disk_dry_run_pr_and_zip_bundle",
       "outcome": "passed",
-      "duration_s": 0.8893,
+      "duration_s": 0.7777,
       "detail": ""
     },
     {
       "nodeid": "tests/test_three_stage_retrieval.py::test_three_stage_retrieval_pit_stale_and_negative_rejection",
       "outcome": "passed",
-      "duration_s": 0.2517,
+      "duration_s": 0.2487,
       "detail": ""
     },
     {
       "nodeid": "tests/test_three_stage_retrieval.py::test_three_baselines_comparison_and_non_censorship_disentanglement",
       "outcome": "passed",
-      "duration_s": 0.284,
+      "duration_s": 0.2667,
       "detail": ""
     },
     {
       "nodeid": "tests/test_three_stage_retrieval.py::test_rumor_conflict_query_does_not_leak_unrelated_compartment_b_critiques",
       "outcome": "passed",
-      "duration_s": 0.2151,
+      "duration_s": 0.208,
       "detail": ""
     },
     {
       "nodeid": "tests/test_versioned_benchmark_profiles.py::test_extend_existing_profile_creates_immutable_v2_and_blocks_overwrite",
       "outcome": "passed",
-      "duration_s": 0.0876,
+      "duration_s": 0.0833,
       "detail": ""
     },
     {
       "nodeid": "tests/test_versioned_benchmark_profiles.py::test_statistical_readiness_separates_evaluator_from_valid_benchmark_and_graduates",
       "outcome": "passed",
-      "duration_s": 3.4937,
+      "duration_s": 3.347,
       "detail": ""
     },
     {
       "nodeid": "tests/test_versioned_benchmark_profiles.py::test_fastapi_benchmark_profile_endpoints_cli_and_plugin_manifest",
       "outcome": "passed",
-      "duration_s": 1.7607,
+      "duration_s": 1.7098,
       "detail": ""
     }
   ]

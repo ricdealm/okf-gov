@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OKF-Gov Architecture Mindmap &amp; Step-by-Step Visual Debugger</title>
+  <!-- INLINE_CSS_PLACEHOLDER -->
+  <link rel="stylesheet" href="/ui/architecture.css?v=20261219v1">
+</head>
+<body data-density="guided" data-lang="en">
+  <header class="arch-topbar">
+    <div class="arch-topbar-inner">
+      <div class="arch-brand">
+        <span class="arch-brand-mark" aria-hidden="true">OKF</span>
+        <div>
+          <h1 id="arch-title">OKF-Gov Section 3 — Interactive Architecture Debugger</h1>
+          <p id="arch-subtitle">Mindmap &amp; Step-by-Step Code Walkthrough · Preprint §3.1 Profile · §3.2 Retrieval · §3.3 Ingestion · §3.4 Trade-Offs</p>
+        </div>
+      </div>
+
+      <div class="arch-top-actions">
+        <span id="arch-mode-badge" class="arch-badge badge-neutral">Initializing...</span>
+
+        <div class="arch-switch" role="group" aria-label="Language switch">
+          <button id="arch-lang-en-btn" type="button" aria-pressed="true">EN</button>
+          <button id="arch-lang-pt-btn" type="button" aria-pressed="false">PT-BR</button>
+        </div>
+
+        <div class="arch-switch" role="group" aria-label="Debugger detail level">
+          <button id="arch-density-guided-btn" type="button" aria-pressed="true">Guided</button>
+          <button id="arch-density-deep-btn" type="button" aria-pressed="false">Deep Debug</button>
+        </div>
+
+        <a href="/" id="arch-nav-studio-link" class="arch-btn arch-btn-sm server-only">&larr; Live Studio</a>
+        <a href="/guide" id="arch-nav-guide-link" class="arch-btn arch-btn-sm server-only">System Guide</a>
+        <a href="/api/report/html" id="arch-nav-report-link" target="_blank" rel="noopener" class="arch-btn arch-btn-sm server-only">Audit Report</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="arch-ribbon" aria-label="Debugger Scenarios and Playback Controls">
+    <div class="arch-ribbon-card">
+      <div class="arch-ribbon-row">
+        <div class="scenario-group" role="group" aria-label="Debug scenarios">
+          <span id="lbl-scenarios" class="ribbon-label">Scenario:</span>
+          <button id="scenario-btn-build" type="button" class="scenario-pill" aria-pressed="true">1. Build &amp; Sign KB</button>
+          <button id="scenario-btn-retrieval" type="button" class="scenario-pill" aria-pressed="false">2. 3-Stage Retrieval</button>
+          <button id="scenario-btn-pit" type="button" class="scenario-pill" aria-pressed="false">3. PiT &amp; Tamper Attacks</button>
+          <button id="scenario-btn-ingestion" type="button" class="scenario-pill" aria-pressed="false">4. Ingestion &amp; Tier A/B</button>
+        </div>
+
+        <div class="playback-group" role="group" aria-label="Playback controls">
+          <button id="dbg-reset-btn" type="button" class="arch-btn arch-btn-sm" title="Shortcut: R">&#9198; Reset</button>
+          <button id="dbg-prev-btn" type="button" class="arch-btn arch-btn-sm" title="Shortcut: Left Arrow">&#9664; Back</button>
+          <button id="dbg-play-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm" title="Shortcut: Space">&#9654; Play</button>
+          <button id="dbg-next-btn" type="button" class="arch-btn arch-btn-sm" title="Shortcut: Right Arrow">Step Over &#9654;</button>
+          <select id="dbg-speed-select" class="arch-btn arch-btn-sm" aria-label="Playback speed">
+            <option value="2400">0.5x</option>
+            <option value="1400" selected>1x</option>
+            <option value="750">2x</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="arch-ribbon-row">
+        <div class="fault-group">
+          <span id="lbl-branches" class="ribbon-label">Branch / Fault Injection:</span>
+          <div id="arch-fault-bar" class="fault-group"></div>
+        </div>
+
+        <div class="scrubber-wrap">
+          <span id="dbg-step-counter" class="mono" style="font-size:0.75rem; font-weight:700; min-width:86px;">Step 1 / 8</span>
+          <input id="dbg-step-scrubber" type="range" min="0" max="7" value="0" aria-label="Debug step scrubber">
+        </div>
+      </div>
+
+      <div id="sandbox-corpus-bar" class="arch-ribbon-row corpus-bar">
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          <span id="lbl-active-corpus" class="ribbon-label">Active Corpus:</span>
+          <span id="sandbox-corpus-badge" class="arch-badge badge-neutral">Demo Corpus · ACME Policy</span>
+          <div id="sandbox-focus-wrap" class="focus-file-wrap" hidden>
+            <label id="lbl-focus-file" for="sandbox-focus-select" class="ribbon-label">Focus File:</label>
+            <select id="sandbox-focus-select" class="arch-btn arch-btn-sm"></select>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+          <button id="open-upload-tab-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">+ Upload Files (.pdf/.md/.txt)</button>
+          <button id="sandbox-reset-demo-btn" type="button" class="arch-btn arch-btn-sm" hidden>Reset to Demo</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="arch-workspace">
+    <!-- Left/Center: Zoomable & Pannable Mindmap Canvas -->
+    <section class="mindmap-card" aria-label="Architecture Mindmap">
+      <div id="journey-tabs" class="journey-tabs" role="tablist" aria-label="Architecture debugger views">
+        <button id="view-tab-mindmap" type="button" class="journey-tab" role="tab" aria-selected="true">1. Mindmap Debugger</button>
+        <button id="view-tab-upload" type="button" class="journey-tab" role="tab" aria-selected="false">2. Upload &amp; Subfolders</button>
+        <button id="view-tab-chunks" type="button" class="journey-tab" role="tab" aria-selected="false">3. Extraction &amp; Chunks</button>
+        <button id="view-tab-bundle" type="button" class="journey-tab" role="tab" aria-selected="false">4. Bundle Tree &amp; 3-Way Search</button>
+      </div>
+
+      <div id="mindmap-toolbar" class="mindmap-toolbar">
+        <div class="mindmap-legend">
+          <span><i class="legend-dot" style="background:var(--c-31);"></i><strong id="leg-31">3.1 Profile</strong></span>
+          <span><i class="legend-dot" style="background:var(--c-32);"></i><strong id="leg-32">3.2 Retrieval</strong></span>
+          <span><i class="legend-dot" style="background:var(--c-33);"></i><strong id="leg-33">3.3 Ingestion/AST</strong></span>
+          <span><i class="legend-dot" style="background:var(--c-34);"></i><strong id="leg-34">3.4 Rationale</strong></span>
+          <span><i class="legend-dot" style="background:#4f46e5;"></i><span id="leg-active">Active Breakpoint</span></span>
+          <span><i class="legend-dot" style="background:var(--danger);"></i><span id="leg-blocked">Fail-Closed Blocked</span></span>
+        </div>
+
+        <div style="display:flex; gap:0.35rem; align-items:center;">
+          <button id="mm-glossary-btn" type="button" class="arch-btn arch-btn-sm">OKF-Gov 101 &amp; Glossary</button>
+          <button id="mm-tradeoffs-btn" type="button" class="arch-btn arch-btn-sm">3.4 Trade-Offs (15)</button>
+          <button id="mm-focus-btn" type="button" class="arch-btn arch-btn-sm">Focus Active</button>
+          <button id="mm-zoom-out-btn" type="button" class="arch-btn arch-btn-sm" aria-label="Zoom out">&minus;</button>
+          <button id="mm-zoom-in-btn" type="button" class="arch-btn arch-btn-sm" aria-label="Zoom in">+</button>
+          <button id="mm-fit-btn" type="button" class="arch-btn arch-btn-sm">Fit All</button>
+        </div>
+      </div>
+
+      <div id="mindmap-viewport" class="mindmap-viewport">
+        <div id="mindmap-stage" class="mindmap-stage">
+          <svg id="mindmap-svg" class="mindmap-svg" viewBox="0 0 1480 1120"></svg>
+          <div id="mindmap-nodes" class="mindmap-nodes"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Multi-File Upload & Subfolder Assignment -->
+      <div id="panel-upload" class="canvas-panel" hidden>
+        <div class="panel-head-row">
+          <div>
+            <h2 id="upload-panel-title" class="panel-title">Upload Documents to Build Your Own OKF v0.3 Bundle</h2>
+            <p id="upload-panel-sub" class="panel-sub">Attach one or more .pdf, .md, or .txt files, assign subfolders, and pick a Focus File to trace through all 4 existing debugger scenarios.</p>
+          </div>
+        </div>
+
+        <div id="upload-offline-note" class="offline-notice" hidden></div>
+
+        <div id="upload-dropzone" class="upload-dropzone" tabindex="0" role="button" aria-label="Drop files or click to select">
+          <input id="upload-file-input" type="file" multiple accept=".pdf,.md,.markdown,.txt" hidden>
+          <div style="font-size:1.45rem; margin-bottom:0.25rem;" aria-hidden="true">&#128193;</div>
+          <strong id="upload-drop-title">Drag &amp; drop .pdf, .md, or .txt files here</strong>
+          <p id="upload-drop-sub" style="margin:0.2rem 0 0.6rem; font-size:0.78rem; color:var(--text-muted);">Isolated ephemeral sandbox &mdash; never modifies your main repository.</p>
+          <button id="upload-choose-btn" type="button" class="arch-btn arch-btn-sm">Choose Files</button>
+        </div>
+
+        <datalist id="okf-domain-suggestions">
+          <option value="policies"></option>
+          <option value="risk"></option>
+          <option value="compliance"></option>
+          <option value="contracts"></option>
+          <option value="operations"></option>
+          <option value="procedures"></option>
+          <option value="schemas"></option>
+          <option value="concepts"></option>
+        </datalist>
+
+        <div id="staged-files-wrap" class="staged-files-wrap">
+          <div id="staged-files-list" class="staged-files-list"></div>
+        </div>
+
+        <div class="upload-actions-bar">
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <button id="upload-build-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm" disabled>Build OKF v0.3 Bundle</button>
+            <button id="upload-clear-btn" type="button" class="arch-btn arch-btn-sm" disabled>Clear List</button>
+          </div>
+          <span id="upload-status-msg" class="upload-status-msg"></span>
+        </div>
+      </div>
+
+      <!-- Tab 3: Structural OKF Concept Extraction vs. Vanilla RAG Fixed-Window Chunking -->
+      <div id="panel-chunks" class="canvas-panel" hidden>
+        <div class="panel-head-row">
+          <div>
+            <h2 id="chunks-panel-title" class="panel-title">Extraction &amp; Chunking Comparison</h2>
+            <p id="chunks-panel-sub" class="panel-sub">See how OKF-Gov preserves headings, YAML, and Key: Value specs as cohesive Concepts instead of slicing blind fixed-window chunks.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+            <label id="lbl-chunks-file" for="chunks-file-select" class="ribbon-label">File:</label>
+            <select id="chunks-file-select" class="arch-btn arch-btn-sm"></select>
+          </div>
+        </div>
+
+        <div id="chunks-stats-bar" class="chunks-stats-bar"></div>
+
+        <div class="chunks-compare-grid">
+          <div class="chunk-col chunk-col-okf">
+            <div class="chunk-col-head">
+              <strong id="lbl-chunks-okf-col">OKF-Gov Structural Concept Extraction</strong>
+              <span id="chunks-okf-badge" class="arch-badge badge-passed">1 cohesive .md</span>
+            </div>
+            <div id="chunks-okf-steps" class="extract-steps-list"></div>
+            <div id="chunks-okf-cel" class="extract-cel-box" hidden></div>
+            <pre id="chunks-okf-preview" class="doc-preview"></pre>
+          </div>
+
+          <div class="chunk-col chunk-col-rag">
+            <div class="chunk-col-head">
+              <strong id="lbl-chunks-rag-col">Vanilla RAG Fixed-Window Chunks</strong>
+              <span id="chunks-rag-badge" class="arch-badge badge-escalated">0 chunks</span>
+            </div>
+            <div id="chunks-rag-list" class="vanilla-chunks-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Multi-Folder OKF v0.3 Bundle Explorer & 3-Way Search Comparator -->
+      <div id="panel-bundle" class="canvas-panel" hidden>
+        <div class="panel-head-row">
+          <div>
+            <h2 id="bundle-panel-title" class="panel-title">Generated Multi-Folder OKF v0.3 Bundle &amp; 3-Way Search</h2>
+            <p id="bundle-panel-sub" class="panel-sub">Explore the resulting folder structure, cryptographic sidecar ledger, and test any search query across OKF-Gov, Pure OKF v0.3, and Vanilla RAG.</p>
+          </div>
+        </div>
+
+        <div id="bundle-summary-bar" class="chunks-stats-bar"></div>
+
+        <div class="bundle-explorer-grid">
+          <div id="bundle-tree-list" class="bundle-tree-list" role="tree" aria-label="OKF v0.3 bundle files"></div>
+          <div class="bundle-preview-pane">
+            <div class="bundle-preview-head">
+              <span id="bundle-file-path" class="mono doc-path-label">index.md</span>
+              <span id="bundle-file-meta" class="arch-badge badge-neutral">Select a file</span>
+            </div>
+            <pre id="bundle-file-preview" class="doc-preview" style="max-height:240px;"></pre>
+          </div>
+        </div>
+
+        <div class="search-sim-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.4rem;">
+            <h3 id="sim-title" class="watch-section-title" style="margin:0; color:#0f172a;">3-Baseline Search Simulator (OKF-Gov vs. Pure OKF v0.3 vs. Vanilla RAG)</h3>
+            <span id="sim-status-msg" class="upload-status-msg"></span>
+          </div>
+
+          <div class="search-sim-row">
+            <input id="sim-query-input" type="text" class="sim-query-input" placeholder="Enter your search query to compare OKF-Gov, Pure OKF v0.3, and Vanilla RAG...">
+            <button id="sim-run-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">Compare 3 Baselines</button>
+          </div>
+
+          <div id="sim-suggested-queries" class="sim-suggested-wrap"></div>
+
+          <div class="stress-checks">
+            <label class="stress-chk"><input id="sim-chk-conflict" type="checkbox"> <span id="lbl-chk-conflict">Inject Conflicting Rumor + Spoofed Mirror</span></label>
+            <label class="stress-chk"><input id="sim-chk-injection" type="checkbox"> <span id="lbl-chk-injection">Inject Indirect Prompt Attack (BIPIA)</span></label>
+            <label class="stress-chk"><input id="sim-chk-tamper" type="checkbox"> <span id="lbl-chk-tamper">Simulate Inline Disk Tamper</span></label>
+            <label class="stress-chk server-only"><input id="sim-chk-live" type="checkbox"> <span id="lbl-chk-live">Use Live Cloud LLM</span></label>
+          </div>
+
+          <div id="sim-results-grid" class="compare-3way-grid"></div>
+        </div>
+      </div>
+
+      <!-- Expandable Section 3.4 Trade-Offs Drawer -->
+      <div id="tradeoffs-drawer" class="tradeoffs-drawer" hidden>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+          <div>
+            <strong id="tradeoffs-drawer-title">3.4 Architectural Design Rationale &amp; 15 Core Trade-Offs</strong>
+            <div id="tradeoffs-drawer-sub" style="font-size:0.75rem; color:var(--text-muted);">
+              Click any trade-off to highlight its implementing mindmap node and Python module.
+            </div>
+          </div>
+          <button id="tradeoffs-close-btn" type="button" class="arch-btn arch-btn-sm">Close &times;</button>
+        </div>
+        <div id="tradeoffs-grid" class="tradeoffs-grid"></div>
+      </div>
+
+      <!-- Expandable OKF-Gov 101 & Plain-Language Glossary Drawer -->
+      <div id="glossary-drawer" class="tradeoffs-drawer glossary-drawer" hidden>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+          <div>
+            <strong id="glossary-drawer-title">OKF-Gov 101 — Plain-Language Guide, Spec Rules &amp; Glossary</strong>
+            <div id="glossary-drawer-sub" style="font-size:0.75rem; color:var(--text-muted);">
+              60-second Executive Overview, OKF v0.3 vs. OKF-Gov Required/Optional Cheat Sheet, and zero-jargon definitions.
+            </div>
+          </div>
+          <button id="glossary-close-btn" type="button" class="arch-btn arch-btn-sm">Close &times;</button>
+        </div>
+        <div id="glossary-overview" class="glossary-overview"></div>
+        <div id="glossary-grid" class="tradeoffs-grid"></div>
+      </div>
+    </section>
+
+    <!-- Right: Synchronized Step-by-Step Visual Code & State Debugger -->
+    <aside id="debugger-inspector" class="debugger-inspector" aria-label="Visual Code and State Debugger">
+      <div class="insp-card">
+        <div class="insp-step-head">
+          <span id="dbg-section-pill" class="arch-badge badge-active">Section 3.1.1</span>
+          <span id="dbg-status-badge" class="arch-badge badge-neutral">ACTIVE</span>
+        </div>
+        <h2 id="dbg-step-title" class="insp-step-title">Loading step...</h2>
+        <p id="dbg-step-summary" class="insp-step-summary"></p>
+        <div id="dbg-step-why" class="insp-step-why"></div>
+        <div id="step-flow-grid" class="step-flow-grid">
+          <div class="flow-row">
+            <span id="lbl-flow-trigger" class="flow-label">1. Trigger / What Arrived</span>
+            <div id="flow-trigger-val" class="flow-val"></div>
+          </div>
+          <div class="flow-row">
+            <span id="lbl-flow-sources" class="flow-label">2. Data Sources &amp; Internal Mechanics</span>
+            <div id="flow-sources-val" class="flow-val"></div>
+          </div>
+          <div class="flow-row">
+            <span id="lbl-flow-engine" class="flow-label">3. Execution Engine / LLM Prompt</span>
+            <div class="flow-val-inline">
+              <span id="flow-engine-val" class="flow-val"></span>
+              <button id="flow-open-prompt-btn" type="button" class="watch-doc-link" hidden>Inspect Prompt / Payload</button>
+            </div>
+          </div>
+          <div class="flow-row">
+            <span id="lbl-flow-handoff" class="flow-label">4. Output Passed to Next Stage</span>
+            <div id="flow-handoff-val" class="flow-val"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="insp-card code-card">
+        <div class="code-card-header">
+          <div style="display:flex; flex-direction:column; gap:0.15rem;">
+            <span id="code-file-path" class="code-file-path">src/okf_gov/core/models.py</span>
+            <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+              <span id="code-symbol-pill" class="code-symbol-pill">ConceptFrontmatter</span>
+              <span id="code-source-badge" class="arch-badge badge-neutral" style="font-size:0.65rem; padding:0.06rem 0.4rem;">Embedded</span>
+              <span id="code-hover-hint" class="code-hover-hint">Hover highlighted vars for values</span>
+            </div>
+          </div>
+          <button id="code-copy-btn" type="button" class="arch-btn arch-btn-sm" style="background:#1e293b; color:#e2e8f0; border-color:#334155;">Copy Code</button>
+        </div>
+        <div id="code-viewer" class="code-viewer"></div>
+      </div>
+
+      <details id="method-anatomy-details" class="insp-card method-anatomy-card" open>
+        <summary id="method-anatomy-summary" class="doc-inspector-summary">
+          <div style="display:flex; align-items:center; gap:0.42rem; flex-wrap:wrap;">
+            <span class="doc-chevron" aria-hidden="true">&#9656;</span>
+            <span id="lbl-method-anatomy" class="watch-section-title" style="margin:0;">Method Deep-Dive: How It Works &amp; Pass/Fail Rules</span>
+          </div>
+          <span id="method-sig-pill" class="mono method-sig-pill">fn()</span>
+        </summary>
+        <div id="method-anatomy-body" class="method-anatomy-body">
+          <div class="ma-block">
+            <span id="lbl-ma-what" class="ma-label">What it executes &amp; how</span>
+            <div id="ma-what" class="ma-text"></div>
+          </div>
+          <div class="ma-block">
+            <span id="lbl-ma-why" class="ma-label">Why this design</span>
+            <div id="ma-why" class="ma-text"></div>
+          </div>
+          <div class="ma-criteria-grid">
+            <div class="ma-criteria-box ma-pass-box">
+              <span id="lbl-ma-pass" class="ma-criteria-title">&#10003; Passes when</span>
+              <div id="ma-pass" class="ma-text"></div>
+            </div>
+            <div class="ma-criteria-box ma-fail-box">
+              <span id="lbl-ma-fail" class="ma-criteria-title">&#10005; Fails / Escalates when</span>
+              <div id="ma-fail" class="ma-text"></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Collapsed-by-default Plain-Language Adoption & Spec Guide -->
+      <details id="plain-guide-details" class="insp-card plain-guide-card">
+        <summary id="plain-guide-summary" class="doc-inspector-summary">
+          <div style="display:flex; align-items:center; gap:0.42rem; flex-wrap:wrap;">
+            <span class="doc-chevron" aria-hidden="true">&#9656;</span>
+            <span id="lbl-plain-guide" class="watch-section-title" style="margin:0;">New to OKF-Gov? Plain-Language Guide &amp; Spec Rules</span>
+            <span id="pg-term-count" class="arch-badge badge-neutral">0 terms</span>
+          </div>
+          <span id="pg-toggle-hint" class="doc-toggle-hint">Click to expand</span>
+        </summary>
+        <div id="plain-guide-body" class="plain-guide-body">
+          <div class="pg-block pg-story-box">
+            <span id="lbl-pg-story" class="pg-label">In plain English (no jargon)</span>
+            <div id="pg-story" class="ma-text"></div>
+          </div>
+          <div class="pg-block">
+            <span id="lbl-pg-spec" class="pg-label">Spec Origin: OKF v0.3 vs. OKF-Gov (Required vs. Optional)</span>
+            <div id="pg-spec-list" class="pg-spec-list"></div>
+          </div>
+          <div class="pg-block pg-bridge-box">
+            <span id="lbl-pg-bridge" class="pg-label">Step-by-step concrete example</span>
+            <div id="pg-bridge" class="ma-text"></div>
+          </div>
+          <div class="pg-block">
+            <span id="lbl-pg-terms" class="pg-label">Terms &amp; tools used in this step</span>
+            <div id="pg-glossary" class="pg-glossary-list"></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="insp-card">
+        <h3 id="lbl-watch" class="watch-section-title">Watch Variables &amp; Gate Invariants</h3>
+        <div id="watch-checks" class="watch-checks"></div>
+        <div class="watch-grid">
+          <div class="watch-box">
+            <h4 id="lbl-inputs">Input / Pre-State</h4>
+            <div id="watch-inputs"></div>
+          </div>
+          <div class="watch-box">
+            <h4 id="lbl-outputs">Output / Mutated State</h4>
+            <div id="watch-outputs"></div>
+          </div>
+        </div>
+      </div>
+
+      <details id="doc-inspector-details" class="insp-card doc-inspector-card">
+        <summary id="doc-inspector-summary" class="doc-inspector-summary">
+          <div style="display:flex; align-items:center; gap:0.42rem; flex-wrap:wrap;">
+            <span class="doc-chevron" aria-hidden="true">&#9656;</span>
+            <span id="lbl-doc-inspector" class="watch-section-title" style="margin:0;">Inspect Passed Documents &amp; Payloads</span>
+            <span id="doc-count-badge" class="arch-badge badge-neutral">0 docs</span>
+          </div>
+          <span id="doc-toggle-hint" class="doc-toggle-hint">Click to expand</span>
+        </summary>
+        <div id="doc-inspector-body" class="doc-inspector-body">
+          <div id="doc-tabs" class="doc-tabs" role="tablist" aria-label="Passed documents"></div>
+          <div id="doc-meta-bar" class="doc-meta-bar">
+            <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; min-width:0;">
+              <span id="doc-path-label" class="mono doc-path-label"></span>
+              <span id="doc-format-badge" class="arch-badge badge-neutral"></span>
+              <span id="doc-status-badge" class="arch-badge badge-neutral"></span>
+            </div>
+            <button id="doc-copy-btn" type="button" class="arch-btn arch-btn-sm">Copy Payload</button>
+          </div>
+          <pre id="doc-preview" class="doc-preview"></pre>
+        </div>
+      </details>
+
+      <div class="insp-card deep-only">
+        <h3 id="lbl-stack" class="watch-section-title">Call Stack &amp; Execution Trace</h3>
+        <div id="call-stack-list" class="stack-list" style="margin-bottom:0.6rem;"></div>
+        <div id="trace-timeline-list" class="trace-list"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="dbg-hover-popover" class="dbg-hover-popover" role="tooltip" hidden></div>
+
+  <!-- INLINE_JS_PLACEHOLDER -->
+  <script src="/ui/architecture.js?v=20261219v1"></script>
+</body>
+</html>

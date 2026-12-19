@@ -26,6 +26,13 @@ from pydantic import BaseModel, Field
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
+from okf_gov.api.architecture_sandbox import (
+    ArchitectureSandboxStore,
+    MAX_SANDBOX_FILES,
+    build_sandbox_session,
+    read_sandbox_file,
+    run_sandbox_search,
+)
 from okf_gov.artifacts.builder import (
     DEFAULT_ALPHA_CONCEPTS,
     DEFAULT_ALPHA_QUERIES,
@@ -270,6 +277,15 @@ class GuardScreenRequest(BaseModel):
     direction: Literal["prompt", "response"] = "prompt"
     provider: str | None = Field(default=None, max_length=64)
     prefer_live: bool = True
+
+
+class ArchitectureSandboxSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2_000)
+    tau: str | None = Field(default=None, max_length=64)
+    inject_conflict: bool = False
+    inject_prompt_attack: bool = False
+    simulate_tamper: bool = False
+    prefer_live: bool = False
 
 
 class LiveFeedbackRequest(BaseModel):
@@ -645,6 +661,7 @@ def create_app(
         return ok, errs
 
     _reset_state()
+    arch_sandbox_store = ArchitectureSandboxStore()
 
     @application.get("/api/health")
     def health(request: Request) -> dict[str, Any]:
@@ -2580,6 +2597,126 @@ def create_app(
                 "reason": req.reason,
             }
 
+    @application.get("/api/architecture/source")
+    def get_architecture_source(
+        path: str,
+        start_line: int = 1,
+        end_line: int = 60,
+    ) -> dict[str, Any]:
+        """Return a strictly allowlisted, path-confined Python source slice for /architecture."""
+        raw_rel = (path or "").replace("\\", "/").strip()
+        if raw_rel.startswith("/") or ".." in raw_rel.split("/"):
+            raise HTTPException(status_code=400, detail="Invalid source path traversal.")
+        if not raw_rel.startswith("src/okf_gov/") or not raw_rel.endswith(".py"):
+            raise HTTPException(
+                status_code=403,
+                detail="Source inspection is restricted to src/okf_gov/*.py modules.",
+            )
+        repo_root = Path(__file__).resolve().parents[3]
+        allowed_root = (repo_root / "src" / "okf_gov").resolve()
+        target = (repo_root / raw_rel).resolve()
+        if not target.is_relative_to(allowed_root):
+            raise HTTPException(status_code=403, detail="Source path outside allowed package root.")
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail=f"Source module not found: {raw_rel}")
+
+        all_lines = target.read_text(encoding="utf-8").splitlines()
+        total_lines = len(all_lines)
+        clamped_start = max(1, min(start_line, max(1, total_lines)))
+        clamped_end = min(total_lines, max(clamped_start, min(end_line, clamped_start + 119)))
+        sliced = [
+            {"num": idx, "text": all_lines[idx - 1]}
+            for idx in range(clamped_start, clamped_end + 1)
+        ] if total_lines else []
+        return {
+            "path": raw_rel,
+            "start_line": clamped_start,
+            "end_line": clamped_end,
+            "total_lines": total_lines,
+            "lines": sliced,
+        }
+
+    @application.post("/api/architecture/sandbox/build")
+    async def build_architecture_sandbox(
+        files: list[UploadFile] = File(...),
+        file_domains: str = Form("{}"),
+        focus_index: int = Form(0),
+    ) -> dict[str, Any]:
+        """Build an isolated ephemeral OKF v0.3 bundle from uploaded .pdf/.md/.txt files."""
+        if not files:
+            raise HTTPException(status_code=422, detail="At least one file is required.")
+        if len(files) > MAX_SANDBOX_FILES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Maximum {MAX_SANDBOX_FILES} files allowed per sandbox build.",
+            )
+        try:
+            domain_map = json.loads(file_domains or "{}")
+            if not isinstance(domain_map, dict):
+                domain_map = {}
+        except Exception:
+            domain_map = {}
+
+        payload: list[dict[str, Any]] = []
+        for up in files:
+            fname = (up.filename or "document.md").replace("\\", "/").lstrip("/")
+            raw_bytes = await up.read()
+            domain_override = domain_map.get(fname) or domain_map.get(Path(fname).name)
+            payload.append(
+                {
+                    "filename": fname,
+                    "raw_bytes": raw_bytes,
+                    "domain_override": str(domain_override).strip() if domain_override else None,
+                }
+            )
+        try:
+            return await build_sandbox_session(
+                arch_sandbox_store,
+                payload,
+                focus_index=focus_index,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @application.get("/api/architecture/sandbox/{session_id}/file")
+    def get_architecture_sandbox_file(session_id: str, path: str) -> dict[str, Any]:
+        """Read a strictly path-confined file from an isolated /architecture sandbox session."""
+        session = arch_sandbox_store.get(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Sandbox session not found or expired.")
+        try:
+            return read_sandbox_file(session, path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/architecture/sandbox/{session_id}/search")
+    async def search_architecture_sandbox(
+        session_id: str,
+        req: ArchitectureSandboxSearchRequest,
+    ) -> dict[str, Any]:
+        """Execute a 3-baseline comparison (OKF-Gov vs. Pure OKF v0.3 vs. Vanilla RAG) in sandbox."""
+        session = arch_sandbox_store.get(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Sandbox session not found or expired.")
+        try:
+            return await run_sandbox_search(
+                session,
+                query=req.query,
+                tau=req.tau,
+                inject_conflict=req.inject_conflict,
+                inject_prompt_attack=req.inject_prompt_attack,
+                simulate_tamper=req.simulate_tamper,
+                prefer_live=req.prefer_live,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     if ui_dir.exists():
         application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")
 
@@ -2590,6 +2727,10 @@ def create_app(
         @application.get("/guide")
         def guide() -> FileResponse:
             return FileResponse(ui_dir / "guide.html")
+
+        @application.get("/architecture")
+        def architecture_debugger() -> FileResponse:
+            return FileResponse(ui_dir / "architecture.html")
 
     return application
 

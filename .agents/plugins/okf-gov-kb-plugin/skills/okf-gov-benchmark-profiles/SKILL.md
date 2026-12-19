@@ -1,12 +1,12 @@
 ---
 name: okf-gov-benchmark-profiles
-description: Synthesize benchmark evaluation artifacts from newly created or updated KBs, mint immutable parent-chained benchmark profile versions (v1, v2, ...), and enforce the 3D statistical readiness gate separating single-KB Evaluators from Statistically Valid Benchmarks.
+description: Synthesize benchmark evaluation artifacts from newly created or updated OKF v0.3 / v0.2 KBs, mint immutable parent-chained benchmark profile versions (v1, v2, ...), and enforce the 3D statistical readiness gate separating single-KB Evaluators from Statistically Valid Benchmarks.
 ---
 
 # OKF-Gov Immutable Benchmark Profile Versioning Skill
 
 ## Purpose
-Ensure every newly created or updated Knowledge Base (KB) can be evaluated cleanly in empirical benchmarks **without ever overwriting existing benchmark baselines** and **without mistaking an underpowered Evaluator for a statistically valid Benchmark**.
+Ensure every newly created or updated Knowledge Base (KB) can be evaluated cleanly in empirical benchmarks **without ever overwriting existing benchmark baselines** and **without mistaking an underpowered Evaluator for a statistically valid Benchmark**. Profiles natively support **OKF v0.3** (`okf_version: "0.3"`, `steward_actor: "human:<id>"`, `status: stable`/`deprecated` + `superseded_by`) alongside 100% backward-compatible OKF v0.2 baselines, with Suite 2 verifying strict RFC 2119 v0.3 conformance (`okf-gov lint --strict-v03`) and Suite 3 enforcing all **9 fail-closed tamper checks** (including forged `human-reviewed` YAML blocks and frontmatter-stripping disguise attacks).
 
 ## 3-Dimensional Statistical Readiness Gate
 A profile is classified deterministically across three independent statistical axes (`evaluate_profile_statistical_readiness`):

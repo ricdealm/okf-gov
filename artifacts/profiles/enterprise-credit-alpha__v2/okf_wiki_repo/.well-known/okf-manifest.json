@@ -1,0 +1,21 @@
+{
+  "canonical_domain": "enterprise.example.com",
+  "keys": [
+    {
+      "key_id": "k2026-risk-board",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    },
+    {
+      "key_id": "k2026-ci-structural",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6MkkFp3GH216LYAgYCaQg55RbGvswL7yQPRJmJofitCTK4N",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    }
+  ]
+}
