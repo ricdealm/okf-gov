@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from okf_gov.core.config import (
     LlmRuntimeConfig,
     load_llm_config,
 )
+from okf_gov.core.decision_provider import evaluate_decisions_via_provider
 
 
 def is_anthropic_model(model_name: str) -> bool:
@@ -422,6 +424,8 @@ def generate_live_text(
     max_tokens: int = 1024,
     config_path: Path | None = None,
     json_mode: bool = False,
+    thinking_budget: int | None = None,
+    thinking_level: str | None = None,
 ) -> str:
     """Invoke the configured live LLM (Gemini, Vertex Claude, or Local Endpoint) for direct inference.
 
@@ -524,6 +528,12 @@ def generate_live_text(
     }
     if json_mode:
         cfg_kwargs["response_mime_type"] = "application/json"
+    if thinking_level:
+        lvl_str = thinking_level.strip().upper()
+        if lvl_str:
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=lvl_str)
+    elif thinking_budget is not None:
+        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget)
     gen_cfg = types.GenerateContentConfig(**cfg_kwargs)
     last_g_exc: Exception | None = None
     for attempt in range(3):
@@ -536,6 +546,10 @@ def generate_live_text(
             return (resp.text or "").strip()
         except Exception as exc:
             last_g_exc = exc
+            if "thinking_config" in cfg_kwargs and "thinking" in str(exc).lower():
+                cfg_kwargs.pop("thinking_config", None)
+                gen_cfg = types.GenerateContentConfig(**cfg_kwargs)
+                continue
             if attempt < 2:
                 import time as _time
                 _time.sleep(1.0 * (attempt + 1))
@@ -543,6 +557,31 @@ def generate_live_text(
             raise
     assert last_g_exc is not None
     raise last_g_exc
+
+
+def evaluate_decisions(
+    input_text: str,
+    questions: dict[str, dict[str, Any]],
+    *,
+    model_name: str | None = None,
+    provider_override: str | None = None,
+    config_path: Path | None = None,
+    timeout_seconds: float | None = 20.0,
+) -> dict[str, Any]:
+    """Evaluate typed questions (noul/choice/score) via the configured pluggable ``DecisionProvider``.
+
+    Delegates to ``okf_gov.core.decision_provider.evaluate_decisions_via_provider`` (supporting
+    Vertex AI / Gemini Decisions API, OpenAI-compatible JSON classifiers, HTTP webhooks, or
+    custom registered Python plugins).
+    """
+    return evaluate_decisions_via_provider(
+        input_text,
+        questions,
+        model_name=model_name,
+        provider_override=provider_override,
+        config_path=config_path,
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def describe_adk_model(model_obj: BaseLlm | str) -> str:

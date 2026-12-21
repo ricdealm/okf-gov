@@ -69,6 +69,8 @@ class BenchmarkProfileConfig(BaseModel):
     parent_profile_sha256: str | None = None
     changelog_summary: str = ""
     allow_query_padding: bool | None = None
+    use_default_injection_subset: bool = True
+    language: str = "en"
     statistical_thresholds: StatisticalReadinessSpec = Field(
         default_factory=StatisticalReadinessSpec
     )

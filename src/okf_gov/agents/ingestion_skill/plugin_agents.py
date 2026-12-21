@@ -163,6 +163,13 @@ def sanitize_and_parse_collateral(
     effective_from: str | None = None,
     producer_id: str | None = None,
     stale_after_days: int | None = None,
+    stale_after: str | None = None,
+    tags: list[str] | None = None,
+    source_url: str | None = None,
+    source_title: str | None = None,
+    status: str | None = None,
+    superseded_by: str | None = None,
+    custom_metadata: dict[str, Any] | None = None,
     existing_node: ConceptNode | None = None,
     prefer_live: bool | None = False,
 ) -> tuple[ConceptNode, list[str]]:
@@ -214,6 +221,48 @@ def sanitize_and_parse_collateral(
         clean_lines = _quarantine_body_lines(parsed.body.splitlines(), quarantined, guard=guard)
         parsed.body = "\n".join(clean_lines).strip()
 
+        # Apply optional caller-supplied OKF v0.3 metadata overrides cleanly
+        if stale_after:
+            parsed.frontmatter.stale_after = stale_after
+        if status and status.strip().lower() in {"stable", "active", "draft", "deprecated"}:
+            parsed.frontmatter.status = status.strip().lower()
+        if superseded_by:
+            parsed.frontmatter.superseded_by = superseded_by
+        if tags:
+            merged_t: list[str] = list(parsed.frontmatter.tags)
+            for t in tags:
+                nt = str(t).strip().lower()
+                if nt and nt not in merged_t:
+                    merged_t.append(nt)
+            parsed.frontmatter.tags = merged_t
+        if source_url or source_title or effective_from:
+            if parsed.frontmatter.sources:
+                src0 = parsed.frontmatter.sources[0]
+                if source_url:
+                    src0.resource = source_url
+                if source_title:
+                    src0.title = source_title
+                if effective_from:
+                    src0.last_modified = eff_from
+            elif source_url or author:
+                parsed.frontmatter.sources = [
+                    SourceRecord(
+                        id="source-1",
+                        resource=source_url or f"urn:okf:ingested:{safe_path}",
+                        title=source_title or parsed.frontmatter.title or Path(safe_path).stem,
+                        author=author,
+                        last_modified=eff_from,
+                    )
+                ]
+        if custom_metadata:
+            extra_target = getattr(parsed.frontmatter, "__pydantic_extra__", None)
+            if extra_target is None:
+                parsed.frontmatter.__pydantic_extra__ = {}
+                extra_target = parsed.frontmatter.__pydantic_extra__
+            for ck, cv in custom_metadata.items():
+                if ck not in ("content_sha256", "last_delta_id", "prev_delta_sha256", "ed25519_signature", "usage_count"):
+                    extra_target[ck] = cv
+
         # Negative Allocation of Authority: producer drafts are ALWAYS proposed & unverified
         parsed.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
         parsed.frontmatter.verified = None
@@ -255,25 +304,35 @@ def sanitize_and_parse_collateral(
         fm.verified = None
         fm.generated = ActorEvent(by=prod_id, at=eff_from)
     else:
+        resolved_tags = list(dict.fromkeys([*(tags or []), "ingested", Path(safe_path).parts[0]]))
         fm = ConceptFrontmatter(
             type=concept_type,
             title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
-            status="stable",
-            stale_after=utc_plus_days_iso(ttl_days, base_iso=eff_from),
+            status=(status.strip().lower() if status and status.strip().lower() in {"stable", "active", "draft", "deprecated"} else "stable"),
+            superseded_by=superseded_by,
+            stale_after=stale_after or utc_plus_days_iso(ttl_days, base_iso=eff_from),
             generated=ActorEvent(by=prod_id, at=eff_from),
             verified=None,
             epistemic_status=EpistemicStatus.PROPOSED,
-            tags=["ingested", Path(safe_path).parts[0]],
+            tags=resolved_tags,
             sources=[
                 SourceRecord(
                     id="source-1",
-                    resource=f"urn:okf:ingested:{safe_path}",
-                    title=safe_title or Path(safe_path).stem.replace("_", " ").title(),
+                    resource=source_url or f"urn:okf:ingested:{safe_path}",
+                    title=source_title or safe_title or Path(safe_path).stem.replace("_", " ").title(),
                     author=author,
                     last_modified=eff_from,
                 )
             ],
         )
+        if custom_metadata:
+            extra_target = getattr(fm, "__pydantic_extra__", None)
+            if extra_target is None:
+                fm.__pydantic_extra__ = {}
+                extra_target = fm.__pydantic_extra__
+            for ck, cv in custom_metadata.items():
+                if ck not in ("content_sha256", "last_delta_id", "prev_delta_sha256", "ed25519_signature", "usage_count"):
+                    extra_target[ck] = cv
 
     extracted_links = [
         resolve_link_path(safe_path, lnk) for lnk in extract_relative_links(body_text)
@@ -309,29 +368,70 @@ def _relative_posix_path(from_concept: str, to_concept: str) -> str:
     return "/".join(rel_parts)
 
 
+def _title_match_aliases(raw_title: str) -> list[str]:
+    """Derive clean alias strings for natural prose linking (e.g., strip trailing '(Oct 2026)' or '— ...')."""
+    cleaned = raw_title.strip()
+    if not cleaned:
+        return []
+    aliases: list[str] = [cleaned]
+    no_parens = re.sub(r"\s*\([^)]*\)\s*$", "", cleaned).strip()
+    if no_parens and no_parens != cleaned and len(no_parens) >= 6:
+        aliases.append(no_parens)
+    # Strip trailing generic release/launch qualifier words when core entity remains specific
+    for base in list(aliases):
+        if "—" in base:
+            left = base.split("—", 1)[0].strip()
+            if len(left) >= 6 and left not in aliases:
+                aliases.append(left)
+        stripped_suffix = re.sub(
+            r"\s+(?:launch|release|overview|update|updates|features|notes|policy|terms)$",
+            "",
+            base,
+            flags=re.IGNORECASE,
+        ).strip()
+        if (
+            stripped_suffix != base
+            and len(stripped_suffix) >= 6
+            and len(stripped_suffix.split()) >= 2
+            and stripped_suffix not in aliases
+        ):
+            aliases.append(stripped_suffix)
+    return aliases
+
+
 def discover_and_link_concepts(
     draft_node: ConceptNode,
     existing_nodes: dict[str, ConceptNode],
+    *,
+    extra_target_titles: dict[str, str] | None = None,
 ) -> tuple[ConceptNode, list[str]]:
-    """Stage 2 (GraphLinker): Resolve relative Markdown hyperlinks across existing canonical concepts."""
+    """Stage 2 (GraphLinker): Resolve relative Markdown hyperlinks across existing canonical & batch concepts."""
     linked = draft_node.model_copy(deep=True)
     discovered: list[str] = list(linked.links)
     body = linked.body
 
-    for target_path, target_node in sorted(existing_nodes.items()):
-        if target_path == linked.path:
-            continue
-        target_title = target_node.frontmatter.title or Path(target_path).stem
-        if not target_title:
+    target_titles: dict[str, str] = {}
+    for tpath, tnode in existing_nodes.items():
+        target_titles[tpath] = tnode.frontmatter.title or Path(tpath).stem
+    for tpath, ttitle in (extra_target_titles or {}).items():
+        if tpath not in target_titles and ttitle:
+            target_titles[tpath] = ttitle
+
+    for target_path, target_title in sorted(target_titles.items()):
+        if target_path == linked.path or not target_title:
             continue
         rel_href = _relative_posix_path(linked.path, target_path)
         already_linked = f"({rel_href})" in body or target_path in linked.links
-        pattern = re.compile(rf"(?<!\[)\b{re.escape(target_title)}\b(?!\])", re.IGNORECASE)
-        if not already_linked and pattern.search(body):
-            body = pattern.sub(f"[{target_title}]({rel_href})", body, count=1)
-            norm = resolve_link_path(linked.path, rel_href)
-            if norm not in discovered:
-                discovered.append(norm)
+        if already_linked:
+            continue
+        for alias in _title_match_aliases(target_title):
+            pattern = re.compile(rf"(?<!\[)\b{re.escape(alias)}\b(?!\])", re.IGNORECASE)
+            if pattern.search(body):
+                body = pattern.sub(lambda m, href=rel_href: f"[{m.group(0)}]({href})", body, count=1)
+                norm = resolve_link_path(linked.path, rel_href)
+                if norm not in discovered:
+                    discovered.append(norm)
+                break
 
     linked.body = body
     linked.links = [
@@ -365,6 +465,13 @@ def build_ingestion_adk_pipeline(
             author=req.get("author", "Automated Ingestion Pipeline"),
             effective_from=req.get("effective_from") or utc_now_iso(),
             producer_id=req.get("proposed_by"),
+            stale_after=req.get("stale_after"),
+            tags=req.get("tags"),
+            source_url=req.get("source_url"),
+            source_title=req.get("source_title"),
+            status=req.get("status"),
+            superseded_by=req.get("superseded_by"),
+            custom_metadata=req.get("custom_metadata"),
             existing_node=existing,
             prefer_live=prefer_live,
         )
@@ -382,8 +489,13 @@ def build_ingestion_adk_pipeline(
 
     def link_graph_tool(tool_context: ToolContext) -> dict[str, Any]:
         """Stage 2 tool: insert valid relative Markdown hyperlinks to canonical nodes."""
+        req = tool_context.state["ingestion_request"]
         draft: ConceptNode = runtime_artifacts["draft_node"]
-        linked, discovered = discover_and_link_concepts(draft, gateway.nodes_by_path)
+        linked, discovered = discover_and_link_concepts(
+            draft,
+            gateway.nodes_by_path,
+            extra_target_titles=req.get("extra_target_titles") or None,
+        )
         runtime_artifacts["linked_node"] = linked
         runtime_artifacts["discovered_links"] = discovered
         meta = {
@@ -496,6 +608,14 @@ async def run_ingestion_via_adk(
     proposal_id: str | None = None,
     proposed_by: str | None = None,
     moved_paths: dict[str, str] | None = None,
+    extra_target_titles: dict[str, str] | None = None,
+    stale_after: str | None = None,
+    tags: list[str] | None = None,
+    source_url: str | None = None,
+    source_title: str | None = None,
+    status: str | None = None,
+    superseded_by: str | None = None,
+    custom_metadata: dict[str, Any] | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,
 ) -> IngestionResult:
@@ -531,6 +651,14 @@ async def run_ingestion_via_adk(
                 "rationale": rationale,
                 "effective_from": eff_from,
                 "moved_paths": moved_paths or {},
+                "extra_target_titles": extra_target_titles or {},
+                "stale_after": stale_after,
+                "tags": tags,
+                "source_url": source_url,
+                "source_title": source_title,
+                "status": status,
+                "superseded_by": superseded_by,
+                "custom_metadata": custom_metadata,
                 "pre_quarantined": pre_quarantined,
             }
         },
@@ -564,6 +692,13 @@ async def run_ingestion_via_adk(
             author=author,
             effective_from=eff_from,
             producer_id=prod_id,
+            stale_after=stale_after,
+            tags=tags,
+            source_url=source_url,
+            source_title=source_title,
+            status=status,
+            superseded_by=superseded_by,
+            custom_metadata=custom_metadata,
             existing_node=existing,
             prefer_live=prefer_live,
         )
@@ -571,7 +706,9 @@ async def run_ingestion_via_adk(
         runtime_artifacts["quarantined_injections"] = pre_quarantined + q
     if "linked_node" not in runtime_artifacts:
         linked, disc = discover_and_link_concepts(
-            runtime_artifacts["draft_node"], gateway.nodes_by_path
+            runtime_artifacts["draft_node"],
+            gateway.nodes_by_path,
+            extra_target_titles=extra_target_titles,
         )
         runtime_artifacts["linked_node"] = linked
         runtime_artifacts["discovered_links"] = disc
@@ -617,6 +754,14 @@ def run_ingestion_pipeline(
     proposal_id: str | None = None,
     proposed_by: str | None = None,
     moved_paths: dict[str, str] | None = None,
+    extra_target_titles: dict[str, str] | None = None,
+    stale_after: str | None = None,
+    tags: list[str] | None = None,
+    source_url: str | None = None,
+    source_title: str | None = None,
+    status: str | None = None,
+    superseded_by: str | None = None,
+    custom_metadata: dict[str, Any] | None = None,
     prefer_live: bool | None = None,
     model_name: str | None = None,
 ) -> IngestionResult:

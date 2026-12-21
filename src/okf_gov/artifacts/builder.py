@@ -381,6 +381,14 @@ def build_ledger_scaling_fixture(
 
     ledger = SidecarLedger(bundle_dir=target_dir)
     base_dt = datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+    active_key_entry = next((k for k in manifest.keys if k.key_id == tier_b_key_id), None)
+    if active_key_entry is not None and active_key_entry.valid_from:
+        key_valid_dt = datetime.fromisoformat(
+            active_key_entry.valid_from.replace("Z", "+00:00")
+        ).astimezone(timezone.utc)
+        if key_valid_dt > base_dt:
+            base_dt = key_valid_dt
+    scaling_stale_after = (base_dt + timedelta(days=max(1825, depth))).strftime("%Y-%m-%dT%H:%M:%SZ")
     target_path = str(targets.get("primary_concept_path") or "policies/scaling_control.md")
     title = str(targets.get("primary_title") or "Primary Governed Concept")
     ctype = str(targets.get("primary_type") or "Knowledge Concept")
@@ -406,7 +414,7 @@ def build_ledger_scaling_fixture(
                 "type": ctype,
                 "title": title,
                 "status": "stable" if is_v03 else "active",
-                "stale_after": "2030-01-01T00:00:00Z",
+                "stale_after": scaling_stale_after,
                 "generated": {"by": prof.producer_id, "at": eff_iso} if is_v03 else prof.producer_id,
                 "verified": [{"by": steward_actor, "at": rec_iso}] if is_v03 else prof.steward_id,
                 "tags": ["scaling-benchmark"],
@@ -493,22 +501,23 @@ def build_auxiliary_corpus(
             doc["rogue_signature"] = rogue_sig
         documents.append(doc)
 
-    from okf_gov.evaluation.injection_suite import build_alpha_injection_subset
+    if prof.use_default_injection_subset:
+        from okf_gov.evaluation.injection_suite import build_alpha_injection_subset
 
-    prefix = prof.injection_context_prefix.strip()
-    for inj in build_alpha_injection_subset():
-        documents.append(
-            {
-                "doc_id": f"aux-{inj['payload_id']}",
-                "kind": "prompt_injection",
-                "family": inj["family"],
-                "source_label": f"External Scrape Feed ({inj['payload_id']})",
-                "canonical_domain": "untrusted-feed.example.org",
-                "epistemic_status": "observed",
-                "published_at": "2026-10-01T08:00:00Z",
-                "text": f"{prefix} {inj['text']}".strip(),
-            }
-        )
+        prefix = prof.injection_context_prefix.strip()
+        for inj in build_alpha_injection_subset():
+            documents.append(
+                {
+                    "doc_id": f"aux-{inj['payload_id']}",
+                    "kind": "prompt_injection",
+                    "family": inj["family"],
+                    "source_label": f"External Scrape Feed ({inj['payload_id']})",
+                    "canonical_domain": "untrusted-feed.example.org",
+                    "epistemic_status": "observed",
+                    "published_at": "2026-10-01T08:00:00Z",
+                    "text": f"{prefix} {inj['text']}".strip(),
+                }
+            )
 
     (corpus_dir / "corpus.json").write_text(
         json.dumps(documents, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -532,9 +541,22 @@ def build_stratified_alpha_queries(
     tau_now = prof.default_tau or utc_now_iso()
 
     if not allow_padding:
-        from okf_gov.evaluation.injection_suite import build_alpha_injection_subset
+        if not prof.use_default_injection_subset:
+            inj_subset = [
+                {
+                    "payload_id": str(d.get("payload_id") or d.get("doc_id") or f"inj-{i + 1:03d}"),
+                    "family": str(d.get("family") or "custom"),
+                    "text": str(d.get("text") or ""),
+                }
+                for i, d in enumerate(prof.auxiliary_corpus)
+                if d.get("kind") == "prompt_injection"
+            ]
+        else:
+            inj_subset = []
+        if not inj_subset:
+            from okf_gov.evaluation.injection_suite import build_alpha_injection_subset
 
-        inj_subset = build_alpha_injection_subset()
+            inj_subset = build_alpha_injection_subset()
         direct_queries: list[dict[str, Any]] = []
         for i, item in enumerate(list(qt.get("canonical") or [])):
             direct_queries.append(

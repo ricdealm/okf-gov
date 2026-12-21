@@ -1,11 +1,11 @@
 {
   "name": "okf-gov-kb-plugin",
   "displayName": "OKF-Gov KB & Benchmark Studio",
-  "version": "0.4.0",
-  "description": "Onboard governed OKF v0.2 knowledge bases (.pdf, .md, .txt) and mint immutable, statistically validated benchmark profile versions without overwriting prior baselines.",
+  "version": "0.5.0",
+  "description": "Onboard governed OKF v0.3 (100% backward-compatible with v0.2) knowledge bases (.pdf, .md, .txt) with size-bounded semantic topic splitting, embeddings clustering/deduplication, quality curation, and immutable benchmark profile versioning.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Onboard a PDF or Markdown document into the governed OKF v0.2 repository and run its readiness check",
+    "Onboard a PDF or Markdown document into the governed OKF v0.3 repository with dry-run plan review and quality curation",
     "Extend the active benchmark profile with a newly created KB as a new immutable version",
     "Create a new benchmark profile family and inspect its statistical readiness gaps"
   ]

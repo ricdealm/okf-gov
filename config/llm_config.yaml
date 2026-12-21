@@ -10,8 +10,38 @@
 default_mode: live
 live_provider: agents_platform
 model: gemini-4-hydrogen
+architect_model: gemini-4-neon
+reranker_model: gemini-4-neon
+synthesis_model: gemini-helium
+synthesis_thinking_budget: null
+synthesis_thinking_level: MINIMAL
+decision_model: gemini-decision-2
+decisions_enabled: true
+decisions_location: global
+decisions_tau_rr: 0.50
+decision:
+  enabled: true
+  provider: vertex_decisions  # vertex_decisions | openai_compatible_decision | http_webhook_decision | disabled
+  tau_rr: 0.50
+  vertex_decisions:
+    location: global
+    model: gemini-decision-2
+    timeout_seconds: 20.0
+  openai_compatible:
+    base_url: "http://127.0.0.1:11434/v1"
+    api_key_env: "DECISION_API_KEY"
+    model: ""
+    timeout_seconds: 30.0
+  http_webhook:
+    url: ""
+    api_key_env: "DECISION_WEBHOOK_KEY"
+    auth_header: "Authorization"
+    auth_scheme: "Bearer"
+    timeout_seconds: 20.0
 available_models:
   - gemini-4-hydrogen
+  - gemini-4-neon
+  - gemini-helium
   - publishers/anthropic/models/claude-sonnet-5-5
 embedding_model: gemini-embedding-2
 available_embedding_models:

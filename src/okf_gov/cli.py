@@ -14,6 +14,13 @@ import sys
 from pathlib import Path
 
 from okf_gov.artifacts.builder import load_okf_bundle, verify_okf_bundle_on_disk
+from okf_gov.artifacts.bundle_planner import (
+    BundleAnalysisReport,
+    BundleBuildSpec,
+    BundleSizeBudget,
+    ConceptMetadataInput,
+    load_bundle_spec_file,
+)
 from okf_gov.artifacts.importer import import_kb_directory, init_governed_repository
 from okf_gov.core.config import load_repository_config
 from okf_gov.core.conformance import lint_okf_bundle, migrate_bundle_to_v03
@@ -72,6 +79,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Run the ADK ingestion agents using the live LLM configured in config/llm_config.yaml.",
     )
     p_imp.add_argument("--llm-model", type=str, default=None, help="Override live LLM model.")
+    p_imp.add_argument("--metadata-file", type=Path, default=None, help="Path to okf_bundle_spec.yaml/.json.")
+    p_imp.add_argument("--effective-from", type=str, default=None, help="Default document/release date (YYYY-MM-DD or ISO-8601).")
+    p_imp.add_argument("--stale-after-days", type=int, default=None, help="Default freshness TTL in days.")
+    p_imp.add_argument("--author", type=str, default=None, help="Default author attribution.")
+    p_imp.add_argument("--tags", type=str, default=None, help="Comma-separated default tags.")
+    p_imp.add_argument("--split-by-topics", action="store_true", help="Recursively split large files into atomic topic concepts.")
+    p_imp.add_argument("--max-concept-tokens", type=int, default=900, help="Hard ceiling in tokens per concept (default: 900).")
+    p_imp.add_argument("--architect-model", type=str, default=None, help="Override Architect LLM model for structuring/planning (defaults to llm_config.yaml architect_model).")
+    p_imp.add_argument("--keep-empty", action="store_true", help="Keep heading-only/empty sections instead of auto-dropping them during build.")
+    p_imp.add_argument("--dry-run-plan", action="store_true", help="Output BundleAnalysisReport JSON without writing files.")
 
     p_ver = sub.add_parser(
         "verify",
@@ -188,7 +205,40 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load_repository_config(args.config)
         if args.domain:
             cfg.canonical_domain = args.domain.strip()
-        summary = import_kb_directory(
+        spec: BundleBuildSpec | None = None
+        if args.metadata_file is not None:
+            spec = load_bundle_spec_file(args.metadata_file)
+        if any(
+            v is not None
+            for v in (args.effective_from, args.stale_after_days, args.author, args.tags)
+        ):
+            spec = spec or BundleBuildSpec()
+            defaults_data = spec.defaults.model_dump()
+            if args.effective_from is not None:
+                defaults_data["effective_from"] = args.effective_from
+            if args.stale_after_days is not None:
+                defaults_data["stale_after_days"] = args.stale_after_days
+            if args.author is not None:
+                defaults_data["author"] = args.author
+            if args.tags is not None:
+                defaults_data["tags"] = [t.strip() for t in args.tags.split(",") if t.strip()]
+            spec.defaults = ConceptMetadataInput.model_validate(defaults_data)
+        if args.split_by_topics or args.dry_run_plan or args.architect_model or args.keep_empty:
+            spec = spec or BundleBuildSpec()
+            if args.split_by_topics or args.dry_run_plan:
+                spec.split_by_topics = True
+            if args.architect_model:
+                spec.architect_model = args.architect_model.strip()
+            if args.keep_empty:
+                spec.auto_drop_empty = False
+            spec.size_budget = BundleSizeBudget(
+                target_concept_tokens=min(spec.size_budget.target_concept_tokens, args.max_concept_tokens),
+                max_concept_tokens=args.max_concept_tokens,
+                min_concept_tokens=min(spec.size_budget.min_concept_tokens, args.max_concept_tokens),
+                separate_distinct_topics=spec.size_budget.separate_distinct_topics,
+            )
+
+        result = import_kb_directory(
             args.source,
             args.target,
             repo_config=cfg,
@@ -196,9 +246,16 @@ def main(argv: list[str] | None = None) -> int:
             prefer_live=args.live,
             model_name=args.llm_model,
             default_domain_dir=args.default_dir,
+            bundle_spec=spec,
+            split_by_topics=args.split_by_topics,
+            max_concept_tokens=args.max_concept_tokens,
+            dry_run_plan=args.dry_run_plan,
         )
-        print(json.dumps(summary.to_dict(), indent=2, ensure_ascii=False))
-        return 0 if summary.verified and summary.succeeded == summary.total_files else 1
+        if isinstance(result, BundleAnalysisReport):
+            print(result.model_dump_json(indent=2))
+            return 0
+        print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        return 0 if result.verified and result.succeeded == result.total_files else 1
 
     if args.command == "verify":
         ok, errs = verify_okf_bundle_on_disk(

@@ -13,15 +13,26 @@ All models, embeddings, canonical domains, producer IDs, Steward actors (`human:
 ## Onboarding & Validating Your Own Knowledge Base
 1. Copy `config/llm_config.example.yaml` -> `config/llm_config.yaml` and configure your LLM, embedding model, and `prompt_guard` provider (Google Cloud Model Armor or interchangeable alternative).
 2. Copy `config/okf_gov.example.yaml` -> `config/okf_gov.yaml` and configure your organization's `okf_version: "0.3"`, `canonical_domain`, `steward_actor` (`human:<id>`), `producer_id`, and authorized Tier B / Tier A Ed25519 keys.
-3. Initialize a governed OKF repository, import Markdown/text/PDF collateral, verify ledger integrity, and lint OKF v0.3 conformance:
+3. Initialize a governed OKF repository, inspect a size-bounded topic plan, import Markdown/text/PDF collateral, verify ledger integrity, and lint OKF v0.3 conformance:
    ```bash
    okf-gov init --target ./my_okf_repo --config config/okf_gov.yaml
-   okf-gov import-kbs --source ./raw_kbs --target ./my_okf_repo --config config/okf_gov.yaml
+   # Dry-run plan (metadata cascade, embeddings clustering/dedup, quality_flag, date_origin, token ceiling)
+   okf-gov import-kbs --source ./raw_kbs --target ./my_okf_repo --config config/okf_gov.yaml \
+     --split-by-topics --max-concept-tokens 900 --dry-run-plan
+   # Import using declarative okf_bundle_spec.yaml or inline metadata flags
+   okf-gov import-kbs --source ./raw_kbs --target ./my_okf_repo --config config/okf_gov.yaml \
+     --metadata-file okf_bundle_spec.yaml --split-by-topics --max-concept-tokens 900 \
+     --effective-from 2026-11-30 --stale-after-days 180 --author "Team Name" --tags release,policy
+   # Optional live Architect LLM override (defaults to config/llm_config.yaml `architect_model`);
+   # use --keep-empty only if you want to retain heading-only sections instead of auto-dropping them.
+   okf-gov import-kbs --source ./raw_kbs --target ./my_okf_repo --config config/okf_gov.yaml \
+     --live --architect-model <model-id-from-config> --split-by-topics --max-concept-tokens 900
    okf-gov verify --target ./my_okf_repo --strict-working-tree
    okf-gov lint --target ./my_okf_repo --strict-v03
    # Upgrade existing v0.2 bundles with portable §6.2 links and hyphenated x-* keys:
    okf-gov migrate-v03 --target ./my_okf_repo --portable-links --migrate-x-keys --sign
    ```
+   - **Plan Review & Quality Curation:** Check `quality_flag` (`empty_or_heading_only`, `low_information`, `near_duplicate`, `discard_recommended`), `architect_model_used`, and `embedding_clustering_used` in the dry-run report. Folded heading-only wrappers keep parent context while preserving verbatim body text; discard unwanted/duplicate/empty fragments via `excluded_concept_ids` (or automatic empty-drop unless `--keep-empty`), keep YAML `title`/`description` emoji-free and fact-dense, and verify `effective_from`/`date_origin` before signing.
 
 ## Bounded-Autonomy Security Invariants (MUST FOLLOW)
 1. **Strict Privilege Separation (`proposed` vs. `authorised`):** Every ingested draft MUST be initialized with `status: stable`, structured `generated: {by: <configured producer_id>, at: <ISO-8601 UTC>}`, `verified: null`, and `epistemic_status: proposed` (`unverified` Trust Tier). Never hold private signing keys, never write directly to `.okf/ledger.jsonl` or `.okf/history/`, and never promote a proposal to `asserted`.

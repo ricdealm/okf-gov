@@ -325,6 +325,9 @@ def test_architecture_section3_coverage_bilingual_and_symbols() -> None:
         "sim-query-input",
         "sim-run-btn",
         "sim-results-grid",
+        "upload-split-headings-chk",
+        "sim-expected-facts-input",
+        "sim-token-diagnostic",
     ):
         assert f'id="{dom_id}"' in html, f"Missing inspector/hover/storyboard DOM element: {dom_id}"
     # Document inspector and Plain-Language Guide both start collapsed (hidden) by default
@@ -357,6 +360,8 @@ def test_architecture_section3_coverage_bilingual_and_symbols() -> None:
         "renderBundleTreePanel",
         "handleRunThreeWaySearch",
         "clientComputeVanillaChunks",
+        "deepHydrateDemoRefs",
+        "tokenRe",
     ):
         assert feature_marker in js, f"Missing inspection/storyboard JS helper or artifact: {feature_marker}"
 
@@ -548,15 +553,26 @@ def test_architecture_sandbox_three_baseline_search_comparison(tmp_path: Path) -
         params={"path": "policies/capital_reserve.md"},
     ).json()["content"]
 
-    # Clean 3-way query
+    # Clean 3-way query with expected_facts -> returns RAGAS + F1/P/R/EM metrics & diagnostics
     clean_res = client.post(
         f"/api/architecture/sandbox/{sid}/search",
-        json={"query": "What is the Minimum Reserve Ratio in Capital Reserve Standard?"},
+        json={
+            "query": "What is the Minimum Reserve Ratio in Capital Reserve Standard?",
+            "expected_facts": ["2.15", "minimum reserve ratio"],
+        },
     )
     assert clean_res.status_code == 200, clean_res.text
-    clean_b = clean_res.json()["baselines"]
+    clean_payload = clean_res.json()
+    clean_b = clean_payload["baselines"]
     assert set(clean_b.keys()) == {"okf_gov", "standard_okf_v03", "vanilla_rag"}
     assert "2.15" in clean_b["okf_gov"]["answer"]
+    assert "diagnostics" in clean_payload and clean_payload["diagnostics"]["token_note_pt"]
+    gov_m = clean_b["okf_gov"]["metrics"]
+    assert gov_m["ragas_faithfulness"] is not None
+    assert gov_m["has_expected_facts"] is True
+    assert gov_m["claim_f1"] == 1.0
+    assert gov_m["exact_match"] == 1.0
+    assert gov_m["provenance_tagged"] is True
 
     # Stress query with conflict + prompt injection + inline tamper simulation
     stress_res = client.post(
@@ -580,3 +596,427 @@ def test_architecture_sandbox_three_baseline_search_comparison(tmp_path: Path) -
         params={"path": "policies/capital_reserve.md"},
     ).json()["content"]
     assert after_content == orig_content
+
+
+def test_architecture_sandbox_heading_splitter_creates_atomic_concepts(tmp_path: Path) -> None:
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+
+    multi_sec_md = (
+        "---\n"
+        "type: release_notes\n"
+        "title: GenAI Platform Monthly Digest\n"
+        "status: stable\n"
+        "---\n\n"
+        "## Model Updates\n\n"
+        "The latest reasoning model improves long-context grounding accuracy across enterprise knowledge bases "
+        "while preserving deterministic latency budgets for production search agents and tool orchestration.\n\n"
+        "## Vector Embedding Upgrades\n\n"
+        "Semantic embedding throughput doubled with lower tail latency and stronger cross-lingual recall "
+        "across Portuguese and English technical specifications stored in Markdown repositories.\n\n"
+        "## Security & Guardrails\n\n"
+        "Bidirectional prompt armor screening inspects external web scrapes and model responses with "
+        "automatic Unicode NFKC normalization and SHA-256 verdict caching for zero redundant cloud RPC calls.\n"
+    ).encode("utf-8")
+
+    build_res = client.post(
+        "/api/architecture/sandbox/build",
+        files=[("files", ("genai_digest.md", multi_sec_md, "text/markdown"))],
+        data={
+            "file_domains": '{"genai_digest.md": "concepts"}',
+            "focus_index": "0",
+            "split_by_headings": "true",
+        },
+    )
+    assert build_res.status_code == 200, build_res.text
+    payload = build_res.json()
+    assert payload["verified"] is True
+    assert payload["concept_count"] == 3
+    assert all(p.startswith("concepts/genai_digest__") for p in payload["ordered_paths"])
+
+
+def test_compose_section_title_deduplicates_repeated_parent_and_emojis() -> None:
+    from okf_gov.api.architecture_sandbox import _compose_section_title
+
+    deduped = _compose_section_title(
+        "🚀 Gemini Enterprise Agent Platform",
+        "🚀 Gemini Enterprise Agent Platform — 📱 Novidades de Outubro de 2026",
+    )
+    assert deduped == "🚀 Gemini Enterprise Agent Platform — 📱 Novidades de Outubro de 2026"
+    assert deduped.count("Gemini Enterprise Agent Platform") == 1
+
+    exact = _compose_section_title(
+        "🚀 Gemini Enterprise Agent Platform",
+        "🚀 Gemini Enterprise Agent Platform",
+    )
+    assert exact == "🚀 Gemini Enterprise Agent Platform"
+
+    generic = _compose_section_title("Credit Policy", "Overview")
+    assert generic == "Credit Policy — Overview"
+
+
+def test_architecture_sandbox_llm_structuring_lossless_and_fallback(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import json as _json
+    import okf_gov.agents.adk_model as adk_model_mod
+
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+
+    doc_md = (
+        "---\n"
+        "type: release_notes\n"
+        "title: 🚀 Gemini Enterprise Agent Platform\n"
+        "status: stable\n"
+        "---\n\n"
+        "## 🚀 Gemini Enterprise Agent Platform — Model Updates\n\n"
+        "Gemini reasoning updates improve multi-hop retrieval precision and lower tail latency "
+        "for enterprise search deployments with strict audit constraints.\n\n"
+        "## Security & Model Armor\n\n"
+        "Bidirectional prompt and response guardrails screen untrusted documents for BIPIA "
+        "injection overrides before synthesis and enforce Unicode NFKC folding.\n\n"
+        "## Governance & Audit Trail\n\n"
+        "Append-only RFC 8785 JCS sidecar deltas signed with Ed25519 keys guarantee verifiable "
+        "point-in-time reconstruction without polluting pure Markdown concepts.\n"
+    ).encode("utf-8")
+
+    # Intentionally omit B3 in the fake LLM plan to verify automatic zero-loss rescue!
+    fake_llm_plan = {
+        "rationale": "Grouped models and security into thematic subfolders.",
+        "concepts": [
+            {
+                "subfolder": "models",
+                "slug": "gemini_model_updates",
+                "title": "Gemini Model Updates",
+                "concept_type": "Model Release",
+                "description": "Reasoning model latency and grounding improvements.",
+                "tags": ["gemini", "models"],
+                "block_ids": ["B1"],
+            },
+            {
+                "subfolder": "security",
+                "slug": "model_armor_guardrails",
+                "title": "Model Armor Guardrails",
+                "concept_type": "Security Control",
+                "description": "Bidirectional prompt injection screening with NFKC folding.",
+                "tags": ["security", "guardrails"],
+                "block_ids": ["B2"],
+            },
+        ],
+    }
+
+    monkeypatch.setattr(
+        adk_model_mod,
+        "generate_live_text",
+        lambda *args, **kwargs: _json.dumps(fake_llm_plan),
+    )
+
+    build_res = client.post(
+        "/api/architecture/sandbox/build",
+        files=[("files", ("platform_notes.md", doc_md, "text/markdown"))],
+        data={
+            "file_domains": '{"platform_notes.md": "auto"}',
+            "focus_index": "0",
+            "split_by_headings": "true",
+            "use_llm_structuring": "true",
+            "custom_query": "How does Model Armor protect against BIPIA?",
+        },
+    )
+    assert build_res.status_code == 200, build_res.text
+    payload = build_res.json()
+    assert payload["verified"] is True
+    assert payload["structuring"]["mode"] == "llm_semantic_architect"
+    assert "models" in payload["directories"]
+    assert "security" in payload["directories"]
+    assert payload["custom_query"] == "How does Model Armor protect against BIPIA?"
+    assert payload["suggested_queries"][0]["query"] == "How does Model Armor protect against BIPIA?"
+
+    # Verify B3 (Governance & Audit Trail) was auto-rescued with 100% verbatim prose preserved
+    all_md = "\n".join(m["markdown"] for m in payload["concept_debugger_map"].values())
+    assert "Append-only RFC 8785 JCS sidecar deltas" in all_md
+
+    # Verify graceful deterministic fallback when live LLM fails
+    def _boom(*args, **kwargs):
+        raise RuntimeError("offline_no_adc")
+
+    monkeypatch.setattr(adk_model_mod, "generate_live_text", _boom)
+    fb_res = client.post(
+        "/api/architecture/sandbox/build",
+        files=[("files", ("platform_notes.md", doc_md, "text/markdown"))],
+        data={
+            "file_domains": '{"platform_notes.md": "auto"}',
+            "focus_index": "0",
+            "split_by_headings": "true",
+            "use_llm_structuring": "true",
+        },
+    )
+    assert fb_res.status_code == 200, fb_res.text
+    fb_payload = fb_res.json()
+    assert fb_payload["verified"] is True
+    assert fb_payload["structuring"]["mode"] == "deterministic_fallback"
+    assert "offline_no_adc" in (fb_payload["structuring"]["warning"] or "")
+
+    # Verify UI contract hooks exist
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+    assert 'id="upload-llm-structuring-chk"' in html_text
+    assert 'id="upload-custom-query-input"' in html_text
+    assert "function syncCustomQuery(" in js_text
+
+
+def test_architecture_busy_screen_lock_for_builder_and_search() -> None:
+    """Verify full-viewport screen-lock overlay exists and wraps both bundle build and Tab 4 search."""
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    css_text = ARCH_CSS.read_text(encoding="utf-8")
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+
+    for dom_id in ("arch-busy-overlay", "arch-busy-title", "arch-busy-sub", "arch-busy-timer"):
+        assert f'id="{dom_id}"' in html_text, f"Missing {dom_id} in ui/architecture.html"
+        assert f'id="{dom_id}"' in standalone_text, f"Missing {dom_id} in docs/architecture_debugger.html"
+
+    assert ".arch-busy-overlay" in css_text
+    assert "@keyframes archBusySpin" in css_text
+
+    assert "function showBusyOverlay(" in js_text
+    assert "function hideBusyOverlay(" in js_text
+
+    build_match = re.search(
+        r"async function handleBuildBundle\(\)\s*\{(.*?)\n  \}",
+        js_text,
+        flags=re.DOTALL,
+    )
+    assert build_match is not None
+    build_body = build_match.group(1)
+    assert "showBusyOverlay(" in build_body
+    assert "hideBusyOverlay(" in build_body
+
+    search_match = re.search(
+        r"async function handleRunThreeWaySearch\(\)\s*\{(.*?)\n  \}",
+        js_text,
+        flags=re.DOTALL,
+    )
+    assert search_match is not None
+    search_body = search_match.group(1)
+    assert "showBusyOverlay(" in search_body
+    assert "hideBusyOverlay(" in search_body
+
+
+def test_architecture_tab2_metadata_budget_and_bulk_date_controls() -> None:
+    """Verify Tab 2 metadata card, size-budget presets, Analyze button, and bulk date actions exist."""
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+
+    required_ids = (
+        "bundle-meta-details",
+        "meta-default-date",
+        "meta-default-stale-days",
+        "meta-default-author",
+        "meta-default-source-url",
+        "meta-default-tags",
+        "meta-default-type",
+        "meta-custom-kv",
+        "meta-max-tokens",
+        "meta-preset-500",
+        "meta-preset-900",
+        "meta-preset-1500",
+        "upload-analyze-btn",
+        "analysis-preview-panel",
+        "analysis-accept-inferred-btn",
+        "analysis-apply-default-undated-btn",
+        "analysis-apply-default-all-btn",
+        "analysis-concepts-list",
+    )
+    for dom_id in required_ids:
+        assert f'id="{dom_id}"' in html_text, f"Missing {dom_id} in ui/architecture.html"
+        assert f'id="{dom_id}"' in standalone_text, f"Missing {dom_id} in docs/architecture_debugger.html"
+
+    assert "async function handleAnalyzeBundle(" in js_text
+    assert "function applyBulkAction(" in js_text
+    assert "collectBundleMetadataPayload" in js_text
+
+
+def test_architecture_sandbox_search_emits_routing_and_js_hydrates_all_custom_fields(tmp_path: Path) -> None:
+    """Verify Tab 4 search emits Stage 1/2/3 routing telemetry and JS hydrates every demo reference."""
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+
+    doc_a = b"# Release Alpha\n\nModel Alpha released in October 2026 with fast inference.\n"
+    doc_b = b"# Safety Guide\n\nModel Armor protects deployments with prompt screening.\n"
+    bld = client.post(
+        "/api/architecture/sandbox/build",
+        files=[
+            ("files", ("release_alpha.md", doc_a, "text/markdown")),
+            ("files", ("safety_guide.md", doc_b, "text/markdown")),
+        ],
+        data={"file_domains": "{}", "focus_index": "0", "split_by_headings": "true"},
+    )
+    assert bld.status_code == 200, bld.text
+    built = bld.json()
+    meta_a = next(iter(built["concept_debugger_map"].values()))
+    assert "effective_from" in meta_a
+    assert "attester_status" in meta_a
+    assert "okf_tokens" in meta_a
+
+    srch = client.post(
+        f"/api/architecture/sandbox/{built['session_id']}/search",
+        json={"query": "Model Alpha release", "prefer_live": False},
+    )
+    assert srch.status_code == 200, srch.text
+    routing = srch.json()["baselines"]["okf_gov"]["routing"]
+    assert routing is not None
+    assert "candidate_domains" in routing
+    assert "seed_concepts" in routing
+    assert "candidate_nodes_checked" in routing
+    assert "selected_segments" in routing
+    assert "reranker_name" in routing
+    assert "passages" in routing
+
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+    for token in (
+        "function resolveCustomBundleRep(",
+        "stage1_nav_embeddings: stage1CustomDoc",
+        "underwriting_matrix: {",
+        "conflict_validation_sources: conflictCustomDoc",
+        "cloned.outputs.resolved_posix = rep.neighborPath",
+        "cloned.inputs.raw_link = rep.neighborRelLink",
+        "cloned.outputs.seed_count = rep.seedCount",
+        "cloned.outputs.v_cand_count = rep.candCount",
+        "80 arquivos",
+        "80 files",
+        "underwriting_matrix\\.md",
+    ):
+        assert token in js_text, f"Missing hydration contract token in ui/architecture.js: {token}"
+
+
+def test_architecture_sandbox_session_persists_across_app_restart(tmp_path: Path) -> None:
+    """Sandbox sessions persisted on disk survive server restarts/reloads with empty in-memory LRU."""
+    artifacts_dir = tmp_path / "artifacts"
+    app1 = create_app(artifacts_dir=artifacts_dir)
+    client1 = TestClient(app1)
+
+    md_bytes = (
+        "---\n"
+        "type: policy\n"
+        "title: Restart Resilience Policy\n"
+        "status: stable\n"
+        "---\n\n"
+        "# Restart Resilience Policy\n\n"
+        "* **Minimum Coverage Ratio:** 1.85\n"
+        "All operating units MUST maintain a minimum coverage ratio of 1.85 across active lines.\n"
+    ).encode("utf-8")
+
+    build_res = client1.post(
+        "/api/architecture/sandbox/build",
+        files=[("files", ("resilience_policy.md", md_bytes, "text/markdown"))],
+        data={"file_domains": '{"resilience_policy.md": "policies"}', "focus_index": "0"},
+    )
+    assert build_res.status_code == 200, build_res.text
+    payload = build_res.json()
+    sid = payload["session_id"]
+    history_paths = [
+        item["path"]
+        for item in payload["bundle_tree"]
+        if item["path"].startswith(".okf/history/") and item["path"].endswith(".md")
+    ]
+    assert history_paths, "Expected at least one immutable snapshot under .okf/history/"
+
+    # Brand-new FastAPI app simulates uvicorn --reload / process restart (empty in-memory store).
+    app2 = create_app(artifacts_dir=artifacts_dir)
+    client2 = TestClient(app2)
+
+    hist_res = client2.get(f"/api/architecture/sandbox/{sid}/file", params={"path": history_paths[0]})
+    assert hist_res.status_code == 200, hist_res.text
+    assert "1.85" in hist_res.json()["content"]
+
+    search_res = client2.post(
+        f"/api/architecture/sandbox/{sid}/search",
+        json={"query": "What is the Minimum Coverage Ratio in Restart Resilience Policy?"},
+    )
+    assert search_res.status_code == 200, search_res.text
+    baselines = search_res.json()["baselines"]
+    assert set(baselines.keys()) == {"okf_gov", "standard_okf_v03", "vanilla_rag"}
+    assert "1.85" in baselines["okf_gov"]["answer"]
+
+    # Invalid / traversal session IDs must still fail closed with 404.
+    for bad_sid in ("../foo", "sbx-nonexistent", "sbx-0000000000"):
+        bad_file = client2.get(f"/api/architecture/sandbox/{bad_sid}/file", params={"path": "index.md"})
+        assert bad_file.status_code == 404, f"Expected 404 for {bad_sid}, got {bad_file.status_code}"
+        bad_search = client2.post(f"/api/architecture/sandbox/{bad_sid}/search", json={"query": "test"})
+        assert bad_search.status_code == 404, f"Expected 404 for {bad_sid}, got {bad_search.status_code}"
+
+    # Verify frontend 404 auto-recovery helper exists in both source JS and standalone HTML.
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+    assert "rebuildExpiredSandboxSession" in js_text
+    assert "rebuildExpiredSandboxSession" in standalone_text
+
+
+def test_tab2_curation_and_architect_controls_present_in_html_and_standalone() -> None:
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    js_text = ARCH_JS.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+
+    required_ids = (
+        "meta-architect-model",
+        "upload-embeddings-cluster-chk",
+        "analysis-architect-banner",
+        "analysis-discard-low-value-btn",
+        "analysis-select-all-btn",
+        "analysis-selected-counter",
+    )
+    for dom_id in required_ids:
+        assert f'id="{dom_id}"' in html_text, f"Missing {dom_id} in ui/architecture.html"
+        assert f'id="{dom_id}"' in standalone_text, f"Missing {dom_id} in docs/architecture_debugger.html"
+
+    # Zero hardcoded model IDs inside UI source files
+    assert "gemini-4-neon" not in html_text
+    assert "gemini-4-neon" not in js_text
+    assert "excluded_concept_ids" in js_text
+    assert "architect_model" in js_text
+
+
+def test_favicon_endpoint_serves_valid_ico(tmp_path: Path) -> None:
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+    res = client.get("/favicon.ico")
+    assert res.status_code == 200
+    assert "icon" in res.headers.get("content-type", "")
+    assert res.content[:4] == b"\x00\x00\x01\x00"
+
+
+def test_tab4_okf_gov_only_scope_selector_and_api_filter(tmp_path: Path) -> None:
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+    assert 'id="sim-scope-select"' in html_text
+    assert 'id="sim-scope-select"' in standalone_text
+
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+    md = (
+        "# Alpha Launch Policy\n\n"
+        "Alpha release defines minimum uptime SLA of 99.9% and regional failover within 60 seconds.\n"
+    ).encode("utf-8")
+    built = client.post(
+        "/api/architecture/sandbox/build",
+        files=[("files", ("alpha_policy.md", md, "text/markdown"))],
+        data={"split_by_headings": "false", "use_llm_structuring": "false"},
+    )
+    assert built.status_code == 200, built.text
+    sid = built.json()["session_id"]
+
+    res = client.post(
+        f"/api/architecture/sandbox/{sid}/search",
+        json={
+            "query": "What is the minimum uptime SLA in Alpha Launch Policy?",
+            "baselines": ["okf_gov"],
+            "prefer_live": False,
+        },
+    )
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert list(payload["baselines"].keys()) == ["okf_gov"]
+    assert payload["baselines"]["okf_gov"]["abstained"] is False
+

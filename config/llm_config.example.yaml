@@ -8,6 +8,41 @@ default_mode: live
 live_provider: agents_platform  # agents_platform | gemini_api | local_endpoint
 
 model: ""  # e.g. gemini-2.5-pro, gemini-4-hydrogen, publishers/anthropic/models/claude-sonnet-5-5
+# Optional dedicated LLM for KB bundle structuring / semantic architect (defaults to `model` when empty).
+architect_model: ""
+# Optional dedicated LLM fallback reranker (defaults to `architect_model`, then `model`).
+reranker_model: ""
+# Optional dedicated fast model for final grounded answer synthesis (defaults to `architect_model`, then `model`).
+synthesis_model: ""
+# Optional thinking control for grounded synthesis (null uses model default).
+# Gemini 2.5 models use `synthesis_thinking_budget` (int); Gemini 4 models use `synthesis_thinking_level` (LOW | MEDIUM | HIGH).
+synthesis_thinking_budget: null
+synthesis_thinking_level: null
+# Optional pluggable decision / classification provider (Passes 1, 2, and 3).
+# Named models below are illustrative examples only; swap provider or model freely.
+decision_model: ""
+decisions_enabled: true
+decisions_location: global  # global | us | eu
+decisions_tau_rr: 0.50  # calibrated Negative Rejection threshold (recalibrate per provider)
+decision:
+  enabled: true
+  provider: vertex_decisions  # vertex_decisions | openai_compatible_decision | http_webhook_decision | disabled
+  tau_rr: 0.50
+  vertex_decisions:
+    location: "${OKF_GOV_DECISIONS_LOCATION:-global}"
+    model: "${OKF_GOV_DECISION_MODEL:-}"
+    timeout_seconds: 20.0
+  openai_compatible:
+    base_url: "${OKF_GOV_DECISION_BASE_URL:-http://127.0.0.1:11434/v1}"
+    api_key_env: "DECISION_API_KEY"
+    model: "${OKF_GOV_DECISION_LOCAL_MODEL:-}"
+    timeout_seconds: 30.0
+  http_webhook:
+    url: "${OKF_GOV_DECISION_WEBHOOK_URL:-}"
+    api_key_env: "DECISION_WEBHOOK_KEY"
+    auth_header: "Authorization"
+    auth_scheme: "Bearer"
+    timeout_seconds: 20.0
 available_models: []
 embedding_model: ""  # e.g. gemini-embedding-2, text-embedding-005
 available_embedding_models: []

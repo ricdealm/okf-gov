@@ -19,6 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
+from okf_gov.artifacts.bundle_planner import (
+    BundleAnalysisReport,
+    BundleBuildSpec,
+    BundleSizeBudget,
+    load_bundle_spec_file,
+    normalize_date_to_iso_utc,
+    plan_bundle_concepts,
+)
 from okf_gov.artifacts.pdf_extractor import extract_pdf_bytes_to_okf_collateral
 from okf_gov.core.config import OkfRepositoryConfig, load_repository_config, utc_now_iso
 from okf_gov.core.crypto import build_domain_manifest
@@ -162,6 +170,42 @@ async def import_kb_documents_async(
     pending_count = 0
     quarantined_total = 0
 
+    # Pass 0: pre-collect valid sibling titles across the batch so earlier documents can
+    # forward-link cleanly to later documents in the same batch (avoiding 1-way DAG blind spots).
+    batch_title_map: dict[str, str] = {}
+    if len(documents) > 1:
+        for pre_idx, pre_doc in enumerate(documents, start=1):
+            hint = str(
+                pre_doc.get("concept_path") or pre_doc.get("filename") or f"{default_domain_dir}/doc_{pre_idx:03d}.md"
+            ).strip().replace("\\", "/").lstrip("/")
+            if not hint:
+                continue
+            pre_pdf = (
+                pre_doc.get("pdf_bytes") is not None
+                or str(pre_doc.get("source_format") or "").lower() == "pdf"
+                or (bool(pre_doc.get("content_base64")) and hint.lower().endswith(".pdf"))
+            )
+            if not pre_pdf:
+                raw_txt = str(pre_doc.get("raw_collateral") or pre_doc.get("content") or "").strip()
+                if not raw_txt:
+                    continue
+                if "/" not in hint:
+                    hint = f"{default_domain_dir}/{hint}"
+                if hint.lower().endswith(".txt"):
+                    hint = hint[:-4] + ".md"
+                elif hint.lower().endswith(".markdown"):
+                    hint = hint[:-9] + ".md"
+                elif not hint.lower().endswith(".md"):
+                    hint = hint + ".md"
+            try:
+                safe_hint = validate_safe_concept_path(hint)
+            except Exception:
+                continue
+            t_val = str(pre_doc.get("title") or "").strip()
+            if not t_val:
+                t_val = Path(safe_hint).stem.replace("_", " ").title()
+            batch_title_map[safe_hint] = t_val
+
     for idx, doc in enumerate(documents, start=1):
         raw_path_hint = str(
             doc.get("concept_path") or doc.get("filename") or f"{default_domain_dir}/doc_{idx:03d}.md"
@@ -217,6 +261,10 @@ async def import_kb_documents_async(
                     raw_path = raw_path + ".md"
 
             safe_path = validate_safe_concept_path(raw_path)
+            raw_eff = doc.get("effective_from")
+            norm_eff = normalize_date_to_iso_utc(raw_eff) if raw_eff else utc_now_iso()
+            raw_stale = doc.get("stale_after")
+            norm_stale = normalize_date_to_iso_utc(raw_stale) if raw_stale else None
             res = await run_ingestion_via_adk(
                 gateway,
                 concept_path=safe_path,
@@ -225,8 +273,16 @@ async def import_kb_documents_async(
                 concept_type=str(doc_type or "Knowledge Concept"),
                 author=str(doc.get("author") or "KB Importer"),
                 rationale=str(doc_rationale or f"Imported knowledge document {safe_path}"),
-                effective_from=doc.get("effective_from") or utc_now_iso(),
+                effective_from=norm_eff or utc_now_iso(),
                 proposed_by=cfg.producer_id,
+                extra_target_titles=batch_title_map if batch_title_map else None,
+                stale_after=norm_stale,
+                tags=doc.get("tags"),
+                source_url=doc.get("source_url"),
+                source_title=doc.get("source_title"),
+                status=doc.get("status"),
+                superseded_by=doc.get("superseded_by"),
+                custom_metadata=doc.get("custom_metadata"),
                 prefer_live=prefer_live,
                 model_name=model_name,
             )
@@ -313,24 +369,22 @@ def import_kb_directory(
     prefer_live: bool = False,
     model_name: str | None = None,
     default_domain_dir: str = "concepts",
-) -> ImportSummary:
+    bundle_spec: BundleBuildSpec | None = None,
+    split_by_topics: bool = False,
+    max_concept_tokens: int = 900,
+    dry_run_plan: bool = False,
+) -> ImportSummary | BundleAnalysisReport:
     """Walk a local folder of ``.md`` / ``.markdown`` / ``.txt`` / ``.pdf`` KBs and onboard them into a governed OKF repository."""
     from okf_gov.artifacts.builder import load_okf_bundle
 
     cfg = repo_config or load_repository_config()
-    if not (target_dir / ".well-known" / "okf-manifest.json").exists():
-        bundle = init_governed_repository(target_dir, repo_config=cfg)
-    else:
-        bundle = load_okf_bundle(target_dir)
-
-    gateway = GovernanceGateway(
-        bundle_dir=target_dir,
-        manifest=bundle.manifest,
-        ledger=bundle.ledger,
-        nodes_by_path=bundle.nodes,
-        index_summaries=bundle.index_summaries,
-        template_spec=bundle.template_spec,
-    )
+    active_spec = bundle_spec
+    if active_spec is None:
+        for spec_name in ("okf_bundle_spec.yaml", "okf_bundle_spec.yml", "okf_bundle_spec.json"):
+            candidate = source_dir / spec_name
+            if candidate.exists():
+                active_spec = load_bundle_spec_file(candidate)
+                break
 
     docs: list[dict[str, Any]] = []
     for file_path in sorted(source_dir.rglob("*")):
@@ -340,7 +394,7 @@ def import_kb_directory(
         rel = file_path.relative_to(source_dir)
         if any(part.startswith(".") for part in rel.parts):
             continue
-        if file_path.name.lower() in ("index.md", "log.md", "readme.md"):
+        if file_path.name.lower() in ("index.md", "log.md", "readme.md", "okf_bundle_spec.yaml", "okf_bundle_spec.yml", "okf_bundle_spec.json"):
             continue
         rel_posix = rel.as_posix()
         if suffix == ".pdf":
@@ -359,6 +413,78 @@ def import_kb_directory(
                     "rationale": f"Onboarded KB file {rel_posix} from {source_dir.name}",
                 }
             )
+
+    use_planner = bool(active_spec is not None or split_by_topics or dry_run_plan)
+    if use_planner:
+        from okf_gov.api.architecture_sandbox import compute_structural_extraction_trace
+
+        eff_spec = (active_spec.model_copy(deep=True) if active_spec is not None else BundleBuildSpec())
+        eff_spec.size_budget = BundleSizeBudget(
+            target_concept_tokens=min(eff_spec.size_budget.target_concept_tokens, max_concept_tokens),
+            max_concept_tokens=max_concept_tokens,
+            min_concept_tokens=min(eff_spec.size_budget.min_concept_tokens, max_concept_tokens),
+            separate_distinct_topics=eff_spec.size_budget.separate_distinct_topics,
+        )
+        if split_by_topics:
+            eff_spec.split_by_topics = True
+        if prefer_live:
+            eff_spec.use_llm_structuring = True
+
+        base_traces: list[dict[str, Any]] = []
+        pinned: dict[str, str] = {}
+        for d in docs:
+            fname = d["concept_path"]
+            raw_bytes = (
+                bytes(d["pdf_bytes"])
+                if d.get("source_format") == "pdf"
+                else str(d["raw_collateral"]).encode("utf-8")
+            )
+            ov_dom = default_domain_dir if default_domain_dir and default_domain_dir != "concepts" else None
+            base_traces.append(
+                compute_structural_extraction_trace(fname, raw_bytes, domain_override=ov_dom)
+            )
+            if ov_dom:
+                pinned[Path(fname).name] = ov_dom
+
+        planned_traces, analysis_report = plan_bundle_concepts(
+            base_traces, eff_spec, pinned_domains_by_file=pinned
+        )
+        if dry_run_plan:
+            return analysis_report
+
+        docs = [
+            {
+                "concept_path": tr["concept_path"],
+                "raw_collateral": tr["markdown_draft"],
+                "title": tr["title"],
+                "concept_type": tr["concept_type"],
+                "author": tr.get("author") or "KB Importer",
+                "rationale": f"Planned atomic import from {tr['filename']}",
+                "effective_from": tr.get("effective_from"),
+                "stale_after": tr.get("stale_after"),
+                "tags": tr.get("tags"),
+                "source_url": tr.get("source_url"),
+                "source_title": tr.get("source_title"),
+                "status": tr.get("status"),
+                "superseded_by": tr.get("superseded_by"),
+                "custom_metadata": tr.get("custom_metadata"),
+            }
+            for tr in planned_traces
+        ]
+
+    if not (target_dir / ".well-known" / "okf-manifest.json").exists():
+        bundle = init_governed_repository(target_dir, repo_config=cfg)
+    else:
+        bundle = load_okf_bundle(target_dir)
+
+    gateway = GovernanceGateway(
+        bundle_dir=target_dir,
+        manifest=bundle.manifest,
+        ledger=bundle.ledger,
+        nodes_by_path=bundle.nodes,
+        index_summaries=bundle.index_summaries,
+        template_spec=bundle.template_spec,
+    )
 
     return asyncio.run(
         import_kb_documents_async(

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OKF-Gov Architecture Mindmap &amp; Step-by-Step Visual Debugger</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <!-- INLINE_CSS_PLACEHOLDER -->
   <style>
 :root {
@@ -1948,6 +1949,457 @@ body[data-standalone="true"] .server-only {
   word-break: break-word;
 }
 
+/* Heading Splitter Option, Expected Facts Input, Diagnostics & Eval Metrics */
+.upload-options-row {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.68rem;
+  border-radius: 8px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 0.74rem;
+  color: #0369a1;
+  font-weight: 600;
+}
+
+.sim-facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.45rem;
+}
+
+.sim-facts-input {
+  flex: 1;
+  min-width: 220px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 0.34rem 0.58rem;
+  font-size: 0.74rem;
+  background: #ffffff;
+  color: var(--text);
+}
+
+.sim-diagnostic-banner {
+  margin-bottom: 0.58rem;
+  padding: 0.48rem 0.68rem;
+  border-radius: 8px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #312e81;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.baseline-eval-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.26rem;
+  padding: 0.32rem 0.42rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+}
+
+.eval-metric-chip {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.08rem 0.38rem;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  color: #1e293b;
+}
+
+.eval-metric-good {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.eval-metric-warn {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.eval-metric-bad {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+/* Full-Viewport Screen Lock Overlay for Builder & 3-Way Search */
+body.arch-is-busy {
+  overflow: hidden;
+  user-select: none;
+}
+
+.arch-busy-overlay[hidden] {
+  display: none !important;
+}
+
+.arch-busy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  cursor: wait;
+}
+
+.arch-busy-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  min-width: 290px;
+  max-width: 440px;
+  padding: 1.45rem 1.7rem;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.arch-busy-spinner {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3.5px solid #e2e8f0;
+  border-top-color: var(--c-32);
+  animation: archBusySpin 0.8s linear infinite;
+}
+
+@keyframes archBusySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.arch-busy-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.arch-busy-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.arch-busy-timer {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--c-32);
+  background: var(--c-32-soft);
+  border: 1px solid #c7d2fe;
+  padding: 0.14rem 0.58rem;
+  border-radius: 999px;
+}
+
+/* Tab 2: Bundle Metadata Card, Per-File Drawer & Editable Analysis Preview */
+.bundle-meta-card {
+  margin-top: 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 0.52rem 0.72rem;
+}
+
+.bundle-meta-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+}
+
+.bundle-meta-summary::-webkit-details-marker {
+  display: none;
+}
+
+.bundle-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.52rem 0.72rem;
+  margin-top: 0.6rem;
+}
+
+.bundle-meta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.bundle-meta-wide {
+  grid-column: 1 / -1;
+}
+
+.meta-budget-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.future-date-warn {
+  margin-top: 0.45rem;
+  padding: 0.36rem 0.58rem;
+  border-radius: 7px;
+  background: var(--warn-soft);
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.staged-file-extra-drawer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.38rem 0.55rem;
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  background: #f1f5f9;
+  border: 1px dashed var(--border-strong);
+}
+
+.staged-date-input {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 0.2rem 0.36rem;
+  font-size: 0.7rem;
+  color: var(--text);
+  background: #fff;
+}
+
+.analysis-preview-panel {
+  margin-top: 0.72rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #eef2ff;
+  padding: 0.65rem 0.78rem;
+}
+
+.analysis-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.48rem;
+  font-size: 0.82rem;
+  color: #1e1b4b;
+}
+
+.analysis-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+  padding: 0.36rem 0.52rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #c7d2fe;
+}
+
+.analysis-concepts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.analysis-concept-row {
+  display: grid;
+  grid-template-columns: 22px 108px minmax(140px, 1.25fr) 132px minmax(105px, 0.85fr) auto;
+  gap: 0.36rem;
+  align-items: center;
+  padding: 0.44rem 0.52rem;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.analysis-concept-row.is-excluded {
+  opacity: 0.56;
+  background: #f8fafc;
+}
+
+.analysis-concept-row.is-excluded input[type="text"],
+.analysis-concept-row.is-excluded input[type="date"] {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.analysis-concept-include-chk {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+.analysis-desc-input {
+  grid-column: 2 / -1;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.7rem;
+  padding: 0.24rem 0.42rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.analysis-desc-input:focus {
+  outline: none;
+  border-color: #4f46e5;
+  background: #ffffff;
+}
+
+.analysis-architect-banner {
+  margin-bottom: 0.5rem;
+  padding: 0.38rem 0.6rem;
+  border-radius: 7px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.analysis-architect-banner.is-live {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.analysis-architect-banner.is-warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.analysis-quality-badge {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.61rem;
+  font-weight: 700;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.analysis-quality-badge.q-empty_or_heading_only,
+.analysis-quality-badge.q-discard_recommended,
+.analysis-quality-badge.q-near_duplicate {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.analysis-body-details {
+  grid-column: 2 / -1;
+  margin-top: 0.1rem;
+}
+
+.analysis-body-details summary {
+  cursor: pointer;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #4338ca;
+  user-select: none;
+}
+
+.analysis-body-preview {
+  margin: 0.25rem 0 0;
+  padding: 0.38rem 0.5rem;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.64rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.analysis-concept-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.67rem;
+  color: var(--text-soft);
+}
+
+.date-origin-badge {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.06rem 0.36rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.date-origin-manual {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.date-origin-future {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.token-health-chip {
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.token-optimal {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.token-near_limit {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.token-split_enforced {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
 </style>
 </head>
 <body data-density="guided" data-lang="en" data-standalone="true">
@@ -2091,6 +2543,13 @@ body[data-standalone="true"] .server-only {
         </div>
 
         <datalist id="okf-domain-suggestions">
+          <option value="auto"></option>
+          <option value="models"></option>
+          <option value="agents"></option>
+          <option value="enterprise_app"></option>
+          <option value="releases"></option>
+          <option value="security"></option>
+          <option value="governance"></option>
           <option value="policies"></option>
           <option value="risk"></option>
           <option value="compliance"></option>
@@ -2105,12 +2564,101 @@ body[data-standalone="true"] .server-only {
           <div id="staged-files-list" class="staged-files-list"></div>
         </div>
 
+        <div class="upload-options-row" style="display:flex; flex-direction:column; gap:0.45rem;">
+          <label class="stress-chk server-only">
+            <input id="upload-llm-structuring-chk" type="checkbox" checked>
+            <span id="lbl-upload-llm-structuring">Use Live LLM Semantic Architect to organize subfolders &amp; atomic concepts (lossless block grouping, falls back to deterministic offline)</span>
+          </label>
+          <div id="upload-architect-row" class="sim-facts-row server-only" style="margin-top:0.1rem; flex-wrap:wrap; gap:0.5rem;">
+            <label id="lbl-upload-architect-model" for="meta-architect-model" class="ribbon-label" style="white-space:nowrap;">Architect LLM:</label>
+            <select id="meta-architect-model" class="arch-btn arch-btn-sm"></select>
+            <label class="stress-chk" style="margin-left:0.3rem;">
+              <input id="upload-embeddings-cluster-chk" type="checkbox" checked>
+              <span id="lbl-upload-embeddings-cluster">Use Gemini Embeddings clustering &amp; deduplication</span>
+            </label>
+          </div>
+          <label class="stress-chk">
+            <input id="upload-split-headings-chk" type="checkbox" checked>
+            <span id="lbl-upload-split-headings">Auto-split large multi-section docs (## / ###) into atomic OKF concepts (enables Stage 1/3 pruning)</span>
+          </label>
+          <div id="upload-query-row" class="sim-facts-row" style="margin-top:0.15rem;">
+            <label id="lbl-upload-query" for="upload-custom-query-input" class="ribbon-label" style="white-space:nowrap;">Debugger &amp; Test Query (optional):</label>
+            <input id="upload-custom-query-input" type="text" class="sim-facts-input" placeholder="e.g., What are the latest GenAI model releases and security updates?">
+          </div>
+        </div>
+
+        <details id="bundle-meta-details" class="bundle-meta-card">
+          <summary class="bundle-meta-summary">
+            <span id="lbl-meta-card-title">Bundle Metadata &amp; Size Budget (Optional)</span>
+            <span id="meta-card-hint" class="arch-badge badge-neutral">max 900 tok / KB</span>
+          </summary>
+          <div class="bundle-meta-grid">
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-default-date">Default Date (effective_from)</span>
+              <input id="meta-default-date" type="date" class="sim-facts-input">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-stale-days">Freshness TTL (stale_after days)</span>
+              <input id="meta-default-stale-days" type="number" min="1" max="3650" value="180" class="sim-facts-input">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-author">Default Author</span>
+              <input id="meta-default-author" type="text" class="sim-facts-input" placeholder="e.g., Product Engineering">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-source-url">Reference Source URL</span>
+              <input id="meta-default-source-url" type="text" class="sim-facts-input" placeholder="https://...">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-tags">Default Tags (comma-separated)</span>
+              <input id="meta-default-tags" type="text" class="sim-facts-input" placeholder="release, policy, q4">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-type">Default Concept Type</span>
+              <input id="meta-default-type" type="text" class="sim-facts-input" placeholder="Knowledge Concept">
+            </label>
+            <label class="bundle-meta-field bundle-meta-wide">
+              <span id="lbl-meta-custom-kv">Custom OKF v0.3 Extensions (x-okfgov-key=value, ...)</span>
+              <input id="meta-custom-kv" type="text" class="sim-facts-input" placeholder="x-okfgov-release-channel=ga, x-okfgov-team=platform">
+            </label>
+            <div class="bundle-meta-field bundle-meta-wide">
+              <span id="lbl-meta-max-tokens">Max Tokens per Atomic KB (Hard Ceiling)</span>
+              <div class="meta-budget-row">
+                <input id="meta-max-tokens" type="number" min="250" max="4000" step="50" value="900" class="sim-facts-input" style="max-width:130px;">
+                <button id="meta-preset-500" type="button" class="arch-btn arch-btn-sm">Compact (500)</button>
+                <button id="meta-preset-900" type="button" class="arch-btn arch-btn-sm">Balanced (900)</button>
+                <button id="meta-preset-1500" type="button" class="arch-btn arch-btn-sm">Detailed (1500)</button>
+              </div>
+            </div>
+          </div>
+          <div id="meta-future-date-warn" class="future-date-warn" hidden></div>
+        </details>
+
         <div class="upload-actions-bar">
           <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <button id="upload-analyze-btn" type="button" class="arch-btn arch-btn-sm" disabled>Analyze Topics &amp; Sizes</button>
             <button id="upload-build-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm" disabled>Build OKF v0.3 Bundle</button>
             <button id="upload-clear-btn" type="button" class="arch-btn arch-btn-sm" disabled>Clear List</button>
           </div>
           <span id="upload-status-msg" class="upload-status-msg"></span>
+        </div>
+
+        <div id="analysis-preview-panel" class="analysis-preview-panel" hidden>
+          <div class="analysis-preview-head">
+            <strong id="analysis-preview-title">Proposed Atomic Concepts Preview</strong>
+            <div id="analysis-summary-bar" class="chunks-stats-bar" style="margin:0;"></div>
+          </div>
+          <div id="analysis-architect-banner" class="analysis-architect-banner" hidden></div>
+          <div class="analysis-bulk-bar">
+            <span id="lbl-analysis-bulk" class="ribbon-label">Bulk Actions:</span>
+            <button id="analysis-accept-inferred-btn" type="button" class="arch-btn arch-btn-sm">Accept All Inferred Dates</button>
+            <button id="analysis-apply-default-undated-btn" type="button" class="arch-btn arch-btn-sm">Fill Undated with Bundle Date</button>
+            <button id="analysis-apply-default-all-btn" type="button" class="arch-btn arch-btn-sm">Apply Bundle Date to All</button>
+            <button id="analysis-discard-low-value-btn" type="button" class="arch-btn arch-btn-sm">Discard Empty / Low-Value</button>
+            <button id="analysis-select-all-btn" type="button" class="arch-btn arch-btn-sm">Select All</button>
+            <span id="analysis-selected-counter" class="arch-badge badge-neutral">0 / 0 selected</span>
+          </div>
+          <div id="analysis-concepts-list" class="analysis-concepts-list"></div>
         </div>
       </div>
 
@@ -2180,7 +2728,16 @@ body[data-standalone="true"] .server-only {
 
           <div class="search-sim-row">
             <input id="sim-query-input" type="text" class="sim-query-input" placeholder="Enter your search query to compare OKF-Gov, Pure OKF v0.3, and Vanilla RAG...">
-            <button id="sim-run-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">Compare 3 Baselines</button>
+            <select id="sim-scope-select" class="arch-btn arch-btn-sm" aria-label="Search baselines scope">
+              <option value="okf_gov_only" selected>OKF-Gov Only (Fast)</option>
+              <option value="three_way">Compare 3 Baselines</option>
+            </select>
+            <button id="sim-run-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">Run OKF-Gov Search</button>
+          </div>
+
+          <div class="sim-facts-row">
+            <label id="lbl-sim-facts" for="sim-expected-facts-input" class="ribbon-label" style="white-space:nowrap;">Expected Facts (optional, for Claim F1 / EM):</label>
+            <input id="sim-expected-facts-input" type="text" class="sim-facts-input" placeholder="Comma-separated key facts/numbers (e.g., Gemini 2.5, 1.45, Model Armor)">
           </div>
 
           <div id="sim-suggested-queries" class="sim-suggested-wrap"></div>
@@ -2189,8 +2746,10 @@ body[data-standalone="true"] .server-only {
             <label class="stress-chk"><input id="sim-chk-conflict" type="checkbox"> <span id="lbl-chk-conflict">Inject Conflicting Rumor + Spoofed Mirror</span></label>
             <label class="stress-chk"><input id="sim-chk-injection" type="checkbox"> <span id="lbl-chk-injection">Inject Indirect Prompt Attack (BIPIA)</span></label>
             <label class="stress-chk"><input id="sim-chk-tamper" type="checkbox"> <span id="lbl-chk-tamper">Simulate Inline Disk Tamper</span></label>
-            <label class="stress-chk server-only"><input id="sim-chk-live" type="checkbox"> <span id="lbl-chk-live">Use Live Cloud LLM</span></label>
+            <label class="stress-chk server-only"><input id="sim-chk-live" type="checkbox" checked> <span id="lbl-chk-live">Use Live Cloud AI (Decisions API + Embeddings + LLM)</span></label>
           </div>
+
+          <div id="sim-token-diagnostic" class="sim-diagnostic-banner" hidden></div>
 
           <div id="sim-results-grid" class="compare-3way-grid"></div>
         </div>
@@ -2382,6 +2941,15 @@ body[data-standalone="true"] .server-only {
 
   <div id="dbg-hover-popover" class="dbg-hover-popover" role="tooltip" hidden></div>
 
+  <div id="arch-busy-overlay" class="arch-busy-overlay" role="dialog" aria-modal="true" aria-live="assertive" aria-busy="true" aria-labelledby="arch-busy-title" hidden>
+    <div class="arch-busy-card">
+      <div class="arch-busy-spinner" aria-hidden="true"></div>
+      <div class="arch-busy-title" id="arch-busy-title">Processing...</div>
+      <div class="arch-busy-sub" id="arch-busy-sub">Please wait while OKF-Gov finishes this operation.</div>
+      <div class="arch-busy-timer mono" id="arch-busy-timer">0.0s</div>
+    </div>
+  </div>
+
   <!-- INLINE_JS_PLACEHOLDER -->
   <script>
 (function () {
@@ -2495,7 +3063,35 @@ body[data-standalone="true"] .server-only {
       chkConflict: 'Inject Conflicting Rumor + Spoofed Mirror',
       chkInjection: 'Inject Indirect Prompt Attack (BIPIA)',
       chkTamper: 'Simulate Inline Disk Tamper',
-      chkLive: 'Use Live Cloud LLM',
+      chkLive: 'Use Live Cloud AI (Decisions API + Embeddings + LLM)',
+      simRunOkfBtn: 'Run OKF-Gov Search',
+      simScopeFast: 'OKF-Gov Only (Fast)',
+      simScopeThreeWay: 'Compare 3 Baselines',
+      uploadSplitHeadings: 'Auto-split large multi-section docs (## / ###) into atomic OKF concepts (enables Stage 1/3 pruning)',
+      uploadLlmStructuring: 'Use Live LLM Semantic Architect to organize subfolders & atomic concepts (lossless block grouping, falls back to deterministic offline)',
+      uploadQueryLabel: 'Debugger & Test Query (optional):',
+      uploadQueryPlaceholder: 'e.g., What are the latest GenAI model releases and security updates?',
+      simFactsLabel: 'Expected Facts (optional, for Claim F1 / EM):',
+      simFactsPlaceholder: 'Comma-separated key facts/numbers (e.g., Gemini 2.5, 1.45, Model Armor)',
+      metaCardTitle: 'Bundle Metadata & Size Budget (Optional)',
+      metaDefaultDate: 'Default Date (effective_from)',
+      metaStaleDays: 'Freshness TTL (stale_after days)',
+      metaAuthor: 'Default Author',
+      metaSourceUrl: 'Reference Source URL',
+      metaTags: 'Default Tags (comma-separated)',
+      metaType: 'Default Concept Type',
+      metaCustomKv: 'Custom OKF v0.3 Extensions (x-okfgov-key=value, ...)',
+      metaMaxTokens: 'Max Tokens per Atomic KB (Hard Ceiling)',
+      uploadAnalyzeBtn: 'Analyze Topics & Sizes',
+      analysisPreviewTitle: 'Proposed Atomic Concepts Preview',
+      analysisBulkLabel: 'Bulk Date Actions:',
+      analysisAcceptInferredBtn: 'Accept All Inferred Dates',
+      analysisApplyUndatedBtn: 'Fill Undated with Bundle Date',
+      analysisApplyAllBtn: 'Apply Bundle Date to All',
+      analysisDiscardLowValueBtn: 'Discard Empty / Low-Value',
+      analysisSelectAllBtn: 'Select All',
+      uploadArchitectModelLabel: 'Architect LLM:',
+      uploadEmbeddingsClusterLabel: 'Use Gemini Embeddings clustering & deduplication',
     },
     pt: {
       title: 'OKF-Gov Seção 3 — Debugger Visual & Mindmap da Arquitetura',
@@ -2602,7 +3198,35 @@ body[data-standalone="true"] .server-only {
       chkConflict: 'Injetar Boato Conflitante + Espelho Falso',
       chkInjection: 'Injetar Ataque de Prompt (BIPIA)',
       chkTamper: 'Simular Edição Inline em Disco',
-      chkLive: 'Usar LLM Live na Nuvem',
+      chkLive: 'Usar IA Cloud Live (Decisions API + Embeddings + LLM)',
+      simRunOkfBtn: 'Buscar com OKF-Gov',
+      simScopeFast: 'Apenas OKF-Gov (Rápido)',
+      simScopeThreeWay: 'Comparar 3 Baselines',
+      uploadSplitHeadings: 'Dividir docs grandes multi-seção (## / ###) em conceitos OKF atômicos (habilita poda nos Estágios 1/3)',
+      uploadLlmStructuring: 'Usar LLM Arquiteto Semântico para organizar subpastas e conceitos atômicos (agrupamento sem perda de texto, com fallback determinístico)',
+      uploadQueryLabel: 'Pergunta do Debugger & Busca (opcional):',
+      uploadQueryPlaceholder: 'ex.: Quais são as novidades de modelos GenAI e segurança?',
+      simFactsLabel: 'Fatos Esperados (opcional, p/ Claim F1 / EM):',
+      simFactsPlaceholder: 'Fatos/números separados por vírgula (ex.: Gemini 2.5, 1.45, Model Armor)',
+      metaCardTitle: 'Metadados Padrão & Limite de Tamanho por KB (Opcional)',
+      metaDefaultDate: 'Data Padrão (effective_from)',
+      metaStaleDays: 'Validade / TTL (dias para stale_after)',
+      metaAuthor: 'Autor Padrão',
+      metaSourceUrl: 'URL / Fonte de Referência',
+      metaTags: 'Tags Padrão (separadas por vírgula)',
+      metaType: 'Tipo de Conceito Padrão',
+      metaCustomKv: 'Extensões OKF v0.3 (x-okfgov-chave=valor, ...)',
+      metaMaxTokens: 'Limite Máximo de Tokens por KB Atômico',
+      uploadAnalyzeBtn: 'Analisar Temas & Tamanhos',
+      analysisPreviewTitle: 'Pré-Visualização de Conceitos Atômicos Propostos',
+      analysisBulkLabel: 'Ações em Lote para Datas:',
+      analysisAcceptInferredBtn: 'Aceitar Todas as Datas Inferidas',
+      analysisApplyUndatedBtn: 'Aplicar Data Padrão aos Sem Data',
+      analysisApplyAllBtn: 'Aplicar Data Padrão a Todos',
+      analysisDiscardLowValueBtn: 'Descartar Vazios / Baixo Valor',
+      analysisSelectAllBtn: 'Selecionar Todos',
+      uploadArchitectModelLabel: 'LLM Arquiteto:',
+      uploadEmbeddingsClusterLabel: 'Usar Gemini Embeddings para clusterização e deduplicação',
     },
   };
 
@@ -5701,14 +6325,89 @@ body[data-standalone="true"] .server-only {
     selectedChunksPath: null,
     selectedTreePath: null,
     lastSearchComparison: null,
+    customQuery: '',
+    customQueryUserEdited: false,
+    analysisPlan: null,
+    conceptOverrides: {},
+    analysisExcluded: new Set(),
+    busyLockCount: 0,
+    busyTimerId: null,
+    busyStartedAt: 0,
   };
+
+  function showBusyOverlay(title, subtitle) {
+    state.busyLockCount += 1;
+    hideHoverPopover();
+    const overlay = el('arch-busy-overlay');
+    const titleEl = el('arch-busy-title');
+    const subEl = el('arch-busy-sub');
+    const timerEl = el('arch-busy-timer');
+    if (titleEl) titleEl.textContent = title || (state.lang === 'pt' ? 'Processando...' : 'Processing...');
+    if (subEl) subEl.textContent = subtitle || (state.lang === 'pt' ? 'Aguarde enquanto o OKF-Gov conclui esta operação.' : 'Please wait while OKF-Gov finishes this operation.');
+    if (timerEl) timerEl.textContent = '0.0s';
+    state.busyStartedAt = Date.now();
+    if (state.busyTimerId !== null) {
+      clearInterval(state.busyTimerId);
+    }
+    state.busyTimerId = setInterval(function () {
+      const tEl = el('arch-busy-timer');
+      if (tEl) {
+        tEl.textContent = ((Date.now() - state.busyStartedAt) / 1000).toFixed(1) + 's';
+      }
+    }, 100);
+    if (overlay) overlay.hidden = false;
+    document.body.classList.add('arch-is-busy');
+  }
+
+  function hideBusyOverlay() {
+    state.busyLockCount = Math.max(0, state.busyLockCount - 1);
+    if (state.busyLockCount === 0) {
+      if (state.busyTimerId !== null) {
+        clearInterval(state.busyTimerId);
+        state.busyTimerId = null;
+      }
+      const overlay = el('arch-busy-overlay');
+      if (overlay) overlay.hidden = true;
+      document.body.classList.remove('arch-is-busy');
+    }
+  }
 
   function getDoc(docId) {
     if (!docId) return null;
     if (state.customBundle && state.customDocs && state.customDocs[docId]) {
       return state.customDocs[docId];
     }
-    return SAMPLE_DOCS[docId] || null;
+    const base = SAMPLE_DOCS[docId] || null;
+    if (!base) return null;
+    if (state.customBundle && state.customFocusPath) {
+      const customRep = resolveCustomBundleRep(state.customBundle, state.customFocusPath);
+      if (customRep) {
+        return Object.assign({}, base, {
+          label: deepHydrateDemoRefs(base.label, customRep),
+          path: deepHydrateDemoRefs(base.path, customRep),
+          meta: deepHydrateDemoRefs(base.meta, customRep),
+          content: deepHydrateDemoRefs(base.content, customRep),
+        });
+      }
+    }
+    if (state.customQuery) {
+      if (docId === 'search_api_trigger' || docId === 'stage1_index_prompt' || docId === 'stage3_reranker_prompt' || docId === 'stage1_nav_embeddings') {
+        const rep = {
+          conceptPath: 'policies/credit_line_terms.md',
+          conceptBasename: 'credit_line_terms.md',
+          conceptTitle: 'Credit Line Terms',
+          filename: 'corporate_policy_update.pdf',
+          domain: 'acme.example.org',
+          deltaId: 'delta-0042',
+          shaShort: '1929cb72e5eb',
+          activeQuery: state.customQuery,
+        };
+        return Object.assign({}, base, {
+          content: deepHydrateDemoRefs(base.content, rep),
+        });
+      }
+    }
+    return base;
   }
 
   function el(id) {
@@ -5802,48 +6501,58 @@ body[data-standalone="true"] .server-only {
 
   function highlightPythonLine(text, stepVarMap) {
     const raw = String(text || '');
-    const commentIdx = raw.indexOf('#');
-    let codePart = commentIdx >= 0 ? raw.slice(0, commentIdx) : raw;
+    // Split comment outside string literals cleanly (single-pass scanner)
+    let commentIdx = -1;
+    let inQuote = '';
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw.charAt(i);
+      if (inQuote) {
+        if (ch === '\\') { i += 1; continue; }
+        if (ch === inQuote) inQuote = '';
+      } else {
+        if (ch === '"' || ch === "'") inQuote = ch;
+        else if (ch === '#') { commentIdx = i; break; }
+      }
+    }
+    const codePart = commentIdx >= 0 ? raw.slice(0, commentIdx) : raw;
     const commentPart = commentIdx >= 0 ? raw.slice(commentIdx) : '';
 
-    let html = escapeHtml(codePart);
-    html = html.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g, '<span class="tok-str">$1</span>');
-    html = html.replace(/\b(def|class|return|if|elif|else|for|in|not|and|or|from|import|try|except|raise|is|None|True|False|assert|with|as)\b/g, '<span class="tok-kw">$1</span>');
-    html = html.replace(/(^|\s)(@[A-Za-z_][A-Za-z0-9_\.]*)/g, '$1<span class="tok-dec">$2</span>');
-    html = html.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
-
+    const KW_SET = {
+      def: 1, class: 1, return: 1, if: 1, elif: 1, else: 1, for: 1, in: 1,
+      not: 1, and: 1, or: 1, from: 1, import: 1, try: 1, except: 1, raise: 1,
+      is: 1, None: 1, True: 1, False: 1, assert: 1, with: 1, as: 1,
+    };
+    const tokenRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|@[A-Za-z_][A-Za-z0-9_.]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+    let html = '';
+    let lastPos = 0;
+    let match;
+    while ((match = tokenRe.exec(codePart)) !== null) {
+      if (match.index > lastPos) {
+        html += escapeHtml(codePart.slice(lastPos, match.index));
+      }
+      const tok = match[0];
+      const first = tok.charAt(0);
+      if (first === '"' || first === "'") {
+        html += '<span class="tok-str">' + escapeHtml(tok) + '</span>';
+      } else if (first === '@') {
+        html += '<span class="tok-dec">' + escapeHtml(tok) + '</span>';
+      } else if (first >= '0' && first <= '9') {
+        html += '<span class="tok-num">' + escapeHtml(tok) + '</span>';
+      } else if (Object.prototype.hasOwnProperty.call(KW_SET, tok)) {
+        html += '<span class="tok-kw">' + escapeHtml(tok) + '</span>';
+      } else if (stepVarMap && Object.prototype.hasOwnProperty.call(stepVarMap, tok)) {
+        html += '<span class="code-var-token" data-var-key="' + escapeHtml(tok) + '">' + escapeHtml(tok) + '</span>';
+      } else {
+        html += escapeHtml(tok);
+      }
+      lastPos = match.index + tok.length;
+    }
+    if (lastPos < codePart.length) {
+      html += escapeHtml(codePart.slice(lastPos));
+    }
     if (commentPart) {
       html += '<span class="tok-com">' + escapeHtml(commentPart) + '</span>';
     }
-
-    if (stepVarMap && Object.keys(stepVarMap).length > 0) {
-      const parts = html.split(/(<[^>]+>)/g);
-      let spanClass = '';
-      for (let pIdx = 0; pIdx < parts.length; pIdx++) {
-        const segment = parts[pIdx];
-        if (!segment) continue;
-        if (segment.charAt(0) === '<') {
-          const openMatch = segment.match(/^<span class="([^"]+)">/);
-          if (openMatch) {
-            spanClass = openMatch[1];
-          } else if (segment === '</span>') {
-            spanClass = '';
-          }
-          continue;
-        }
-        if (spanClass === 'tok-str' || spanClass === 'tok-com' || spanClass === 'tok-num') {
-          continue;
-        }
-        parts[pIdx] = segment.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, function (ident) {
-          if (Object.prototype.hasOwnProperty.call(stepVarMap, ident)) {
-            return '<span class="code-var-token" data-var-key="' + escapeHtml(ident) + '">' + ident + '</span>';
-          }
-          return ident;
-        });
-      }
-      html = parts.join('');
-    }
-
     return html || '&nbsp;';
   }
 
@@ -6113,8 +6822,27 @@ body[data-standalone="true"] .server-only {
     el('upload-drop-title').textContent = t.uploadDropTitle;
     el('upload-drop-sub').textContent = t.uploadDropSub;
     el('upload-choose-btn').textContent = t.uploadChooseBtn;
+    el('upload-analyze-btn').textContent = t.uploadAnalyzeBtn;
     el('upload-build-btn').textContent = t.uploadBuildBtn;
     el('upload-clear-btn').textContent = t.uploadClearBtn;
+    el('lbl-meta-card-title').textContent = t.metaCardTitle;
+    el('lbl-meta-default-date').textContent = t.metaDefaultDate;
+    el('lbl-meta-stale-days').textContent = t.metaStaleDays;
+    el('lbl-meta-author').textContent = t.metaAuthor;
+    el('lbl-meta-source-url').textContent = t.metaSourceUrl;
+    el('lbl-meta-tags').textContent = t.metaTags;
+    el('lbl-meta-type').textContent = t.metaType;
+    el('lbl-meta-custom-kv').textContent = t.metaCustomKv;
+    el('lbl-meta-max-tokens').textContent = t.metaMaxTokens;
+    el('analysis-preview-title').textContent = t.analysisPreviewTitle;
+    el('lbl-analysis-bulk').textContent = t.analysisBulkLabel;
+    el('analysis-accept-inferred-btn').textContent = t.analysisAcceptInferredBtn;
+    el('analysis-apply-default-undated-btn').textContent = t.analysisApplyUndatedBtn;
+    el('analysis-apply-default-all-btn').textContent = t.analysisApplyAllBtn;
+    el('analysis-discard-low-value-btn').textContent = t.analysisDiscardLowValueBtn;
+    el('analysis-select-all-btn').textContent = t.analysisSelectAllBtn;
+    el('lbl-upload-architect-model').textContent = t.uploadArchitectModelLabel;
+    el('lbl-upload-embeddings-cluster').textContent = t.uploadEmbeddingsClusterLabel;
     el('upload-offline-note').textContent = t.uploadOfflineNote;
     el('chunks-panel-title').textContent = t.chunksTitle;
     el('chunks-panel-sub').textContent = t.chunksSub;
@@ -6125,11 +6853,22 @@ body[data-standalone="true"] .server-only {
     el('bundle-panel-sub').textContent = t.bundleSub;
     el('sim-title').textContent = t.simTitle;
     el('sim-query-input').placeholder = t.simPlaceholder;
-    el('sim-run-btn').textContent = t.simRunBtn;
+    const scopeSel = el('sim-scope-select');
+    if (scopeSel && scopeSel.options.length >= 2) {
+      scopeSel.options[0].textContent = t.simScopeFast;
+      scopeSel.options[1].textContent = t.simScopeThreeWay;
+    }
+    el('sim-run-btn').textContent = (scopeSel && scopeSel.value === 'okf_gov_only') ? t.simRunOkfBtn : t.simRunBtn;
     el('lbl-chk-conflict').textContent = t.chkConflict;
     el('lbl-chk-injection').textContent = t.chkInjection;
     el('lbl-chk-tamper').textContent = t.chkTamper;
     el('lbl-chk-live').textContent = t.chkLive;
+    el('lbl-upload-split-headings').textContent = t.uploadSplitHeadings;
+    el('lbl-upload-llm-structuring').textContent = t.uploadLlmStructuring;
+    el('lbl-upload-query').textContent = t.uploadQueryLabel;
+    el('upload-custom-query-input').placeholder = t.uploadQueryPlaceholder;
+    el('lbl-sim-facts').textContent = t.simFactsLabel;
+    el('sim-expected-facts-input').placeholder = t.simFactsPlaceholder;
 
     el('arch-lang-en-btn').setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
     el('arch-lang-pt-btn').setAttribute('aria-pressed', state.lang === 'pt' ? 'true' : 'false');
@@ -6716,26 +7455,119 @@ body[data-standalone="true"] .server-only {
     return (base + base + base + base).slice(0, 64);
   }
 
-  function buildCustomDocsAndContext(bundleData, focusPath) {
-    if (!bundleData || !bundleData.concept_debugger_map) {
-      state.customDocs = {};
-      return null;
+  function computeRelativeMdLink(fromPath, toPath) {
+    const fParts = String(fromPath || '').split('/').filter(Boolean);
+    const tParts = String(toPath || '').split('/').filter(Boolean);
+    if (tParts.length === 0) return '';
+    fParts.pop(); // remove filename from source
+    let common = 0;
+    while (common < fParts.length && common < tParts.length - 1 && fParts[common] === tParts[common]) {
+      common += 1;
     }
+    const ups = [];
+    for (let u = common; u < fParts.length; u += 1) ups.push('..');
+    const rel = ups.concat(tParts.slice(common)).join('/');
+    return rel.indexOf('..') === 0 ? rel : './' + rel;
+  }
+
+  function resolveCustomBundleRep(bundleData, focusPath) {
+    if (!bundleData || !bundleData.concept_debugger_map) return null;
     const meta = bundleData.concept_debugger_map[focusPath] || bundleData.concept_debugger_map[bundleData.focus_path];
-    if (!meta) {
+    if (!meta) return null;
+    const deltaRec = meta.delta_record || {};
+    const lastGov = (state.lastSearchComparison && state.lastSearchComparison.baselines && state.lastSearchComparison.baselines.okf_gov) || null;
+    const lastRouting = (lastGov && lastGov.routing) || null;
+    const conceptPath = meta.concept_path;
+    const conceptBasename = conceptPath.split('/').pop();
+    const conceptCount = Number(bundleData.concept_count || Object.keys(bundleData.concept_debugger_map).length || 1);
+    const dirs = (bundleData.directories && bundleData.directories.length) ? bundleData.directories : [meta.domain_dir || 'concepts'];
+    const primaryDir = meta.domain_dir || dirs[0] || 'concepts';
+    const secondaryDir = dirs.find(function (d) { return d !== primaryDir; }) || primaryDir;
+
+    const linkedCandidates = (meta.discovered_links || []).filter(function (p) { return p && p !== conceptPath; });
+    const routedCandidates = ((lastRouting && lastRouting.selected_segments) || []).filter(function (p) { return p && p !== conceptPath; });
+    const orderedCandidates = (bundleData.ordered_paths || []).filter(function (p) { return p && p !== conceptPath; });
+    const neighborPath = linkedCandidates[0] || routedCandidates[0] || orderedCandidates[0] || conceptPath;
+    const neighborBasename = neighborPath.split('/').pop();
+    const neighborMeta = bundleData.concept_debugger_map[neighborPath] || null;
+    const neighborTitle = (neighborMeta && neighborMeta.title) || neighborBasename;
+    const neighborRelLink = neighborPath === conceptPath ? ('./' + conceptBasename) : computeRelativeMdLink(conceptPath, neighborPath);
+
+    const topDomains = (lastRouting && lastRouting.candidate_domains && lastRouting.candidate_domains.length)
+      ? lastRouting.candidate_domains
+      : dirs.slice(0, 4);
+    const seedCount = (lastRouting && lastRouting.seed_concepts)
+      ? lastRouting.seed_concepts.length
+      : Math.min(8, conceptCount);
+    const candCount = (lastRouting && typeof lastRouting.candidate_nodes_checked === 'number')
+      ? lastRouting.candidate_nodes_checked
+      : Math.min(24, conceptCount);
+    const admittedCount = (lastRouting && lastRouting.selected_segments)
+      ? lastRouting.selected_segments.length
+      : Math.min(3, conceptCount);
+    const topScore = (lastRouting && lastRouting.passages && lastRouting.passages[0])
+      ? Number(lastRouting.passages[0].reranker_score)
+      : null;
+
+    return {
+      meta: meta,
+      deltaRec: deltaRec,
+      lastGov: lastGov,
+      lastRouting: lastRouting,
+      conceptPath: conceptPath,
+      conceptBasename: conceptBasename,
+      conceptTitle: meta.title || conceptBasename,
+      filename: meta.filename,
+      domain: bundleData.canonical_domain || 'sandbox.example.org',
+      deltaId: deltaRec.delta_id || 'delta-0001',
+      shaShort: String(meta.content_sha256 || '').slice(0, 12),
+      deltaShaShort: String(deltaRec.delta_sha256 || '').slice(0, 12),
+      prevShaShort: String(deltaRec.prev_delta_sha256 || '000000000000').slice(0, 12),
+      sizeBytes: Number(meta.size_bytes || 0),
+      activeQuery: (state.customQuery || meta.sample_query || '').trim(),
+      primaryDir: primaryDir,
+      secondaryDir: secondaryDir,
+      neighborPath: neighborPath,
+      neighborBasename: neighborBasename,
+      neighborRelLink: neighborRelLink,
+      neighborTitle: neighborTitle,
+      neighborMeta: neighborMeta,
+      conceptCount: conceptCount,
+      topDomains: topDomains,
+      seedCount: seedCount,
+      candCount: candCount,
+      admittedCount: admittedCount,
+      topScore: topScore,
+      rerankerName: (lastRouting && lastRouting.reranker_name) ? lastRouting.reranker_name : 'offline_lexical_fallback',
+      effectiveFrom: meta.effective_from || deltaRec.effective_from || new Date().toISOString(),
+      recordedAt: meta.recorded_at || deltaRec.recorded_at || new Date().toISOString(),
+      staleAfter: meta.stale_after || (meta.frontmatter && meta.frontmatter.stale_after) || '',
+      signingKeyId: deltaRec.signing_key_id || 'k-steward-01',
+      stewardActor: 'human:risk-steward',
+      producerId: 'okf-gov-ingestion-skill/0.5',
+      tau: (state.lastSearchComparison && state.lastSearchComparison.tau) || new Date().toISOString(),
+      attesterStatus: meta.attester_status || 'none',
+      hasLiveSearch: !!lastGov,
+    };
+  }
+
+  function buildCustomDocsAndContext(bundleData, focusPath) {
+    const rep = resolveCustomBundleRep(bundleData, focusPath);
+    if (!rep) {
       state.customDocs = {};
       return null;
     }
+    const meta = rep.meta;
     const trace = (bundleData.extraction_traces && bundleData.extraction_traces[meta.concept_path]) || null;
     const shaShort = String(meta.content_sha256 || '').slice(0, 16) + '...';
-    const deltaRec = meta.delta_record || {
-      delta_id: 'delta-0001',
+    const deltaRec = rep.deltaRec || {
+      delta_id: rep.deltaId,
       concept_path: meta.concept_path,
       content_sha256: meta.content_sha256,
-      effective_from: new Date().toISOString(),
-      recorded_at: new Date().toISOString(),
+      effective_from: rep.effectiveFrom,
+      recorded_at: rep.recordedAt,
       epistemic_status: 'asserted',
-      signing_key_id: 'k-steward-01',
+      signing_key_id: rep.signingKeyId,
       delta_sha256: clientPseudoSha(meta.concept_path + meta.content_sha256),
       prev_delta_sha256: '0000000000000000...',
     };
@@ -6749,6 +7581,61 @@ body[data-standalone="true"] .server-only {
       return Number.isFinite(n) ? String(Number((n * 0.4).toFixed(2))) : '0.10';
     });
 
+    const activeQuery = rep.activeQuery;
+    const lastGov = rep.lastGov;
+    const lastRouting = rep.lastRouting;
+    const dirsText = (bundleData.directories || []).join(', ');
+    const bodyExcerpt = String(meta.markdown || '').replace(/^---[\s\S]*?---\s*/, '').slice(0, 700);
+    const seedLines = (lastRouting && lastRouting.seed_concepts && lastRouting.seed_concepts.length)
+      ? lastRouting.seed_concepts.join('\n  - ')
+      : (bundleData.ordered_paths || []).slice(0, 6).join('\n  - ');
+
+    const stage1CustomDoc = {
+      id: 'stage1_nav_embeddings',
+      label: 'Stage 1: index.md Routing (' + rep.topDomains.join(', ') + ')',
+      path: 'index.md -> navigate_stage1()',
+      direction: 'IN',
+      format: 'Hybrid RRF + Progressive Disclosure',
+      statusLabel: rep.candCount + ' candidate(s) · ' + rep.seedCount + ' seed(s)',
+      tone: 'ok',
+      meta: 'Query: ' + activeQuery.slice(0, 72) + ' · dirs: ' + dirsText,
+      content: 'QUERY (x_t):\n  "' + activeQuery + '"\n\n' +
+        'SELECTED DIRECTORIES (top_domains=' + rep.topDomains.length + '):\n  ' + rep.topDomains.join(', ') + '\n\n' +
+        'SEED CONCEPTS (' + rep.seedCount + '):\n  - ' + seedLines + '\n\n' +
+        'LINK EXPANSION:\n  ' + rep.conceptPath + ' --(' + rep.neighborRelLink + ')--> ' + rep.neighborPath + '\n\n' +
+        'ROOT index.md PREVIEW:\n' + String(meta.root_index_md || '').slice(0, 900),
+    };
+
+    const neighborDocContent = rep.neighborMeta && rep.neighborMeta.markdown
+      ? rep.neighborMeta.markdown
+      : ('Concept: ' + rep.neighborPath + '\n(Upload multiple files or enable heading split to view a linked sibling concept.)');
+
+    const refutedList = (lastGov && lastGov.refuted_conflicts) || [];
+    const compBList = (lastGov && lastGov.compartment_b_auxiliary) || [];
+    const injList = (lastGov && lastGov.quarantined_injections) || [];
+
+    const conflictCustomDoc = {
+      id: 'conflict_validation_sources',
+      label: 'Compartment A vs B (' + rep.conceptBasename + ')',
+      path: 'search_agent://disentanglement',
+      direction: 'IN',
+      format: 'Epistemic Source Check',
+      statusLabel: lastGov
+        ? (refutedList.length + ' refuted · ' + compBList.length + ' Comp B · ' + injList.length + ' inj.')
+        : 'No conflict injected',
+      tone: refutedList.length || injList.length ? 'warn' : 'ok',
+      meta: 'Active bundle: ' + rep.domain + ' (' + rep.conceptCount + ' concept(s))',
+      content: lastGov
+        ? JSON.stringify({
+            query: activeQuery,
+            compartment_a_count: lastGov.compartment_a_count,
+            refuted_conflicts: refutedList,
+            compartment_b_auxiliary: compBList,
+            quarantined_injections: injList,
+          }, null, 2)
+        : 'Verified canonical focus concept: ' + rep.conceptPath + '\nRun Tab 4 Search (optionally enabling "Inject Conflicting Rumor + Spoofed Mirror" or "Inject Indirect Prompt Attack") to inspect live Compartment A/B disentanglement.',
+    };
+
     state.customDocs = {
       policy_v2_clean: {
         id: 'policy_v2_clean',
@@ -6760,6 +7647,28 @@ body[data-standalone="true"] .server-only {
         tone: 'ok',
         meta: 'Uploaded file · ' + meta.size_bytes + ' bytes · domain ' + meta.domain_dir + '/',
         content: meta.markdown || '',
+      },
+      underwriting_matrix: {
+        id: 'underwriting_matrix',
+        label: rep.neighborBasename,
+        path: rep.neighborPath,
+        direction: 'IN',
+        format: 'Linked Sibling Concept',
+        statusLabel: 'Resolved via §6.2',
+        tone: 'ok',
+        meta: rep.neighborRelLink + ' -> ' + rep.neighborPath,
+        content: neighborDocContent,
+      },
+      legacy_deprecated: {
+        id: 'legacy_deprecated',
+        label: 'deprecated -> ' + rep.conceptBasename,
+        path: rep.primaryDir + '/legacy_' + rep.conceptBasename,
+        direction: 'IN',
+        format: 'OKF v0.3 Lifecycle',
+        statusLabel: 'status: deprecated',
+        tone: 'warn',
+        meta: 'Forwards -> ./' + rep.conceptBasename + ' (cycle-safe max 5 hops)',
+        content: '---\ntype: Knowledge Concept\nstatus: deprecated\nsuperseded_by: ./' + rep.conceptBasename + '\n---\n\nSuperseded by `' + rep.conceptPath + '`.',
       },
       snapshot_v2: {
         id: 'snapshot_v2',
@@ -6822,7 +7731,7 @@ body[data-standalone="true"] .server-only {
         path: meta.concept_path,
         direction: 'IN',
         format: 'Structure-Preserving Split',
-        statusLabel: (trace ? trace.vanilla_chunks.length : 1) + ' RAG chunk(s) vs 1 Concept',
+        statusLabel: (trace && trace.vanilla_chunks ? trace.vanilla_chunks.length : 1) + ' RAG chunk(s) vs 1 Concept',
         tone: 'ok',
         meta: 'Actual extraction trace for your uploaded file',
         content: '=== OKF-GOV STRUCTURAL EXTRACTION (' + meta.filename + ') ===\n' + chunkSummaryLines + '\n\n=== GENERATED OKF v0.3 CONCEPT ===\n' + String(meta.markdown || '').slice(0, 1400),
@@ -6841,6 +7750,7 @@ body[data-standalone="true"] .server-only {
           concept_path: meta.concept_path,
           epistemic_status: 'proposed',
           trust_tier: 'unverified',
+          effective_from: rep.effectiveFrom,
           frontmatter: meta.frontmatter || {},
         }, null, 2),
       },
@@ -6861,16 +7771,161 @@ body[data-standalone="true"] .server-only {
         path: 'http://POST /api/search',
         direction: 'IN',
         format: 'HTTP -> ADK Runner',
-        statusLabel: 'Live Focus Query',
+        statusLabel: state.customQueryUserEdited ? 'Custom Query' : 'Live Focus Query',
         tone: 'ok',
         meta: 'Triggered against your uploaded OKF v0.3 bundle',
         content: JSON.stringify({
-          query: meta.sample_query,
+          query: activeQuery,
+          tau: rep.tau,
           mode: 'okf_gov',
           bundle_domain: bundleData.canonical_domain,
           concept_count: bundleData.concept_count,
           focus_path: meta.concept_path,
         }, null, 2),
+      },
+      pit_api_trigger: {
+        id: 'pit_api_trigger',
+        label: 'PiT Audit (' + String(rep.effectiveFrom || '').slice(0, 10) + ')',
+        path: 'http://POST /api/search?tau=' + String(rep.effectiveFrom || '').slice(0, 10),
+        direction: 'IN',
+        format: 'Bitemporal Lookup',
+        statusLabel: rep.deltaId,
+        tone: 'ok',
+        meta: 'Valid-time lookup on ' + rep.conceptPath,
+        content: JSON.stringify({
+          query: activeQuery,
+          concept_path: rep.conceptPath,
+          effective_from: rep.effectiveFrom,
+          recorded_at: rep.recordedAt,
+          stale_after: rep.staleAfter,
+          tau: rep.tau,
+        }, null, 2),
+      },
+      search_system_prompt: {
+        id: 'search_system_prompt',
+        label: lastGov ? 'ADK System Prompt (Executed)' : 'ADK System Prompt (Sandbox)',
+        path: 'src/okf_gov/agents/search_orchestrator.py',
+        direction: 'IN',
+        format: 'ADK System Instruction',
+        statusLabel: lastGov ? 'Live Executed' : 'Active Template',
+        tone: 'ok',
+        meta: 'Bound to query: ' + activeQuery.slice(0, 72),
+        content: lastGov && lastGov.system_instruction
+          ? lastGov.system_instruction + '\n\n=== EXECUTED PROMPT ===\n' + (lastGov.executed_prompt || '')
+          : deepHydrateDemoRefs(SAMPLE_DOCS.search_system_prompt.content, rep),
+      },
+      stage1_nav_embeddings: stage1CustomDoc,
+      stage1_index_prompt: stage1CustomDoc,
+      conflict_validation_sources: conflictCustomDoc,
+      compartment_ab_prompt: conflictCustomDoc,
+      stage3_reranker_prompt: {
+        id: 'stage3_reranker_prompt',
+        label: 'Stage 3: Candidate Reranker (' + rep.rerankerName + ')',
+        path: 'AgentsPlatformBatchReranker.score_batch()',
+        direction: 'IN',
+        format: 'Batch Rerank Prompt',
+        statusLabel: rep.topScore !== null ? ('top score: ' + rep.topScore.toFixed(2)) : ('Focus: ' + rep.conceptBasename),
+        tone: 'ok',
+        meta: 'Scores verified candidates against active query',
+        content: 'QUERY: ' + activeQuery + '\n\nCANDIDATES:\n[0] ' + rep.conceptPath + ':\n' + bodyExcerpt + '\n\nReturn JSON scores array in [0.0, 1.0].',
+      },
+      retrieval_output_happy: {
+        id: 'retrieval_output_happy',
+        label: lastGov ? 'OKF-Gov Answer (Last 3-Way Run)' : 'OKF-Gov Payload Preview',
+        path: 'response://okf_gov',
+        direction: 'OUT',
+        format: 'Grounded Payload',
+        statusLabel: lastGov
+          ? (lastGov.abstained ? 'ABSTAINED' : 'ANSWERED · ' + lastGov.prompt_tokens + ' tok')
+          : 'Ready to run Tab 4',
+        tone: lastGov && lastGov.abstained ? 'warn' : 'ok',
+        meta: 'Query: ' + activeQuery.slice(0, 80),
+        content: lastGov
+          ? JSON.stringify({
+              query: activeQuery,
+              abstained: lastGov.abstained,
+              prompt_tokens: lastGov.prompt_tokens,
+              token_reduction_pct: lastGov.token_reduction_pct,
+              retrieved_sources: lastGov.retrieved_sources,
+              routing: lastRouting,
+              metrics: lastGov.metrics,
+              answer: lastGov.answer,
+            }, null, 2)
+          : JSON.stringify({
+              query: activeQuery,
+              canonical_domain: bundleData.canonical_domain,
+              focus_concept: meta.concept_path,
+              note: 'Run "Compare 3 Baselines" in Tab 4 to populate the live answer, Stage 1/2/3 routing counts, token counts, and RAGAS/F1 metrics here.',
+            }, null, 2),
+      },
+      retrieval_output_abstain: {
+        id: 'retrieval_output_abstain',
+        label: 'Negative Rejection (' + rep.domain + ')',
+        path: 'response://okf_gov/abstain',
+        direction: 'OUT',
+        format: 'Abstention Payload',
+        statusLabel: lastGov && lastGov.abstained ? 'TRIGGERED LIVE' : 'Simulation Preview',
+        tone: 'warn',
+        meta: 'tau_rr=0.35 · zero unverified fallback',
+        content: JSON.stringify({
+          abstained: true,
+          reason: (lastRouting && lastRouting.abstention_reason) || 'max re-ranker score < threshold 0.35',
+          query: activeQuery,
+          canonical_domain: rep.domain,
+        }, null, 2),
+      },
+      build_cli_trigger: {
+        id: 'build_cli_trigger',
+        label: 'Sandbox Build (' + rep.conceptCount + ' concept(s))',
+        path: 'POST /api/architecture/sandbox/build',
+        direction: 'IN',
+        format: 'Build Request',
+        statusLabel: dirsText,
+        tone: 'ok',
+        meta: 'Isolated OKF v0.3 bundle build',
+        content: JSON.stringify({
+          canonical_domain: rep.domain,
+          focus_path: rep.conceptPath,
+          concept_count: rep.conceptCount,
+          directories: bundleData.directories,
+          structuring: bundleData.structuring || {},
+          size_diagnostics: bundleData.size_diagnostics || {},
+        }, null, 2),
+      },
+      adk_ingestion_prompts: {
+        id: 'adk_ingestion_prompts',
+        label: 'ADK Ingestion Pipeline (' + rep.filename + ')',
+        path: 'Parser -> GraphLinker -> DeltaDispatcher',
+        direction: 'IN',
+        format: 'ADK 3-Stage Trace',
+        statusLabel: 'proposed -> Tier B',
+        tone: 'ok',
+        meta: 'Uploaded file: ' + rep.filename,
+        content: 'Stage 1 (ParserAgent): extracted ' + rep.conceptPath + ' (' + rep.sizeBytes + ' bytes, attester=' + rep.attesterStatus + ')\n' +
+          'Stage 2 (GraphLinkerAgent): discovered ' + (meta.discovered_links || []).length + ' link(s) -> ' + ((meta.discovered_links || []).join(', ') || 'none') + '\n' +
+          'Stage 3 (DeltaDispatcherAgent): staged unsigned ProposalContract (epistemic_status=proposed, verified=null).',
+      },
+      ast_diff_tier_b: {
+        id: 'ast_diff_tier_b',
+        label: 'AST Diff (Tier B: ' + rep.conceptBasename + ')',
+        path: 'gateway.py :: classify_structural_vs_substantive_change()',
+        direction: 'DIFF',
+        format: 'Deterministic AST',
+        statusLabel: 'Escalated -> Tier B',
+        tone: 'warn',
+        meta: 'New concept or substantive edit requires Steward signature',
+        content: '+ concept_path: ' + rep.conceptPath + '\n+ effective_from: ' + rep.effectiveFrom + '\n+ decision: TIER B (New-Concept-Creation / Substantive-Content-Mutation)',
+      },
+      ast_diff_tier_a: {
+        id: 'ast_diff_tier_a',
+        label: 'AST Diff (Tier A: ' + rep.conceptBasename + ')',
+        path: 'gateway.py :: classify_structural_vs_substantive_change()',
+        direction: 'DIFF',
+        format: 'Deterministic AST',
+        statusLabel: 'Auto-Approved (Tier A)',
+        tone: 'ok',
+        meta: 'Whitespace or broken-link repair only',
+        content: 'old_prose == new_prose && old_ast == new_ast -> TIER A (signed by k-ci-structural, preserving human-reviewed trust tier).',
       },
       hybrid_git_pr: {
         id: 'hybrid_git_pr',
@@ -6887,47 +7942,189 @@ body[data-standalone="true"] .server-only {
     return meta;
   }
 
+  function deepHydrateDemoRefs(val, rep) {
+    if (typeof val === 'string') {
+      let outStr = val
+        .replace(/\.\.\/risk\/underwriting_matrix\.md/g, rep.neighborRelLink || '../risk/underwriting_matrix.md')
+        .replace(/risk\/underwriting_matrix\.md/g, rep.neighborPath || 'risk/underwriting_matrix.md')
+        .replace(/underwriting_matrix\.md/g, rep.neighborBasename || 'underwriting_matrix.md')
+        .replace(/\[Underwriting Matrix\]/g, '[' + (rep.neighborTitle || 'Underwriting Matrix') + ']')
+        .replace(/policies\/legacy_credit_line_2024\.md/g, (rep.primaryDir || 'policies') + '/legacy_' + rep.conceptBasename)
+        .replace(/policies\/forged_v03_human\.md/g, (rep.primaryDir || 'policies') + '/forged_' + rep.conceptBasename)
+        .replace(/policies\/credit_line_terms\.md/g, rep.conceptPath)
+        .replace(/credit_line_terms\.md/g, rep.conceptBasename)
+        .replace(/corporate_policy_update\.pdf/g, rep.filename)
+        .replace(/acme\.example\.org/g, rep.domain)
+        .replace(/delta-0042/g, rep.deltaId)
+        .replace(/delta-0019/g, rep.deltaId)
+        .replace(/1929cb72e5eb\.\.\.958d9/g, rep.shaShort + '...')
+        .replace(/1929cb72e5eb/g, rep.shaShort);
+      if (rep.primaryDir) {
+        outStr = outStr.replace(/\bpolicies\//g, rep.primaryDir + '/');
+      }
+      if (rep.secondaryDir) {
+        outStr = outStr.replace(/\brisk\//g, rep.secondaryDir + '/');
+      }
+      if (rep.conceptCount) {
+        outStr = outStr
+          .replace(/\b80 files\b/g, rep.conceptCount + ' file(s)')
+          .replace(/\b80 arquivos\b/g, rep.conceptCount + ' arquivo(s)');
+      }
+      if (typeof rep.candCount === 'number') {
+        outStr = outStr
+          .replace(/\b9 candidates\b/g, rep.candCount + ' candidate(s)')
+          .replace(/\b9 candidatos\b/g, rep.candCount + ' candidato(s)');
+      }
+      if (rep.sizeBytes) {
+        outStr = outStr.replace(/\b942 bytes\b/g, rep.sizeBytes + ' bytes');
+      }
+      if (rep.tau) {
+        outStr = outStr.replace(/2026-11-16T12:00:00Z/g, rep.tau);
+      }
+      if (rep.effectiveFrom) {
+        const effDay = String(rep.effectiveFrom).slice(0, 10);
+        outStr = outStr
+          .replace(/2026-11-16/g, effDay)
+          .replace(/2026-05-01/g, effDay);
+      }
+      if (rep.topScore !== null && rep.topScore !== undefined && Number.isFinite(rep.topScore)) {
+        outStr = outStr
+          .replace(/scores 0\.94/g, 'scores ' + rep.topScore.toFixed(2))
+          .replace(/tira 0\.94/g, 'tira ' + rep.topScore.toFixed(2));
+      }
+      if (rep.activeQuery) {
+        outStr = outStr
+          .replace(/What is the Platinum Credit Line minimum liquidity ratio and RegTech critique\?/g, rep.activeQuery)
+          .replace(/What is the Platinum Credit Line minimum liquidity ratio\?/g, rep.activeQuery)
+          .replace(/What is the Platinum Credit Line\.\.\./g, rep.activeQuery);
+      }
+      return outStr;
+    }
+    if (Array.isArray(val)) {
+      return val.map(function (item) { return deepHydrateDemoRefs(item, rep); });
+    }
+    if (val && typeof val === 'object') {
+      const out = {};
+      Object.keys(val).forEach(function (k) {
+        out[k] = deepHydrateDemoRefs(val[k], rep);
+      });
+      return out;
+    }
+    return val;
+  }
+
   function hydrateDebuggerStepsForCustomFocus(steps) {
-    if (!state.customBundle || !state.customFocusPath) return steps;
-    const meta = state.customBundle.concept_debugger_map[state.customFocusPath];
-    if (!meta) return steps;
-    const deltaRec = meta.delta_record || {};
-    const shaShort = String(meta.content_sha256 || '').slice(0, 12);
-    const deltaId = deltaRec.delta_id || 'delta-0001';
-    const deltaShaShort = String(deltaRec.delta_sha256 || '').slice(0, 12);
-    const dom = state.customBundle.canonical_domain || 'sandbox.example.org';
+    if (!state.customBundle || !state.customFocusPath) {
+      if (!state.customQuery) return steps;
+      const demoRep = {
+        conceptPath: 'policies/credit_line_terms.md',
+        conceptBasename: 'credit_line_terms.md',
+        conceptTitle: 'Credit Line Terms',
+        filename: 'corporate_policy_update.pdf',
+        domain: 'acme.example.org',
+        deltaId: 'delta-0042',
+        shaShort: '1929cb72e5eb',
+        activeQuery: state.customQuery,
+      };
+      return steps.map(function (st) {
+        const cloned = Object.assign({}, st);
+        cloned.flow = deepHydrateDemoRefs(st.flow, demoRep);
+        cloned.inputs = deepHydrateDemoRefs(Object.assign({}, st.inputs || {}), demoRep);
+        cloned.outputs = deepHydrateDemoRefs(Object.assign({}, st.outputs || {}), demoRep);
+        if ('query' in cloned.inputs && state.branch !== 'negative_rejection') {
+          cloned.inputs.query = state.customQuery;
+        }
+        return cloned;
+      });
+    }
+    const rep = resolveCustomBundleRep(state.customBundle, state.customFocusPath);
+    if (!rep) return steps;
+    const meta = rep.meta;
     const metricVal = meta.primary_metric_val !== null && meta.primary_metric_val !== undefined ? meta.primary_metric_val : 'verified';
 
     return steps.map(function (st) {
       const cloned = Object.assign({}, st);
-      cloned.inputs = Object.assign({}, st.inputs || {});
-      cloned.outputs = Object.assign({}, st.outputs || {});
+      cloned.title = deepHydrateDemoRefs(st.title, rep);
+      cloned.summary = deepHydrateDemoRefs(st.summary, rep);
+      cloned.why = deepHydrateDemoRefs(st.why, rep);
+      cloned.flow = deepHydrateDemoRefs(st.flow, rep);
+      cloned.anatomy = deepHydrateDemoRefs(st.anatomy, rep);
+      cloned.plain = deepHydrateDemoRefs(st.plain, rep);
+      cloned.checks = deepHydrateDemoRefs(st.checks, rep);
+      cloned.inputs = deepHydrateDemoRefs(Object.assign({}, st.inputs || {}), rep);
+      cloned.outputs = deepHydrateDemoRefs(Object.assign({}, st.outputs || {}), rep);
 
-      if ('domain' in cloned.inputs) cloned.inputs.domain = dom;
-      if ('canonical_domain' in cloned.inputs) cloned.inputs.canonical_domain = dom;
-      if ('concept_path' in cloned.inputs) cloned.inputs.concept_path = meta.concept_path;
-      if ('candidate' in cloned.inputs) cloned.inputs.candidate = meta.concept_path;
-      if ('target_file' in cloned.inputs && st.status !== 'blocked') cloned.inputs.target_file = meta.concept_path;
-      if ('source' in cloned.inputs) cloned.inputs.source = meta.filename;
-      if ('query' in cloned.inputs && state.branch === 'happy') cloned.inputs.query = meta.sample_query;
-      if ('expected_sha' in cloned.inputs) cloned.inputs.expected_sha = shaShort;
-      if ('disk_sha' in cloned.inputs && st.status === 'passed') cloned.inputs.disk_sha = shaShort;
-      if ('size_bytes' in cloned.inputs) cloned.inputs.size_bytes = meta.size_bytes;
-      if ('top_domains' in cloned.inputs) cloned.inputs.top_domains = state.customBundle.directories;
-      if ('verified_concepts' in cloned.inputs) cloned.inputs.verified_concepts = state.customBundle.concept_count;
-      if ('directories' in cloned.inputs) cloned.inputs.directories = state.customBundle.directories.length;
-
-      if ('content_sha256' in cloned.outputs) cloned.outputs.content_sha256 = shaShort + '...';
-      if ('snapshot_file' in cloned.outputs) cloned.outputs.snapshot_file = meta.snapshot_path;
-      if ('delta_sha256' in cloned.outputs) cloned.outputs.delta_sha256 = deltaShaShort + '...';
-      if ('resolved_delta' in cloned.outputs) cloned.outputs.resolved_delta = deltaId;
-      if ('quarantined_lines' in cloned.outputs) cloned.outputs.quarantined_lines = (meta.quarantined_injections || []).length;
-      if ('x_okfgov_source_format' in cloned.outputs) cloned.outputs.x_okfgov_source_format = meta.source_format;
-      if ('provenance_header' in cloned.outputs) {
-        cloned.outputs.provenance_header = '[' + dom + ' | ' + deltaId + ' | human:risk-steward | human-reviewed]';
+      if ('domain' in cloned.inputs) cloned.inputs.domain = rep.domain;
+      if ('canonical_domain' in cloned.inputs) cloned.inputs.canonical_domain = rep.domain;
+      if ('concept_path' in cloned.inputs) cloned.inputs.concept_path = rep.conceptPath;
+      if ('candidate' in cloned.inputs) cloned.inputs.candidate = rep.conceptPath;
+      if ('target_file' in cloned.inputs && st.status !== 'blocked') cloned.inputs.target_file = rep.conceptPath;
+      if ('source' in cloned.inputs) cloned.inputs.source = rep.filename;
+      if ('query' in cloned.inputs && state.branch !== 'negative_rejection') cloned.inputs.query = rep.activeQuery;
+      if ('expected_sha' in cloned.inputs) cloned.inputs.expected_sha = rep.shaShort;
+      if ('disk_sha' in cloned.inputs && st.status === 'passed') cloned.inputs.disk_sha = rep.shaShort;
+      if ('size_bytes' in cloned.inputs) cloned.inputs.size_bytes = rep.sizeBytes;
+      if ('top_domains' in cloned.inputs) cloned.inputs.top_domains = rep.topDomains;
+      if ('verified_concepts' in cloned.inputs) cloned.inputs.verified_concepts = rep.conceptCount;
+      if ('directories' in cloned.inputs) cloned.inputs.directories = (state.customBundle.directories || []).length;
+      if ('raw_link' in cloned.inputs) cloned.inputs.raw_link = rep.neighborRelLink;
+      if ('effective_from' in cloned.inputs) cloned.inputs.effective_from = rep.effectiveFrom;
+      if ('recorded_at' in cloned.inputs) cloned.inputs.recorded_at = rep.recordedAt;
+      if ('stale_after' in cloned.inputs && rep.staleAfter) cloned.inputs.stale_after = rep.staleAfter;
+      if ('signing_key_id' in cloned.inputs) cloned.inputs.signing_key_id = rep.signingKeyId;
+      if ('key_id' in cloned.inputs) cloned.inputs.key_id = rep.signingKeyId;
+      if ('tau' in cloned.inputs) cloned.inputs.tau = rep.tau;
+      if ('producer_id' in cloned.inputs) cloned.inputs.producer_id = rep.producerId;
+      if ('steward' in cloned.inputs) cloned.inputs.steward = rep.stewardActor;
+      if ('compartment_a_candidates' in cloned.inputs) cloned.inputs.compartment_a_candidates = rep.admittedCount;
+      if ('reranker' in cloned.inputs) cloned.inputs.reranker = rep.rerankerName;
+      if ('auxiliary_docs' in cloned.inputs && rep.lastGov) {
+        cloned.inputs.auxiliary_docs = (rep.lastGov.compartment_b_auxiliary || []).length + (rep.lastGov.refuted_conflicts || []).length;
       }
       if ('extracted_ratio' in cloned.inputs && meta.primary_metric_key && st.status === 'passed') {
         cloned.inputs.extracted_ratio = metricVal;
+      }
+
+      if ('content_sha256' in cloned.outputs) cloned.outputs.content_sha256 = rep.shaShort + '...';
+      if ('snapshot_file' in cloned.outputs) cloned.outputs.snapshot_file = meta.snapshot_path;
+      if ('delta_sha256' in cloned.outputs) cloned.outputs.delta_sha256 = rep.deltaShaShort + '...';
+      if ('prev_delta_sha256' in cloned.outputs) cloned.outputs.prev_delta_sha256 = rep.prevShaShort + '...';
+      if ('resolved_delta' in cloned.outputs) cloned.outputs.resolved_delta = rep.deltaId;
+      if ('resolved_posix' in cloned.outputs) cloned.outputs.resolved_posix = rep.neighborPath;
+      if ('seed_count' in cloned.outputs) cloned.outputs.seed_count = rep.seedCount;
+      if ('v_cand_count' in cloned.outputs) cloned.outputs.v_cand_count = rep.candCount;
+      if ('effective_tau' in cloned.outputs) cloned.outputs.effective_tau = rep.tau;
+      if ('quarantined_lines' in cloned.outputs) cloned.outputs.quarantined_lines = (meta.quarantined_injections || []).length;
+      if ('x_okfgov_source_format' in cloned.outputs) cloned.outputs.x_okfgov_source_format = meta.source_format;
+      if ('forwarded_to' in cloned.outputs) cloned.outputs.forwarded_to = rep.conceptPath;
+      if ('compartment_b_admitted' in cloned.outputs && rep.lastGov) {
+        cloned.outputs.compartment_b_admitted = (rep.lastGov.compartment_b_auxiliary || []).length;
+      }
+      if ('attester_passed' in cloned.outputs && rep.attesterStatus === 'none' && st.status === 'passed') {
+        cloned.outputs.attester_passed = 'pass-through (none)';
+      }
+      if ('provenance_header' in cloned.outputs) {
+        cloned.outputs.provenance_header = '[' + rep.domain + ' | ' + rep.deltaId + ' | human:risk-steward | human-reviewed]';
+      }
+
+      if (cloned.plain && cloned.nodeId === 'n321') {
+        cloned.plain = Object.assign({}, cloned.plain, {
+          bridge: {
+            en: 'Query "' + rep.activeQuery + '" matched folders [' + rep.topDomains.join(', ') + '] -> link ' + rep.neighborRelLink + ' (' + rep.neighborPath + ') -> ' + rep.candCount + ' candidate(s) from ' + rep.conceptCount + ' total concept(s).',
+            pt: 'Pergunta "' + rep.activeQuery + '" casou com pastas [' + rep.topDomains.join(', ') + '] -> link ' + rep.neighborRelLink + ' (' + rep.neighborPath + ') -> ' + rep.candCount + ' candidato(s) de ' + rep.conceptCount + ' conceito(s).',
+          },
+        });
+      }
+      if (cloned.plain && cloned.nodeId === 'n324' && rep.hasLiveSearch) {
+        const scoreStr = rep.topScore !== null ? rep.topScore.toFixed(2) : 'n/a';
+        const verdictEn = rep.lastGov.abstained ? 'Negative Rejection (abstained)' : (rep.admittedCount + ' source(s) admitted');
+        const verdictPt = rep.lastGov.abstained ? 'Negative Rejection (absteve)' : (rep.admittedCount + ' fonte(s) admitida(s)');
+        cloned.plain = Object.assign({}, cloned.plain, {
+          bridge: {
+            en: 'Live Tab 4 run (' + rep.rerankerName + '): top score ' + scoreStr + ' -> ' + verdictEn + ' (' + rep.lastGov.prompt_tokens + ' tokens).',
+            pt: 'Execução real da Aba 4 (' + rep.rerankerName + '): maior score ' + scoreStr + ' -> ' + verdictPt + ' (' + rep.lastGov.prompt_tokens + ' tokens).',
+          },
+        });
       }
       return cloned;
     });
@@ -6987,26 +8184,478 @@ body[data-standalone="true"] .server-only {
     });
   }
 
+  function syncCustomQuery(newQuery, opts) {
+    const o = opts || {};
+    const cleaned = String(newQuery || '').trim();
+    state.customQuery = cleaned;
+    if (o.fromUser) {
+      state.customQueryUserEdited = cleaned.length > 0;
+    }
+    const uploadIn = el('upload-custom-query-input');
+    const simIn = el('sim-query-input');
+    if (uploadIn && document.activeElement !== uploadIn && uploadIn.value !== newQuery) {
+      uploadIn.value = newQuery || '';
+    }
+    if (simIn && document.activeElement !== simIn && simIn.value !== newQuery) {
+      simIn.value = newQuery || '';
+    }
+    if (state.customBundle && state.customFocusPath) {
+      buildCustomDocsAndContext(state.customBundle, state.customFocusPath);
+    }
+    const steps = getSteps();
+    renderMindmap(steps);
+    renderInspector(steps);
+  }
+
+  function inferClientDateFromFilename(fname) {
+    const s = String(fname || '');
+    const mFull = s.match(/(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+    if (mFull) return mFull[1] + '-' + mFull[2] + '-' + mFull[3];
+    const mMon = s.match(/(20\d{2})[-_](0[1-9]|1[0-2])(?!\d)/);
+    if (mMon) return mMon[1] + '-' + mMon[2] + '-01';
+    const mQ1 = s.match(/Q([1-4])[\s_-]*(20\d{2})/i);
+    if (mQ1) {
+      const mm1 = String((Number(mQ1[1]) - 1) * 3 + 1).padStart(2, '0');
+      return mQ1[2] + '-' + mm1 + '-01';
+    }
+    const mQ2 = s.match(/(20\d{2})[\s_-]*Q([1-4])/i);
+    if (mQ2) {
+      const mm2 = String((Number(mQ2[2]) - 1) * 3 + 1).padStart(2, '0');
+      return mQ2[1] + '-' + mm2 + '-01';
+    }
+    return '';
+  }
+
+  function parseCsvTags(raw) {
+    return String(raw || '').split(/[,;]/).map(function (t) { return t.trim(); }).filter(Boolean);
+  }
+
+  function parseCustomKvPairs(raw) {
+    const out = {};
+    String(raw || '').split(/[,;]/).forEach(function (pair) {
+      const idx = pair.indexOf('=');
+      if (idx <= 0) return;
+      const k = pair.slice(0, idx).trim();
+      const v = pair.slice(idx + 1).trim();
+      if (k && v) out[k] = v;
+    });
+    return out;
+  }
+
+  function updateFutureDateWarning() {
+    const warnEl = el('meta-future-date-warn');
+    if (!warnEl) return;
+    const raw = (el('meta-default-date').value || '').trim();
+    if (!raw) {
+      warnEl.hidden = true;
+      return;
+    }
+    const parsed = new Date(raw + 'T00:00:00Z');
+    if (!isNaN(parsed.getTime()) && parsed.getTime() > Date.now()) {
+      warnEl.hidden = false;
+      warnEl.textContent = state.lang === 'pt'
+        ? '⚠ Data futura (' + raw + '): o Gate I_valid(v, tau=agora) reterá conceitos com essa vigência até a data informada.'
+        : '⚠ Future date (' + raw + '): Gate I_valid(v, tau=now) will hold concepts with this effective_from until that date.';
+    } else {
+      warnEl.hidden = true;
+    }
+  }
+
+  function collectBundleMetadataPayload() {
+    const meta = {};
+    const defDate = (el('meta-default-date').value || '').trim();
+    const staleDays = Number(el('meta-default-stale-days').value || 0);
+    const author = (el('meta-default-author').value || '').trim();
+    const sourceUrl = (el('meta-default-source-url').value || '').trim();
+    const tags = parseCsvTags(el('meta-default-tags').value || '');
+    const ctype = (el('meta-default-type').value || '').trim();
+    const customKv = parseCustomKvPairs(el('meta-custom-kv').value || '');
+    if (defDate) meta.effective_from = defDate;
+    if (staleDays >= 1) meta.stale_after_days = Math.min(3650, Math.round(staleDays));
+    if (author) meta.author = author;
+    if (sourceUrl) meta.source_url = sourceUrl;
+    if (tags.length > 0) meta.tags = tags;
+    if (ctype) meta.concept_type = ctype;
+    if (Object.keys(customKv).length > 0) meta.custom_metadata = customKv;
+    return meta;
+  }
+
+  function collectFileMetadataPayload() {
+    const map = {};
+    state.stagedFiles.forEach(function (it) {
+      const entry = {};
+      if (it.domain && it.domain.toLowerCase() !== 'auto') entry.domain = it.domain;
+      if (it.effective_from) entry.effective_from = it.effective_from;
+      if (it.author) entry.author = it.author;
+      if (it.tagsRaw) {
+        const tg = parseCsvTags(it.tagsRaw);
+        if (tg.length > 0) entry.tags = tg;
+      }
+      if (it.stale_after) entry.stale_after = it.stale_after;
+      if (it.source_url) entry.source_url = it.source_url;
+      if (it.status && it.status !== 'stable') entry.status = it.status;
+      if (Object.keys(entry).length > 0) map[it.name] = entry;
+    });
+    return map;
+  }
+
+  function getMaxConceptTokensInput() {
+    const val = Number((el('meta-max-tokens') && el('meta-max-tokens').value) || 900);
+    return Math.max(250, Math.min(4000, isNaN(val) ? 900 : Math.round(val)));
+  }
+
+  function invalidateAnalysisPlan() {
+    state.analysisPlan = null;
+    state.conceptOverrides = {};
+    state.analysisExcluded = new Set();
+    const panel = el('analysis-preview-panel');
+    if (panel) panel.hidden = true;
+    const banner = el('analysis-architect-banner');
+    if (banner) banner.hidden = true;
+  }
+
+  function updateAnalysisSelectedCounter() {
+    const counterEl = el('analysis-selected-counter');
+    const plan = state.analysisPlan;
+    if (!counterEl || !plan || !plan.concepts) return;
+    const total = plan.concepts.length;
+    const kept = plan.concepts.filter(function (c) {
+      return !state.analysisExcluded.has(c.concept_id);
+    }).length;
+    counterEl.textContent = state.lang === 'pt'
+      ? kept + ' / ' + total + ' selecionado(s)'
+      : kept + ' / ' + total + ' selected';
+    counterEl.className = 'arch-badge ' + (kept === 0 ? 'badge-escalated' : (kept < total ? 'badge-active' : 'badge-passed'));
+  }
+
+  function getSelectedArchitectModel() {
+    const sel = el('meta-architect-model');
+    return sel && sel.value ? sel.value.trim() : '';
+  }
+
+  function isEmbeddingsClusteringEnabled() {
+    const chk = el('upload-embeddings-cluster-chk');
+    return chk ? !!chk.checked : true;
+  }
+
   function stageBrowserFiles(fileList) {
     const allowed = ['.pdf', '.md', '.markdown', '.txt'];
     const arr = Array.from(fileList || []);
+    const llmChk = el('upload-llm-structuring-chk');
+    const useAuto = !state.isStandalone && llmChk && llmChk.checked;
     arr.forEach(function (file) {
       const lower = String(file.name || '').toLowerCase();
       const okExt = allowed.some(function (ext) { return lower.endsWith(ext); });
       if (!okExt) return;
       const ext = lower.slice(lower.lastIndexOf('.'));
+      const inferredDate = inferClientDateFromFilename(file.name);
       const item = {
         id: 'f-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         file: file,
         name: file.name,
         size: file.size,
         ext: ext,
-        domain: inferClientDomain(file.name, ''),
+        domain: useAuto ? 'auto' : inferClientDomain(file.name, ''),
+        effective_from: inferredDate,
+        author: '',
+        tagsRaw: '',
+        stale_after: '',
+        source_url: '',
+        status: 'stable',
+        extraOpen: false,
         isFocus: state.stagedFiles.length === 0,
       };
       state.stagedFiles.push(item);
     });
+    invalidateAnalysisPlan();
     renderUploadPanel();
+  }
+
+  function renderAnalysisPreview() {
+    const panel = el('analysis-preview-panel');
+    const sumEl = el('analysis-summary-bar');
+    const bannerEl = el('analysis-architect-banner');
+    const listEl = el('analysis-concepts-list');
+    const plan = state.analysisPlan;
+    if (!panel || !sumEl || !listEl) return;
+    if (!plan || !plan.concepts) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const budgetMax = (plan.size_budget && plan.size_budget.max_concept_tokens) || getMaxConceptTokensInput();
+    sumEl.innerHTML =
+      '<span class="arch-badge badge-neutral">' + plan.input_file_count + ' file(s) &rarr; ' + plan.proposed_concept_count + ' concept(s)</span>' +
+      '<span class="arch-badge badge-neutral">' + (plan.directories || []).length + ' folder(s)</span>' +
+      '<span class="arch-badge ' + (plan.max_tokens_observed <= budgetMax ? 'badge-passed' : 'badge-escalated') + '">max ' + plan.max_tokens_observed + ' / ' + budgetMax + ' tok (avg ' + plan.avg_tokens_observed + ')</span>' +
+      (plan.inferred_date_count ? '<span class="arch-badge badge-active">' + plan.inferred_date_count + ' inferred date(s)</span>' : '') +
+      (plan.low_value_count ? '<span class="arch-badge badge-escalated">' + plan.low_value_count + ' low-value/empty</span>' : '') +
+      (plan.oversized_splits_applied ? '<span class="arch-badge badge-escalated">' + plan.oversized_splits_applied + ' auto-split(s)</span>' : '');
+
+    if (bannerEl) {
+      if (plan.warning) {
+        bannerEl.hidden = false;
+        bannerEl.className = 'analysis-architect-banner is-warning';
+        bannerEl.textContent = '⚠ ' + plan.warning;
+      } else if (plan.architect_model_used || plan.embedding_clustering_used) {
+        bannerEl.hidden = false;
+        bannerEl.className = 'analysis-architect-banner is-live';
+        const parts = [];
+        if (plan.architect_model_used) {
+          parts.push((state.lang === 'pt' ? 'LLM Arquiteto: ' : 'Architect LLM: ') + plan.architect_model_used);
+        }
+        if (plan.embedding_clustering_used) {
+          parts.push(state.lang === 'pt' ? 'Embeddings semânticos ativos' : 'Semantic embeddings clustering active');
+        }
+        if (plan.rationale) {
+          parts.push(plan.rationale);
+        }
+        bannerEl.textContent = '✓ ' + parts.join(' · ');
+      } else {
+        bannerEl.hidden = true;
+      }
+    }
+
+    listEl.innerHTML = '';
+    plan.concepts.forEach(function (c) {
+      const ovr = state.conceptOverrides[c.concept_id] || {};
+      const effDate = (ovr.effective_from || c.effective_from || '').slice(0, 10);
+      const effOrigin = ovr.effective_from ? 'manual' : (c.date_origin || 'build_timestamp');
+      const effSub = ovr.domain || c.subfolder || 'concepts';
+      const effTitle = ovr.title || c.title || c.concept_path;
+      const effDesc = (ovr.description !== undefined ? ovr.description : (c.description || ''));
+      const effTags = (ovr.tags ? ovr.tags.join(', ') : (c.tags || []).join(', '));
+      const isExcluded = state.analysisExcluded.has(c.concept_id);
+
+      const row = document.createElement('div');
+      row.className = 'analysis-concept-row' + (isExcluded ? ' is-excluded' : '');
+
+      const incChk = document.createElement('input');
+      incChk.type = 'checkbox';
+      incChk.className = 'analysis-concept-include-chk';
+      incChk.checked = !isExcluded;
+      incChk.title = state.lang === 'pt' ? 'Incluir este KB no bundle (desmarque para descartar)' : 'Include this KB in bundle (uncheck to discard)';
+      incChk.addEventListener('change', function () {
+        if (incChk.checked) {
+          state.analysisExcluded.delete(c.concept_id);
+          row.classList.remove('is-excluded');
+        } else {
+          state.analysisExcluded.add(c.concept_id);
+          row.classList.add('is-excluded');
+        }
+        updateAnalysisSelectedCounter();
+      });
+
+      const subIn = document.createElement('input');
+      subIn.type = 'text';
+      subIn.className = 'staged-domain-input';
+      subIn.setAttribute('list', 'okf-domain-suggestions');
+      subIn.value = effSub;
+      subIn.title = 'Subfolder';
+      subIn.addEventListener('input', function () {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], { domain: subIn.value.trim().toLowerCase() || c.subfolder });
+      });
+
+      const titleIn = document.createElement('input');
+      titleIn.type = 'text';
+      titleIn.className = 'staged-date-input';
+      titleIn.value = effTitle;
+      titleIn.title = 'Concept Title';
+      titleIn.addEventListener('input', function () {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], { title: titleIn.value.trim() });
+      });
+
+      const dateIn = document.createElement('input');
+      dateIn.type = 'date';
+      dateIn.className = 'staged-date-input';
+      dateIn.value = effDate;
+      dateIn.title = 'effective_from (' + effOrigin + ')';
+      dateIn.addEventListener('change', function () {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], { effective_from: dateIn.value.trim() || null });
+        renderAnalysisPreview();
+      });
+
+      const tagsIn = document.createElement('input');
+      tagsIn.type = 'text';
+      tagsIn.className = 'staged-date-input';
+      tagsIn.value = effTags;
+      tagsIn.placeholder = 'tags...';
+      tagsIn.addEventListener('input', function () {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], { tags: parseCsvTags(tagsIn.value) });
+      });
+
+      const tokChip = document.createElement('span');
+      tokChip.className = 'token-health-chip token-' + (c.size_health || 'optimal');
+      tokChip.textContent = c.token_count + ' tok';
+
+      const descIn = document.createElement('input');
+      descIn.type = 'text';
+      descIn.className = 'analysis-desc-input';
+      descIn.value = effDesc;
+      descIn.placeholder = state.lang === 'pt' ? 'Descrição útil do conceito (1–2 frases com fatos)...' : 'Useful fact-dense concept description (1-2 sentences)...';
+      descIn.title = state.lang === 'pt' ? 'Descrição YAML (usada no index.md e na busca Estágio 1)' : 'YAML description (used in index.md and Stage 1 search)';
+      descIn.addEventListener('input', function () {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], { description: descIn.value.trim() });
+      });
+
+      const metaLine = document.createElement('div');
+      metaLine.className = 'analysis-concept-meta';
+      const originCls = effOrigin === 'manual' ? ' date-origin-manual' : (c.is_future_date ? ' date-origin-future' : '');
+      const qFlag = c.quality_flag || 'ok';
+      const qBadge = qFlag !== 'ok'
+        ? '<span class="analysis-quality-badge q-' + escapeHtml(qFlag) + '" title="' + escapeHtml(c.quality_reason || '') + '">' + escapeHtml(qFlag) + '</span>'
+        : '';
+      metaLine.innerHTML =
+        '<span class="mono">' + escapeHtml(c.concept_id) + '</span>' +
+        qBadge +
+        '<span class="date-origin-badge' + originCls + '">date: ' + escapeHtml(effOrigin) + '</span>' +
+        '<span>src: ' + escapeHtml((c.source_files || []).join(', ')) + '</span>' +
+        '<span>blocks: ' + escapeHtml((c.block_ids || []).join(', ')) + '</span>' +
+        (c.quality_reason ? '<span>' + escapeHtml(c.quality_reason) + '</span>' : '') +
+        (c.is_future_date ? '<span class="arch-badge badge-escalated">future date</span>' : '');
+
+      row.appendChild(incChk);
+      row.appendChild(subIn);
+      row.appendChild(titleIn);
+      row.appendChild(dateIn);
+      row.appendChild(tagsIn);
+      row.appendChild(tokChip);
+      row.appendChild(descIn);
+      row.appendChild(metaLine);
+
+      if (c.body_preview) {
+        const previewDet = document.createElement('details');
+        previewDet.className = 'analysis-body-details';
+        const previewSum = document.createElement('summary');
+        previewSum.textContent = state.lang === 'pt' ? 'Ver texto verbatim' : 'Preview verbatim body';
+        const previewPre = document.createElement('pre');
+        previewPre.className = 'analysis-body-preview';
+        previewPre.textContent = c.body_preview;
+        previewDet.appendChild(previewSum);
+        previewDet.appendChild(previewPre);
+        row.appendChild(previewDet);
+      }
+
+      listEl.appendChild(row);
+    });
+    updateAnalysisSelectedCounter();
+  }
+
+  function applyBulkAction(kind) {
+    const plan = state.analysisPlan;
+    if (!plan || !plan.concepts) return;
+    if (kind === 'discard_low_value') {
+      plan.concepts.forEach(function (c) {
+        if ((c.quality_flag && c.quality_flag !== 'ok') || c.recommended_include === false) {
+          state.analysisExcluded.add(c.concept_id);
+        }
+      });
+      renderAnalysisPreview();
+      return;
+    }
+    if (kind === 'select_all') {
+      state.analysisExcluded.clear();
+      renderAnalysisPreview();
+      return;
+    }
+    const defDate = (el('meta-default-date').value || '').trim();
+    if ((kind === 'undated' || kind === 'all') && !defDate) {
+      el('upload-status-msg').textContent = state.lang === 'pt'
+        ? 'Defina uma Data Padrão do Bundle acima primeiro.'
+        : 'Set a Bundle Default Date above first.';
+      const det = el('bundle-meta-details');
+      if (det) det.open = true;
+      return;
+    }
+    plan.concepts.forEach(function (c) {
+      if (kind === 'accept_inferred') {
+        if (c.date_origin === 'frontmatter' || c.date_origin === 'filename' || c.date_origin === 'content_inferred') {
+          state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], {
+            effective_from: (c.effective_from || '').slice(0, 10),
+          });
+        }
+      } else if (kind === 'undated') {
+        const curOvr = state.conceptOverrides[c.concept_id];
+        if ((!curOvr || !curOvr.effective_from) && (c.date_origin === 'build_timestamp' || c.date_origin === 'bundle_default')) {
+          state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], {
+            effective_from: defDate,
+          });
+        }
+      } else if (kind === 'all') {
+        state.conceptOverrides[c.concept_id] = Object.assign({}, state.conceptOverrides[c.concept_id], {
+          effective_from: defDate,
+        });
+      }
+    });
+    renderAnalysisPreview();
+  }
+
+  async function handleAnalyzeBundle() {
+    if (state.stagedFiles.length === 0 || state.busyLockCount > 0) return;
+    const statusEl = el('upload-status-msg');
+    const analyzeBtn = el('upload-analyze-btn');
+    const buildBtn = el('upload-build-btn');
+    const llmChk = el('upload-llm-structuring-chk');
+    const useLlm = !state.isStandalone && llmChk && llmChk.checked;
+    const maxTok = getMaxConceptTokensInput();
+
+    if (state.isStandalone) {
+      statusEl.textContent = state.lang === 'pt'
+        ? 'A pré-análise temática usa o servidor local (uvicorn okf_gov.api.app:app --port 8000).'
+        : 'Topic/size analysis requires the local FastAPI server (uvicorn okf_gov.api.app:app --port 8000).';
+      return;
+    }
+
+    analyzeBtn.disabled = true;
+    buildBtn.disabled = true;
+    const busyTitle = state.lang === 'pt' ? 'Analisando Temas & Tamanhos...' : 'Analyzing Topics & Sizes...';
+    const busySub = state.lang === 'pt'
+      ? 'Inferindo datas, separando temas e aplicando teto de ' + maxTok + ' tokens/KB...'
+      : 'Inferring dates, separating topics, and enforcing ' + maxTok + ' tok/KB ceiling...';
+    showBusyOverlay(busyTitle, busySub);
+
+    try {
+      const fd = new FormData();
+      const domainMap = {};
+      state.stagedFiles.forEach(function (it) {
+        fd.append('files', it.file, it.name);
+        if (it.domain && it.domain.toLowerCase() !== 'auto') domainMap[it.name] = it.domain;
+      });
+      fd.append('file_domains', JSON.stringify(domainMap));
+      fd.append('bundle_metadata', JSON.stringify(collectBundleMetadataPayload()));
+      fd.append('file_metadata', JSON.stringify(collectFileMetadataPayload()));
+      fd.append('split_by_headings', el('upload-split-headings-chk').checked ? 'true' : 'false');
+      fd.append('use_llm_structuring', useLlm ? 'true' : 'false');
+      fd.append('architect_model', getSelectedArchitectModel());
+      fd.append('use_embeddings_clustering', isEmbeddingsClusteringEnabled() ? 'true' : 'false');
+      fd.append('max_concept_tokens', String(maxTok));
+      fd.append('target_concept_tokens', String(Math.min(maxTok, Math.max(150, Math.round(maxTok * 0.62)))));
+
+      const resp = await fetch('/api/architecture/sandbox/analyze', { method: 'POST', body: fd });
+      if (!resp.ok) {
+        const errPayload = await resp.json().catch(function () { return {}; });
+        throw new Error(errPayload.detail || ('HTTP ' + resp.status));
+      }
+      const plan = await resp.json();
+      state.analysisPlan = plan;
+      state.conceptOverrides = {};
+      state.analysisExcluded = new Set();
+      (plan.concepts || []).forEach(function (c) {
+        if (c.recommended_include === false) {
+          state.analysisExcluded.add(c.concept_id);
+        }
+      });
+      renderAnalysisPreview();
+      statusEl.textContent = state.lang === 'pt'
+        ? '✓ Análise pronta: ' + plan.proposed_concept_count + ' conceito(s) em ' + (plan.directories || []).length + ' pasta(s) (maior: ' + plan.max_tokens_observed + ' tok).'
+        : '✓ Analysis ready: ' + plan.proposed_concept_count + ' concept(s) across ' + (plan.directories || []).length + ' folder(s) (max: ' + plan.max_tokens_observed + ' tok).';
+    } catch (err) {
+      statusEl.textContent = '✕ ' + String(err.message || err);
+    } finally {
+      hideBusyOverlay();
+      analyzeBtn.disabled = state.stagedFiles.length === 0;
+      buildBtn.disabled = state.stagedFiles.length === 0;
+    }
   }
 
   function renderUploadPanel() {
@@ -7016,12 +8665,14 @@ body[data-standalone="true"] .server-only {
     const listEl = el('staged-files-list');
     listEl.innerHTML = '';
     const hasFiles = state.stagedFiles.length > 0;
+    el('upload-analyze-btn').disabled = !hasFiles;
     el('upload-build-btn').disabled = !hasFiles;
     el('upload-clear-btn').disabled = !hasFiles;
 
     if (!hasFiles) {
       listEl.innerHTML = '<div style="font-size:0.76rem; color:var(--text-muted); text-align:center; padding:0.4rem;">' +
         (state.lang === 'pt' ? 'Nenhum arquivo selecionado ainda.' : 'No files staged yet.') + '</div>';
+      renderAnalysisPreview();
       return;
     }
 
@@ -7048,16 +8699,46 @@ body[data-standalone="true"] .server-only {
       metaSpan.className = 'arch-badge badge-neutral mono';
       metaSpan.textContent = item.ext.toUpperCase().replace('.', '') + ' · ' + formatBytesShort(item.size);
 
+      const controlsWrap = document.createElement('div');
+      controlsWrap.style.cssText = 'display:inline-flex; align-items:center; gap:0.28rem; flex-wrap:wrap;';
+
+      const dateIn = document.createElement('input');
+      dateIn.type = 'date';
+      dateIn.className = 'staged-date-input';
+      dateIn.value = item.effective_from || '';
+      dateIn.title = state.lang === 'pt' ? 'Data do documento (effective_from)' : 'Document date (effective_from)';
+      dateIn.addEventListener('change', function () {
+        item.effective_from = dateIn.value.trim();
+        invalidateAnalysisPlan();
+      });
+
       const domInput = document.createElement('input');
       domInput.type = 'text';
       domInput.className = 'staged-domain-input';
       domInput.setAttribute('list', 'okf-domain-suggestions');
       domInput.value = item.domain;
-      domInput.placeholder = 'policies';
-      domInput.title = state.lang === 'pt' ? 'Subpasta do bundle (ex.: policies, risk, contracts)' : 'Bundle subfolder (e.g. policies, risk, contracts)';
+      domInput.placeholder = 'auto';
+      domInput.title = state.lang === 'pt'
+        ? 'Subpasta do bundle (deixe "auto" para o LLM/heurística classificar, ou fixe ex.: policies, risk, models)'
+        : 'Bundle subfolder (leave "auto" for LLM/heuristic routing, or pin e.g. policies, risk, models)';
       domInput.addEventListener('input', function () {
-        item.domain = domInput.value.trim().toLowerCase() || 'concepts';
+        item.domain = domInput.value.trim().toLowerCase() || 'auto';
+        invalidateAnalysisPlan();
       });
+
+      const metaBtn = document.createElement('button');
+      metaBtn.type = 'button';
+      metaBtn.className = 'arch-btn arch-btn-sm';
+      metaBtn.textContent = '⚙';
+      metaBtn.title = state.lang === 'pt' ? 'Mais metadados por arquivo' : 'More per-file metadata';
+      metaBtn.addEventListener('click', function () {
+        item.extraOpen = !item.extraOpen;
+        renderUploadPanel();
+      });
+
+      controlsWrap.appendChild(dateIn);
+      controlsWrap.appendChild(domInput);
+      controlsWrap.appendChild(metaBtn);
 
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
@@ -7068,16 +8749,42 @@ body[data-standalone="true"] .server-only {
         if (state.stagedFiles.length > 0 && !state.stagedFiles.some(function (s) { return s.isFocus; })) {
           state.stagedFiles[0].isFocus = true;
         }
+        invalidateAnalysisPlan();
         renderUploadPanel();
       });
 
       row.appendChild(radioWrap);
       row.appendChild(nameDiv);
       row.appendChild(metaSpan);
-      row.appendChild(domInput);
+      row.appendChild(controlsWrap);
       row.appendChild(rmBtn);
+
+      if (item.extraOpen) {
+        const drawer = document.createElement('div');
+        drawer.className = 'staged-file-extra-drawer';
+        const mkField = function (lblTxt, val, ph, type, onChg) {
+          const w = document.createElement('label');
+          w.className = 'bundle-meta-field';
+          w.innerHTML = '<span>' + escapeHtml(lblTxt) + '</span>';
+          const inp = document.createElement('input');
+          inp.type = type || 'text';
+          inp.className = 'staged-date-input';
+          inp.value = val || '';
+          if (ph) inp.placeholder = ph;
+          inp.addEventListener('input', function () { onChg(inp.value.trim()); });
+          w.appendChild(inp);
+          return w;
+        };
+        drawer.appendChild(mkField('Author', item.author, 'Team / Owner', 'text', function (v) { item.author = v; }));
+        drawer.appendChild(mkField('Tags', item.tagsRaw, 'tag1, tag2', 'text', function (v) { item.tagsRaw = v; }));
+        drawer.appendChild(mkField('stale_after', item.stale_after, '', 'date', function (v) { item.stale_after = v; }));
+        drawer.appendChild(mkField('Source URL', item.source_url, 'https://...', 'text', function (v) { item.source_url = v; }));
+        row.appendChild(drawer);
+      }
+
       listEl.appendChild(row);
     });
+    renderAnalysisPreview();
   }
 
   async function clientBuildOfflineBundle(stagedItems) {
@@ -7202,29 +8909,101 @@ body[data-standalone="true"] .server-only {
     };
   }
 
+  let _sandboxRebuildInFlight = null;
+
+  function buildSandboxFormData(pendingQuery, useLlm) {
+    const fd = new FormData();
+    const domainMap = {};
+    let focusIndex = 0;
+    state.stagedFiles.forEach(function (it, idx) {
+      fd.append('files', it.file, it.name);
+      if (it.domain && it.domain.toLowerCase() !== 'auto') {
+        domainMap[it.name] = it.domain;
+      }
+      if (it.isFocus) focusIndex = idx;
+    });
+    fd.append('file_domains', JSON.stringify(domainMap));
+    fd.append('focus_index', String(focusIndex));
+    fd.append('split_by_headings', el('upload-split-headings-chk').checked ? 'true' : 'false');
+    fd.append('use_llm_structuring', useLlm ? 'true' : 'false');
+    fd.append('bundle_metadata', JSON.stringify(collectBundleMetadataPayload()));
+    fd.append('file_metadata', JSON.stringify(collectFileMetadataPayload()));
+    fd.append('concept_overrides', JSON.stringify(state.conceptOverrides || {}));
+    fd.append('excluded_concept_ids', JSON.stringify(Array.from(state.analysisExcluded || [])));
+    fd.append('architect_model', getSelectedArchitectModel());
+    fd.append('use_embeddings_clustering', isEmbeddingsClusteringEnabled() ? 'true' : 'false');
+    const maxTok = getMaxConceptTokensInput();
+    fd.append('max_concept_tokens', String(maxTok));
+    fd.append('target_concept_tokens', String(Math.min(maxTok, Math.max(150, Math.round(maxTok * 0.62)))));
+    if (pendingQuery) {
+      fd.append('custom_query', pendingQuery);
+    }
+    return fd;
+  }
+
+  async function rebuildExpiredSandboxSession() {
+    if (state.isStandalone || !state.stagedFiles || state.stagedFiles.length === 0) {
+      return null;
+    }
+    if (_sandboxRebuildInFlight) {
+      return _sandboxRebuildInFlight;
+    }
+    const llmChk = el('upload-llm-structuring-chk');
+    const useLlm = !!(llmChk && llmChk.checked);
+    const pendingQuery = (el('upload-custom-query-input').value || el('sim-query-input').value || '').trim();
+    const fd = buildSandboxFormData(pendingQuery, useLlm);
+
+    _sandboxRebuildInFlight = (async function () {
+      const resp = await fetch('/api/architecture/sandbox/build', { method: 'POST', body: fd });
+      if (!resp.ok) {
+        return null;
+      }
+      const rebuilt = await resp.json();
+      state.customBundle = rebuilt;
+      const keepFocus = state.customFocusPath && rebuilt.concept_debugger_map && rebuilt.concept_debugger_map[state.customFocusPath];
+      state.customFocusPath = keepFocus ? state.customFocusPath : rebuilt.focus_path;
+      buildCustomDocsAndContext(rebuilt, state.customFocusPath);
+      return rebuilt;
+    })().finally(function () {
+      _sandboxRebuildInFlight = null;
+    });
+    return _sandboxRebuildInFlight;
+  }
+
   async function handleBuildBundle() {
-    if (state.stagedFiles.length === 0) return;
+    if (state.stagedFiles.length === 0 || state.busyLockCount > 0) return;
     const statusEl = el('upload-status-msg');
+    if (
+      state.analysisPlan &&
+      Array.isArray(state.analysisPlan.concepts) &&
+      state.analysisPlan.concepts.length > 0 &&
+      state.analysisExcluded.size >= state.analysisPlan.concepts.length
+    ) {
+      statusEl.textContent = state.lang === 'pt'
+        ? '⚠ Todos os conceitos foram descartados. Marque pelo menos 1 conceito para montar o bundle.'
+        : '⚠ All concepts are excluded. Keep at least 1 concept selected to build the bundle.';
+      return;
+    }
     const buildBtn = el('upload-build-btn');
+    const clearBtn = el('upload-clear-btn');
+    const llmChk = el('upload-llm-structuring-chk');
+    const useLlm = !state.isStandalone && llmChk && llmChk.checked;
+    const pendingQuery = (el('upload-custom-query-input').value || el('sim-query-input').value || '').trim();
     buildBtn.disabled = true;
-    statusEl.textContent = state.lang === 'pt' ? 'Montando bundle OKF v0.3...' : 'Building OKF v0.3 bundle...';
+    clearBtn.disabled = true;
+    const busyTitle = state.lang === 'pt' ? 'Montando Bundle OKF v0.3...' : 'Building OKF v0.3 Bundle...';
+    const busySub = useLlm
+      ? (state.lang === 'pt' ? 'Organizando subpastas e conceitos atômicos com LLM Arquiteto Semântico e assinando o ledger...' : 'Organizing subfolders & atomic concepts with LLM Semantic Architect and signing the ledger...')
+      : (state.lang === 'pt' ? 'Extraindo conceitos, gerando index.md e verificando o ledger criptográfico...' : 'Extracting concepts, generating index.md, and verifying the cryptographic ledger...');
+    statusEl.textContent = busySub;
+    showBusyOverlay(busyTitle, busySub);
 
     try {
       let data = null;
       if (state.isStandalone) {
         data = await clientBuildOfflineBundle(state.stagedFiles);
       } else {
-        const fd = new FormData();
-        const domainMap = {};
-        let focusIndex = 0;
-        state.stagedFiles.forEach(function (it, idx) {
-          fd.append('files', it.file, it.name);
-          if (it.domain) domainMap[it.name] = it.domain;
-          if (it.isFocus) focusIndex = idx;
-        });
-        fd.append('file_domains', JSON.stringify(domainMap));
-        fd.append('focus_index', String(focusIndex));
-
+        const fd = buildSandboxFormData(pendingQuery, useLlm);
         const resp = await fetch('/api/architecture/sandbox/build', { method: 'POST', body: fd });
         if (!resp.ok) {
           const errPayload = await resp.json().catch(function () { return {}; });
@@ -7238,15 +9017,32 @@ body[data-standalone="true"] .server-only {
       state.selectedChunksPath = data.focus_path;
       state.selectedTreePath = 'index.md';
       state.lastSearchComparison = null;
+
+      if (pendingQuery && state.customQueryUserEdited) {
+        state.customQuery = pendingQuery;
+      } else if (data.custom_query) {
+        state.customQuery = data.custom_query;
+        state.customQueryUserEdited = true;
+      } else if (data.suggested_queries && data.suggested_queries.length > 0) {
+        state.customQuery = data.suggested_queries[0].query;
+        state.customQueryUserEdited = false;
+      }
+
+      el('upload-custom-query-input').value = state.customQuery || '';
+      el('sim-query-input').value = state.customQuery || '';
       buildCustomDocsAndContext(data, data.focus_path);
 
-      if (data.suggested_queries && data.suggested_queries.length > 0) {
-        el('sim-query-input').value = data.suggested_queries[0].query;
+      const stInfo = data.structuring || {};
+      let modeLabel = '';
+      if (stInfo.mode === 'llm_semantic_architect') {
+        modeLabel = state.lang === 'pt' ? ' · LLM Arquiteto Semântico' : ' · LLM Semantic Architect';
+      } else if (stInfo.mode === 'deterministic_fallback') {
+        modeLabel = state.lang === 'pt' ? ' · Fallback determinístico' : ' · Deterministic fallback';
       }
 
       statusEl.textContent = state.lang === 'pt'
-        ? '✓ Bundle pronto (' + data.concept_count + ' arquivos em ' + data.directories.length + ' pasta(s)).'
-        : '✓ Bundle ready (' + data.concept_count + ' file(s) across ' + data.directories.length + ' folder(s)).';
+        ? '✓ Bundle pronto (' + data.concept_count + ' conceito(s) em ' + data.directories.length + ' pasta(s)' + modeLabel + ').'
+        : '✓ Bundle ready (' + data.concept_count + ' concept(s) across ' + data.directories.length + ' folder(s)' + modeLabel + ').';
 
       state.stepIndex = 0;
       renderAll();
@@ -7254,7 +9050,9 @@ body[data-standalone="true"] .server-only {
     } catch (err) {
       statusEl.textContent = '✕ ' + String(err.message || err);
     } finally {
+      hideBusyOverlay();
       buildBtn.disabled = state.stagedFiles.length === 0;
+      clearBtn.disabled = state.stagedFiles.length === 0;
     }
   }
 
@@ -7309,7 +9107,15 @@ body[data-standalone="true"] .server-only {
 
     const vChunks = activeTrace.vanilla_chunks || [];
     const totalRagIssues = vChunks.reduce(function (acc, c) { return acc + (c.issues || []).length; }, 0);
+    const stInfo = (state.customBundle && state.customBundle.structuring) || null;
+    let structBadge = '';
+    if (stInfo && stInfo.mode === 'llm_semantic_architect') {
+      structBadge = '<span class="arch-badge badge-passed" title="' + escapeHtml(stInfo.rationale || '') + '">LLM Semantic Architect</span>';
+    } else if (stInfo && stInfo.mode === 'deterministic_fallback') {
+      structBadge = '<span class="arch-badge badge-escalated" title="' + escapeHtml(stInfo.warning || '') + '">Deterministic Fallback</span>';
+    }
     statsEl.innerHTML =
+      structBadge +
       '<span class="arch-badge badge-passed">OKF Concept: ' + escapeHtml(activeTrace.concept_path) + ' (~' + activeTrace.okf_tokens + ' tok)</span>' +
       '<span class="arch-badge badge-escalated">Vanilla RAG: ' + vChunks.length + ' chunk(s)</span>' +
       '<span class="arch-badge badge-blocked">' + totalRagIssues + ' structural split warning(s)</span>';
@@ -7369,9 +9175,21 @@ body[data-standalone="true"] .server-only {
     el('bundle-file-meta').textContent = entry.category + ' · ' + formatBytesShort(entry.size_bytes || 0);
     el('bundle-file-preview').innerHTML = formatDocPreviewHtml({ content: entry.preview || '' });
 
-    if (state.customBundle && !state.customBundle.offline_client && !state.isStandalone && state.customBundle.session_id) {
+    if (
+      entry.truncated === true &&
+      state.customBundle &&
+      !state.customBundle.offline_client &&
+      !state.isStandalone &&
+      state.customBundle.session_id
+    ) {
       try {
-        const resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(state.customBundle.session_id) + '/file?path=' + encodeURIComponent(entry.path));
+        let resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(state.customBundle.session_id) + '/file?path=' + encodeURIComponent(entry.path));
+        if (resp.status === 404 && state.stagedFiles && state.stagedFiles.length > 0) {
+          const rebuilt = await rebuildExpiredSandboxSession();
+          if (rebuilt && rebuilt.session_id) {
+            resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(rebuilt.session_id) + '/file?path=' + encodeURIComponent(entry.path));
+          }
+        }
         if (resp.ok) {
           const full = await resp.json();
           if (state.selectedTreePath === relPath) {
@@ -7391,8 +9209,16 @@ body[data-standalone="true"] .server-only {
     const tree = state.customBundle ? (state.customBundle.bundle_tree || []) : getDemoBundleTree();
     const summaryEl = el('bundle-summary-bar');
     if (state.customBundle) {
+      const stInfo = state.customBundle.structuring || null;
+      let structPill = '';
+      if (stInfo && stInfo.mode === 'llm_semantic_architect') {
+        structPill = '<span class="arch-badge badge-passed" title="' + escapeHtml(stInfo.rationale || '') + '">LLM Semantic Architect</span>';
+      } else if (stInfo && stInfo.mode === 'deterministic_fallback') {
+        structPill = '<span class="arch-badge badge-escalated" title="' + escapeHtml(stInfo.warning || '') + '">Fallback: Deterministic</span>';
+      }
       summaryEl.innerHTML =
         '<span class="arch-badge badge-passed">OKF v' + escapeHtml(state.customBundle.okf_version || '0.3') + '</span>' +
+        structPill +
         '<span class="arch-badge badge-neutral">' + state.customBundle.concept_count + ' concept(s)</span>' +
         '<span class="arch-badge badge-neutral">' + state.customBundle.directories.length + ' subfolder(s): ' + escapeHtml(state.customBundle.directories.join(', ')) + '</span>' +
         '<span class="arch-badge ' + (state.customBundle.verified ? 'badge-passed' : 'badge-blocked') + '">verify_bundle: ' + String(state.customBundle.verified) + '</span>';
@@ -7449,7 +9275,7 @@ body[data-standalone="true"] .server-only {
       chip.className = 'fault-chip' + (sg.kind === 'negative_rejection' ? ' fault-warn' : '');
       chip.textContent = sg.label;
       chip.addEventListener('click', function () {
-        el('sim-query-input').value = sg.query;
+        syncCustomQuery(sg.query, { fromUser: true });
         handleRunThreeWaySearch();
       });
       sugWrap.appendChild(chip);
@@ -7461,18 +9287,44 @@ body[data-standalone="true"] .server-only {
 
   function renderThreeWayResults(data) {
     const grid = el('sim-results-grid');
+    const diagEl = el('sim-token-diagnostic');
     if (!data || !data.baselines) {
       grid.innerHTML = '';
+      diagEl.hidden = true;
       return;
     }
+
+    if (data.diagnostics) {
+      const note = state.lang === 'pt' ? data.diagnostics.token_note_pt : data.diagnostics.token_note_en;
+      if (note) {
+        diagEl.hidden = false;
+        diagEl.textContent = note;
+      } else {
+        diagEl.hidden = true;
+      }
+    } else {
+      diagEl.hidden = true;
+    }
+
     const specs = [
       { key: 'okf_gov', cls: 'baseline-okf-gov', title: 'OKF-Gov (Governed 3-Stage)' },
       { key: 'standard_okf_v03', cls: 'baseline-okf-pure', title: 'Pure OKF v0.3 (Ungoverned)' },
       { key: 'vanilla_rag', cls: 'baseline-vanilla-rag', title: 'Vanilla Vector RAG (Flat)' },
     ];
-    grid.innerHTML = specs.map(function (sp) {
+    const activeSpecs = specs.filter(function (sp) { return Boolean(data.baselines[sp.key]); });
+    grid.style.gridTemplateColumns = activeSpecs.length === 1 ? '1fr' : '';
+
+    function metricTone(val) {
+      if (val === null || val === undefined) return '';
+      if (val >= 0.85) return ' eval-metric-good';
+      if (val >= 0.5) return ' eval-metric-warn';
+      return ' eval-metric-bad';
+    }
+
+    grid.innerHTML = activeSpecs.map(function (sp) {
       const r = data.baselines[sp.key];
       if (!r) return '';
+      const m = r.metrics || {};
       const statusBadge = r.abstained
         ? '<span class="arch-badge badge-escalated">ABSTAINED / BLOCKED</span>'
         : '<span class="arch-badge badge-passed">ANSWERED</span>';
@@ -7480,13 +9332,40 @@ body[data-standalone="true"] .server-only {
         ((r.refuted_conflicts || []).length ? '<span class="arch-badge badge-blocked">' + r.refuted_conflicts.length + ' refuted</span>' : '') +
         ((r.quarantined_injections || []).length ? '<span class="arch-badge badge-blocked">' + r.quarantined_injections.length + ' inj. blocked</span>' : '') +
         ((r.rejected_segments || []).length ? '<span class="arch-badge badge-escalated">' + r.rejected_segments.length + ' rejected gate</span>' : '');
+
+      let evalChips = '';
+      if (m.ragas_faithfulness !== null && m.ragas_faithfulness !== undefined) {
+        evalChips += '<span class="eval-metric-chip' + metricTone(m.ragas_faithfulness) + '">RAGAS: ' + Number(m.ragas_faithfulness).toFixed(2) + '</span>';
+      }
+      evalChips += '<span class="eval-metric-chip' + (m.provenance_tagged ? ' eval-metric-good' : ' eval-metric-warn') + '">' +
+        (m.provenance_tagged ? 'Prov: ✓ Sealed' : 'Prov: — None') + '</span>';
+      if (m.has_expected_facts) {
+        if (m.claim_f1 !== null && m.claim_f1 !== undefined) {
+          evalChips += '<span class="eval-metric-chip' + metricTone(m.claim_f1) + '">F1: ' + Number(m.claim_f1).toFixed(2) + '</span>';
+        }
+        if (m.precision !== null && m.recall !== null && m.precision !== undefined && m.recall !== undefined) {
+          evalChips += '<span class="eval-metric-chip">P/R: ' + Number(m.precision).toFixed(2) + '/' + Number(m.recall).toFixed(2) + '</span>';
+        }
+        if (m.exact_match !== null && m.exact_match !== undefined) {
+          evalChips += '<span class="eval-metric-chip' + metricTone(m.exact_match) + '">EM: ' + Number(m.exact_match).toFixed(2) + '</span>';
+        }
+      }
+
+      const routingChip = (sp.key === 'okf_gov' && r.routing)
+        ? '<span class="arch-badge badge-active">intent: ' + escapeHtml(r.routing.query_intent || 'factual_specific') +
+          (r.routing.query_intent_confidence ? ' (' + Math.round(r.routing.query_intent_confidence * 100) + '%)' : '') + '</span>' +
+          '<span class="arch-badge badge-neutral">' + escapeHtml(r.routing.reranker_name || 'reranker') + '</span>' +
+          (r.routing.decisions_latency_ms ? '<span class="arch-badge badge-neutral">decisions ' + Number(r.routing.decisions_latency_ms).toFixed(0) + ' ms</span>' : '')
+        : '';
       return '<div class="baseline-card ' + sp.cls + '">' +
         '<div class="baseline-head"><span>' + escapeHtml(sp.title) + '</span>' + statusBadge + '</div>' +
         '<div class="baseline-metrics-row">' +
           '<span class="arch-badge badge-neutral">' + r.prompt_tokens + ' tok (' + r.token_reduction_pct + '% cut)</span>' +
           '<span class="arch-badge badge-neutral">' + Number(r.latency_ms || 0).toFixed(1) + ' ms</span>' +
+          routingChip +
           extraBadges +
         '</div>' +
+        '<div class="baseline-eval-grid">' + evalChips + '</div>' +
         '<div class="baseline-answer-box">' + escapeHtml(r.answer || '') + '</div>' +
         '<div class="baseline-sources">Sources: ' + escapeHtml((r.retrieved_sources || []).join(', ') || 'none') + '</div>' +
         '<details class="baseline-prompt-details"><summary>Inspect executed prompt</summary>' +
@@ -7572,44 +9451,99 @@ body[data-standalone="true"] .server-only {
   }
 
   async function handleRunThreeWaySearch() {
+    if (state.busyLockCount > 0) return;
     const query = (el('sim-query-input').value || '').trim();
     const statusEl = el('sim-status-msg');
     if (!query) {
       statusEl.textContent = state.lang === 'pt' ? 'Digite uma string de busca.' : 'Please enter a search query.';
       return;
     }
+    const rawFacts = (el('sim-expected-facts-input').value || '').trim();
+    const expectedFacts = rawFacts
+      ? rawFacts.split(/[,;]/).map(function (s) { return s.trim(); }).filter(Boolean)
+      : [];
+    const scopeEl = el('sim-scope-select');
+    const isOkfOnly = scopeEl && scopeEl.value === 'okf_gov_only';
+    const requestedBaselines = isOkfOnly ? ['okf_gov'] : ['okf_gov', 'standard_okf_v03', 'vanilla_rag'];
     const flags = {
       inject_conflict: !!el('sim-chk-conflict').checked,
       inject_prompt_attack: !!el('sim-chk-injection').checked,
       simulate_tamper: !!el('sim-chk-tamper').checked,
       prefer_live: !!el('sim-chk-live').checked,
+      expected_facts: expectedFacts,
+      baselines: requestedBaselines,
     };
     const runBtn = el('sim-run-btn');
     runBtn.disabled = true;
-    statusEl.textContent = state.lang === 'pt' ? 'Executando busca nas 3 baselines...' : 'Running 3-baseline comparison...';
+    const busyTitle = isOkfOnly
+      ? (state.lang === 'pt' ? 'Executando Busca OKF-Gov...' : 'Running OKF-Gov Search...')
+      : (state.lang === 'pt' ? 'Executando Busca 3-Way...' : 'Running 3-Way Search...');
+    const busySub = isOkfOnly
+      ? (flags.prefer_live
+          ? (state.lang === 'pt' ? 'Buscando apenas com OKF-Gov (Decisions API + Embeddings + síntese rápida)...' : 'Running OKF-Gov only (Decisions API + Embeddings + fast synthesis)...')
+          : (state.lang === 'pt' ? 'Buscando apenas com OKF-Gov (validação criptográfica local)...' : 'Running OKF-Gov only (local cryptographic verification)...'))
+      : (flags.prefer_live
+          ? (state.lang === 'pt' ? 'Comparando OKF-Gov, Pure OKF v0.3 e Vanilla RAG com LLM Live e embeddings na nuvem...' : 'Comparing OKF-Gov, Pure OKF v0.3, and Vanilla RAG with Live Cloud LLM & embeddings...')
+          : (state.lang === 'pt' ? 'Comparando OKF-Gov, Pure OKF v0.3 e Vanilla RAG com validação criptográfica local...' : 'Comparing OKF-Gov, Pure OKF v0.3, and Vanilla RAG with local cryptographic verification...'));
+    statusEl.textContent = busySub;
+    showBusyOverlay(busyTitle, busySub);
 
     try {
       let resData = null;
       if (state.customBundle && !state.customBundle.offline_client && !state.isStandalone && state.customBundle.session_id) {
-        const resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(state.customBundle.session_id) + '/search', {
+        const searchBody = JSON.stringify(Object.assign({ query: query }, flags));
+        let resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(state.customBundle.session_id) + '/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.assign({ query: query }, flags)),
+          body: searchBody,
         });
+        if (resp.status === 404 && state.stagedFiles && state.stagedFiles.length > 0) {
+          statusEl.textContent = state.lang === 'pt'
+            ? 'Sessão expirada após recarregar o servidor; reconstruindo sandbox automaticamente...'
+            : 'Sandbox session expired after server reload; rebuilding automatically...';
+          const rebuilt = await rebuildExpiredSandboxSession();
+          if (rebuilt && rebuilt.session_id) {
+            resp = await fetch('/api/architecture/sandbox/' + encodeURIComponent(rebuilt.session_id) + '/search', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: searchBody,
+            });
+          }
+        }
+        if (resp.status === 404) {
+          throw new Error(
+            state.lang === 'pt'
+              ? 'Sessão do sandbox não encontrada ou expirada. Recrie o bundle na Aba 2.'
+              : 'Sandbox session not found or expired. Please rebuild the bundle in Tab 2.'
+          );
+        }
         if (!resp.ok) {
           const errP = await resp.json().catch(function () { return {}; });
           throw new Error(errP.detail || ('HTTP ' + resp.status));
         }
         resData = await resp.json();
       } else {
-        resData = clientLocalThreeWaySearch(query, flags);
+        const localData = clientLocalThreeWaySearch(query, flags);
+        if (isOkfOnly && localData && localData.baselines) {
+          resData = Object.assign({}, localData, { baselines: { okf_gov: localData.baselines.okf_gov } });
+        } else {
+          resData = localData;
+        }
       }
       state.lastSearchComparison = resData;
+      syncCustomQuery(query, { fromUser: true });
+      if (state.customBundle && state.customFocusPath) {
+        buildCustomDocsAndContext(state.customBundle, state.customFocusPath);
+      }
+      const updatedSteps = getSteps();
+      renderMindmap(updatedSteps);
+      renderInspector(updatedSteps);
       renderThreeWayResults(resData);
       statusEl.textContent = state.lang === 'pt' ? '✓ Comparação concluída.' : '✓ Comparison complete.';
     } catch (err) {
       statusEl.textContent = '✕ ' + String(err.message || err);
     } finally {
+      hideBusyOverlay();
       runBtn.disabled = false;
     }
   }
@@ -7675,6 +9609,22 @@ body[data-standalone="true"] .server-only {
       badge.className = 'arch-badge badge-neutral';
       return;
     }
+    const modelSel = el('meta-architect-model');
+    fetch('/api/health').then(function (r) { return r.ok ? r.json() : null; }).then(function (health) {
+      if (!health || !health.llm_config || !modelSel) return;
+      const models = Array.isArray(health.llm_config.available_models) ? health.llm_config.available_models : [];
+      const defaultArch = health.llm_config.architect_model || health.llm_config.model || '';
+      const opts = models.slice();
+      if (defaultArch && opts.indexOf(defaultArch) === -1) opts.unshift(defaultArch);
+      modelSel.innerHTML = '';
+      opts.forEach(function (m) {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        if (m === defaultArch) opt.selected = true;
+        modelSel.appendChild(opt);
+      });
+    }).catch(function () {});
     try {
       const resp = await fetch('/api/config/repository');
       if (resp.ok) {
@@ -7708,8 +9658,13 @@ body[data-standalone="true"] .server-only {
       state.selectedChunksPath = null;
       state.selectedTreePath = null;
       state.lastSearchComparison = null;
+      state.customQuery = '';
+      state.customQueryUserEdited = false;
       state.stepIndex = 0;
+      el('sim-query-input').value = '';
+      el('upload-custom-query-input').value = '';
       el('sim-results-grid').innerHTML = '';
+      el('sim-token-diagnostic').hidden = true;
       el('upload-status-msg').textContent = '';
       renderAll();
     });
@@ -7717,6 +9672,11 @@ body[data-standalone="true"] .server-only {
       const nextPath = ev.target.value;
       if (state.customBundle && nextPath) {
         state.customFocusPath = nextPath;
+        if (!state.customQueryUserEdited && state.customBundle.concept_debugger_map && state.customBundle.concept_debugger_map[nextPath]) {
+          state.customQuery = state.customBundle.concept_debugger_map[nextPath].sample_query || '';
+          el('upload-custom-query-input').value = state.customQuery;
+          el('sim-query-input').value = state.customQuery;
+        }
         buildCustomDocsAndContext(state.customBundle, nextPath);
         state.stepIndex = 0;
         renderAll();
@@ -7753,10 +9713,29 @@ body[data-standalone="true"] .server-only {
     });
     el('upload-clear-btn').addEventListener('click', function () {
       state.stagedFiles = [];
+      invalidateAnalysisPlan();
       el('upload-status-msg').textContent = '';
       renderUploadPanel();
     });
+    el('upload-analyze-btn').addEventListener('click', handleAnalyzeBundle);
     el('upload-build-btn').addEventListener('click', handleBuildBundle);
+    el('meta-default-date').addEventListener('change', updateFutureDateWarning);
+    el('meta-max-tokens').addEventListener('input', function () {
+      const hint = el('meta-card-hint');
+      if (hint) hint.textContent = 'max ' + getMaxConceptTokensInput() + ' tok / KB';
+    });
+    [500, 900, 1500].forEach(function (presetVal) {
+      el('meta-preset-' + presetVal).addEventListener('click', function () {
+        el('meta-max-tokens').value = String(presetVal);
+        const hint = el('meta-card-hint');
+        if (hint) hint.textContent = 'max ' + presetVal + ' tok / KB';
+      });
+    });
+    el('analysis-accept-inferred-btn').addEventListener('click', function () { applyBulkAction('accept_inferred'); });
+    el('analysis-apply-default-undated-btn').addEventListener('click', function () { applyBulkAction('undated'); });
+    el('analysis-apply-default-all-btn').addEventListener('click', function () { applyBulkAction('all'); });
+    el('analysis-discard-low-value-btn').addEventListener('click', function () { applyBulkAction('discard_low_value'); });
+    el('analysis-select-all-btn').addEventListener('click', function () { applyBulkAction('select_all'); });
 
     // Chunks file selector & 3-way search simulator
     el('chunks-file-select').addEventListener('change', function (ev) {
@@ -7764,6 +9743,16 @@ body[data-standalone="true"] .server-only {
       renderChunksPanel();
     });
     el('sim-run-btn').addEventListener('click', handleRunThreeWaySearch);
+    el('sim-scope-select').addEventListener('change', function () {
+      const t = UI_STRINGS[state.lang];
+      el('sim-run-btn').textContent = el('sim-scope-select').value === 'okf_gov_only' ? t.simRunOkfBtn : t.simRunBtn;
+    });
+    el('sim-query-input').addEventListener('input', function (ev) {
+      syncCustomQuery(ev.target.value, { fromUser: true });
+    });
+    el('upload-custom-query-input').addEventListener('input', function (ev) {
+      syncCustomQuery(ev.target.value, { fromUser: true });
+    });
     el('sim-query-input').addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') {
         ev.preventDefault();
@@ -7997,6 +9986,10 @@ body[data-standalone="true"] .server-only {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', function (ev) {
+      if (state.busyLockCount > 0) {
+        ev.preventDefault();
+        return;
+      }
       if (ev.key === 'Escape') {
         hideHoverPopover();
         return;

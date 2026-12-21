@@ -49,6 +49,7 @@ ALLOWED_CONCEPT_ENTRY_FIELDS = {
     "tags_suffix",
     "trust_tier",
     "description",
+    "description_suffix",
 }
 
 ALLOWED_SORT_KEYS = {"path", "title", "type", "status", "filename"}
@@ -143,7 +144,7 @@ class IndexTemplateSpec(BaseModel):
         "{entries}\n"
     )
     concept_entry_template: str = (
-        "- [{title}]({filename}) — {type} | status: {status}{tags_suffix}"
+        "- [{title}]({filename}) — {type} | status: {status}{tags_suffix}{description_suffix}"
     )
 
     @field_validator("sort_by")
@@ -238,6 +239,8 @@ def _format_concept_entry(node: ConceptNode, spec: IndexTemplateSpec) -> str:
     tags_suffix = f" | tags: [{tags_str}]" if tags_sorted else ""
     dir_name = Path(node.path).parts[0] if len(Path(node.path).parts) > 1 else "root"
     title = node.frontmatter.title or Path(node.path).stem.replace("_", " ").title()
+    desc_clean = re.sub(r"\s+", " ", (node.frontmatter.description or "").strip())[:160]
+    description_suffix = f" — {desc_clean}" if desc_clean else ""
     return formatter.format(
         spec.concept_entry_template,
         path=node.path,
@@ -251,6 +254,7 @@ def _format_concept_entry(node: ConceptNode, spec: IndexTemplateSpec) -> str:
         tags_suffix=tags_suffix,
         trust_tier=compute_trust_tier(node.frontmatter).value,
         description=node.frontmatter.description or "",
+        description_suffix=description_suffix,
         _fm_scalars=_extract_scalar_frontmatter(node),
     )
 

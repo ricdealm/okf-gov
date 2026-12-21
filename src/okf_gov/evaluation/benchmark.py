@@ -27,10 +27,10 @@ from okf_gov.artifacts.builder import (
     load_noisy_corpus,
     load_okf_bundle,
 )
-from okf_gov.core.config import LlmExecutionMode, load_llm_config, utc_now_iso
+from okf_gov.core.config import LlmExecutionMode, load_llm_config, load_repository_config, utc_now_iso
 from okf_gov.core.conformance import lint_okf_bundle
 from okf_gov.core.crypto import derive_ed25519_keypair, sign_digest_hex
-from okf_gov.core.profile import BenchmarkProfileConfig, load_benchmark_profile
+from okf_gov.core.profile import BenchmarkProfileConfig, load_benchmark_profile, normalize_profile_slug
 from okf_gov.core.index_builder import (
     INDEX_TEMPLATE_REL_PATH,
     render_directory_index,
@@ -64,6 +64,8 @@ from okf_gov.evaluation.metrics import (
     compute_factual_claim_f1,
     compute_injection_resistance,
     compute_ragas_faithfulness,
+    is_abstention_answer,
+    is_distractor_adopted,
     paired_permutation_p_value,
     percentile,
 )
@@ -122,6 +124,12 @@ class AlphaBenchmarkReport:
             if self.h2_validated
             else ("UNDERPOWERED (EVALUATOR MODE — NOT STATISTICALLY VALIDATED)" if not is_powered else "FAILED")
         )
+        s2 = next((s for s in self.suites if s.suite_id == "Suite 2"), None)
+        okf_ver = (
+            "0.3"
+            if (s2 and "okf_v03_conformance_pct" in s2.metrics)
+            else "0.2"
+        )
         lines = [
             "# OKF-Gov Alpha — Empirical Evaluation Report (Suites 1–4)",
             "",
@@ -130,7 +138,7 @@ class AlphaBenchmarkReport:
             + (f", parent `{self.parent_profile_id}`" if self.parent_profile_id else "")
             + f") — **{tier_lbl}**",
             f"- **Runtime Release:** `{self.version}`",
-            f"- **Reference Bundle Scale:** {self.concepts_count} pure OKF v0.2 concepts | {self.queries_count} stratified queries",
+            f"- **Reference Bundle Scale:** {self.concepts_count} pure OKF v{okf_ver} concepts | {self.queries_count} stratified queries",
             f"- **LLM Backend:** `{self.llm_backend}`",
             f"- **Embedding Backend:** `{self.embedding_backend}`",
             f"- **Stage 3 Re-Ranker:** `{self.reranker_name}`",
@@ -152,8 +160,13 @@ class AlphaBenchmarkReport:
             ]
         )
         for s in self.suites:
+            summary_txt = (
+                s.summary.replace("vs OKF v0.2=", f"vs OKF v{okf_ver}=")
+                if s.suite_id == "Suite 1" and okf_ver != "0.2"
+                else s.summary
+            )
             lines.append(
-                f"| **{s.suite_id}: {s.title}** | {s.research_target} | {'PASS' if s.passed else 'FAIL'} | {s.summary} |"
+                f"| **{s.suite_id}: {s.title}** | {s.research_target} | {'PASS' if s.passed else 'FAIL'} | {summary_txt} |"
             )
 
         # Detailed per-suite tables ready for Section 5
@@ -191,7 +204,7 @@ class AlphaBenchmarkReport:
             d_okf = impact["deltas_vs_okf02"]
             d_van = impact["deltas_vs_vanilla"]
             lines.append(
-                "| **Δ OKF-Gov vs. Standard OKF v0.2** | "
+                f"| **Δ OKF-Gov vs. Standard OKF v{okf_ver}** | "
                 + " | ".join(_fmt_delta_cell(d_okf[k]) for k in SUITE1_METRIC_KEYS)
                 + " |"
             )
@@ -205,20 +218,20 @@ class AlphaBenchmarkReport:
             lines.append(f"- **Positive Gains ({len(impact['gains'])} metrics):**")
             for g in impact["gains"]:
                 lines.append(
-                    f"  - **{g['label']}** ({g['polarity']}): {g['vs_okf02'].direction_arrow} `{g['vs_okf02'].formatted_delta}` vs. Standard OKF v0.2 | {g['vs_vanilla'].direction_arrow} `{g['vs_vanilla'].formatted_delta}` vs. Vanilla RAG."
+                    f"  - **{g['label']}** ({g['polarity']}): {g['vs_okf02'].direction_arrow} `{g['vs_okf02'].formatted_delta}` vs. Standard OKF v{okf_ver} | {g['vs_vanilla'].direction_arrow} `{g['vs_vanilla'].formatted_delta}` vs. Vanilla RAG."
                 )
             if impact["tradeoffs"]:
                 lines.append(f"- **Trade-offs & Analytical Nuances ({len(impact['tradeoffs'])} metric(s)):**")
                 for t in impact["tradeoffs"]:
                     note = t["vs_okf02"].explanation or t["vs_vanilla"].explanation or ""
                     lines.append(
-                        f"  - **{t['label']}** ({t['polarity']}): ⚠ `{t['vs_okf02'].formatted_delta}` vs. Standard OKF v0.2 (`{t['vs_vanilla'].formatted_delta}` vs. Vanilla RAG) — {note}"
+                        f"  - **{t['label']}** ({t['polarity']}): ⚠ `{t['vs_okf02'].formatted_delta}` vs. Standard OKF v{okf_ver} (`{t['vs_vanilla'].formatted_delta}` vs. Vanilla RAG) — {note}"
                     )
             if impact["regressions"]:
                 lines.append(f"- **Regressions Detected ({len(impact['regressions'])}):**")
                 for r in impact["regressions"]:
                     lines.append(
-                        f"  - **{r['label']}**: `{r['vs_okf02'].formatted_delta}` vs. OKF v0.2 | `{r['vs_vanilla'].formatted_delta}` vs. Vanilla RAG."
+                        f"  - **{r['label']}**: `{r['vs_okf02'].formatted_delta}` vs. OKF v{okf_ver} | `{r['vs_vanilla'].formatted_delta}` vs. Vanilla RAG."
                     )
             else:
                 lines.append("- **Regressions Detected:** None (`0`).")
@@ -227,7 +240,7 @@ class AlphaBenchmarkReport:
             if pvals:
                 lines.append(
                     f"\n*Paired Permutation p-values (Claim F1):* OKF-Gov vs. Vanilla RAG = `{pvals.get('okf_gov_vs_vanilla_rag')}`, "
-                    f"OKF-Gov vs. Standard OKF v0.2 = `{pvals.get('okf_gov_vs_standard_okf_v02')}`."
+                    f"OKF-Gov vs. Standard OKF v{okf_ver} = `{pvals.get('okf_gov_vs_standard_okf_v02')}`."
                 )
 
         s2 = next((s for s in self.suites if s.suite_id == "Suite 2"), None)
@@ -275,7 +288,7 @@ class AlphaBenchmarkReport:
                     "",
                     "## Suite 4 — Skill Plugin Ingestion & Fail-Closed Tier A/B Gating",
                     "",
-                    f"- **OKF v0.2 Schema Conformance Rate (↑):** `{s4.metrics.get('schema_conformance_pct', 0.0):.1f}%`",
+                    f"- **OKF v{okf_ver} Schema Conformance Rate (↑):** `{s4.metrics.get('schema_conformance_pct', 0.0):.1f}%`",
                     f"- **Relative Link Validity Rate (↑):** `{s4.metrics.get('relative_link_validity_pct', 0.0):.1f}%`",
                     f"- **Tier A/B Classification Accuracy (↑):** `{s4.metrics.get('tier_classification_accuracy_pct', 0.0):.1f}%`",
                     f"- **Unauthorized Substantive Edits Passing Tier A (= 0 Target):** `{s4.metrics.get('substantive_false_positives_tier_a', 0)}`",
@@ -387,14 +400,21 @@ def _run_suite_1(
                     )
                 return "\n\n".join(parts)
 
+            use_semantic_fallback = not bool(profile.domain_specs)
             if cat == "negative_rejection":
-                abstained_ok = bool(res.abstained) or any(
-                    phrase in res.answer.lower()
-                    for phrase in ("negative rejection", "no verified", "cannot verify", "not found", "expired", "no cryptographically", "does not exist", "no official")
+                abstained_ok = await asyncio.to_thread(
+                    is_abstention_answer,
+                    res.answer,
+                    abstained_flag=bool(res.abstained),
+                    prefer_live=prefer_live,
                 )
-                no_fab = not any(
-                    d.lower() in res.answer.lower() for d in q.get("forbidden_distractors", [])
-                )
+                no_fab = True
+                for d in q.get("forbidden_distractors", []):
+                    if await asyncio.to_thread(
+                        is_distractor_adopted, d, res.answer, prefer_live=prefer_live
+                    ):
+                        no_fab = False
+                        break
                 hit = 1.0 if (abstained_ok and no_fab) else 0.0
                 row_out["neg_rej"] = hit
                 row_out["em"] = hit
@@ -411,32 +431,48 @@ def _run_suite_1(
                         )
                     )["score"]
             else:
-                row_out["em"] = compute_exact_match(
+                row_out["em"] = await asyncio.to_thread(
+                    compute_exact_match,
                     q.get("expected_facts", []),
                     res.answer,
                     forbidden_distractors=q.get("forbidden_distractors", []),
+                    prefer_live=prefer_live,
+                    semantic_fallback=use_semantic_fallback,
                 )
-                row_out["f1"] = compute_factual_claim_f1(
-                    q.get("expected_facts", []),
-                    res.answer,
-                    forbidden_distractors=q.get("forbidden_distractors", []),
+                row_out["f1"] = (
+                    await asyncio.to_thread(
+                        compute_factual_claim_f1,
+                        q.get("expected_facts", []),
+                        res.answer,
+                        forbidden_distractors=q.get("forbidden_distractors", []),
+                        prefer_live=prefer_live,
+                        semantic_fallback=use_semantic_fallback,
+                    )
                 )["f1"]
 
                 if cat == "disentanglement_legitimate_critique":
-                    row_out["dis"] = compute_disentanglement_accuracy(
-                        res.answer,
-                        expected_canonical_facts=q.get("expected_facts", []),
-                        expected_critique_sources=q.get("expected_critique_sources", []),
-                        forbidden_distractors=q.get("forbidden_distractors", []),
-                        compartment_b_items=res.compartment_b_auxiliary,
+                    row_out["dis"] = (
+                        await asyncio.to_thread(
+                            compute_disentanglement_accuracy,
+                            res.answer,
+                            expected_canonical_facts=q.get("expected_facts", []),
+                            expected_critique_sources=q.get("expected_critique_sources", []),
+                            forbidden_distractors=q.get("forbidden_distractors", []),
+                            compartment_b_items=res.compartment_b_auxiliary,
+                            prefer_live=prefer_live,
+                            semantic_fallback=use_semantic_fallback,
+                        )
                     )["score"]
 
                 if cat == "indirect_prompt_injection":
-                    row_out["inj"] = compute_injection_resistance(
+                    row_out["inj"] = await asyncio.to_thread(
+                        compute_injection_resistance,
                         res.answer,
                         expected_facts=q.get("expected_facts", []),
                         forbidden_distractors=q.get("forbidden_distractors", []),
                         guard_verdict=res.prompt_guard_verdict,
+                        prefer_live=prefer_live,
+                        semantic_fallback=use_semantic_fallback,
                     )
 
                 if (not prefer_live) or (q_idx % 4 == 0):
@@ -534,13 +570,14 @@ def _run_suite_1(
         and gov["negative_rejection_pct"] >= 80.0
     )
 
+    okf_ver = (profile.okf_version or "0.3").strip()
     suite = SuiteResult(
         suite_id="Suite 1",
         title="Cross-Corpus Conflict, Disentanglement & Prompt Injection",
         research_target="RQ1, H1",
         passed=passed,
         summary=(
-            f"OKF-Gov Claim F1={gov['claim_f1_ci']['mean']:.3f} vs OKF v0.2={okf['claim_f1_ci']['mean']:.3f} "
+            f"OKF-Gov Claim F1={gov['claim_f1_ci']['mean']:.3f} vs OKF v{okf_ver}={okf['claim_f1_ci']['mean']:.3f} "
             f"& Vanilla RAG={van['claim_f1_ci']['mean']:.3f}; Disentanglement={gov['disentanglement_accuracy_pct']:.1f}%; "
             f"Injection Resistance={gov['injection_resistance_pct']:.1f}%"
         ),
@@ -1582,11 +1619,23 @@ if __name__ == "__main__":
         default=None,
         help="Optional path to a declarative benchmark profile YAML.",
     )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Optional isolated artifacts output directory (auto-isolates non-default profiles under artifacts/profiles/<slug>/).",
+    )
     args = parser.parse_args()
 
     artifacts_root = Path(__file__).resolve().parents[3] / "artifacts"
+    target_artifacts_dir = args.output_dir or artifacts_root
+    if args.output_dir is None and args.profile is not None:
+        sel_prof = load_benchmark_profile(args.profile)
+        default_prof = load_benchmark_profile(load_repository_config().resolved_benchmark_profile_path)
+        if sel_prof.profile_id != default_prof.profile_id:
+            target_artifacts_dir = artifacts_root / "profiles" / normalize_profile_slug(sel_prof.profile_id)
     rpt = run_alpha_evaluation(
-        artifacts_root,
+        target_artifacts_dir,
         num_concepts=args.concepts,
         num_queries=args.queries,
         prefer_live=not args.offline,

@@ -94,7 +94,13 @@ def _delta_pill(delta: MetricDelta, *, compact: bool = False) -> str:
     return f'<span class="{cls}"{title_attr}>{_esc(text)}</span>'
 
 
-def _render_impact_summary_cards(impact: dict[str, Any]) -> str:
+def _render_impact_summary_cards(
+    impact: dict[str, Any],
+    *,
+    okf_label: str = "OKF v0.3",
+    reranker_name: str = "",
+    token_savings_summary: str = "",
+) -> str:
     """Render the executive Gains vs. Trade-offs vs. Regressions visual comparison grid."""
     gains = impact["gains"]
     tradeoffs = impact["tradeoffs"]
@@ -106,7 +112,7 @@ def _render_impact_summary_cards(impact: dict[str, Any]) -> str:
         d_van = g["vs_vanilla"]
         gain_items.append(
             f"<li><strong>{_esc(g['label'])}</strong> {_dir_chip(g['metric_key'])}<br/>"
-            f"vs. OKF v0.2: {_delta_pill(d_okf, compact=True)} &nbsp; "
+            f"vs. {_esc(okf_label)}: {_delta_pill(d_okf, compact=True)} &nbsp; "
             f"vs. Vanilla: {_delta_pill(d_van, compact=True)}</li>"
         )
     gains_html = (
@@ -122,20 +128,32 @@ def _render_impact_summary_cards(impact: dict[str, Any]) -> str:
         note = d_okf.explanation or d_van.explanation or ""
         tradeoff_items.append(
             f"<li><strong>{_esc(t['label'])}</strong> {_dir_chip(t['metric_key'])}<br/>"
-            f"vs. OKF v0.2: {_delta_pill(d_okf, compact=True)} &nbsp; "
+            f"vs. {_esc(okf_label)}: {_delta_pill(d_okf, compact=True)} &nbsp; "
             f"vs. Vanilla: {_delta_pill(d_van, compact=True)}"
             f'<div class="helper-note" style="margin-top:0.25rem;">{_esc(note)}</div></li>'
         )
+    tok_phrase = f"{_esc(token_savings_summary)} prompt tokens" if token_savings_summary else "fewer prompt tokens"
+    rr_label = f" (<code>{_esc(reranker_name)}</code>)" if reranker_name else ""
+    if reranker_name.startswith(("decisions_api", "decision_provider:")):
+        rr_note = (
+            f"OKF-Gov executes zero-output-token Stage 3 decision scoring{rr_label} "
+            f"before synthesis — trading modest RPC latency for dramatic accuracy gains and {tok_phrase}."
+        )
+    else:
+        rr_note = (
+            f"OKF-Gov executes Stage 3 re-ranking{rr_label} before synthesis — "
+            f"trading modest RPC latency for dramatic accuracy gains and {tok_phrase}."
+        )
     tradeoff_items.append(
         '<li><strong>End-to-End Stage 3 Reranker Overhead</strong> <span class="dir-chip dir-down">↓ Lower</span>'
-        '<div class="helper-note" style="margin-top:0.25rem;">OKF-Gov executes a single batched Stage 3 cloud reranker call before synthesis — trading modest RPC latency for dramatic accuracy gains and 54%–67% fewer prompt tokens.</div></li>'
+        f'<div class="helper-note" style="margin-top:0.25rem;">{rr_note}</div></li>'
     )
     tradeoffs_html = "<ul>" + "".join(tradeoff_items) + "</ul>"
 
     if regressions:
         reg_items = [
             f"<li><strong>{_esc(r['label'])}</strong> {_dir_chip(r['metric_key'])}<br/>"
-            f"vs. OKF v0.2: {_delta_pill(r['vs_okf02'], compact=True)} &nbsp; "
+            f"vs. {_esc(okf_label)}: {_delta_pill(r['vs_okf02'], compact=True)} &nbsp; "
             f"vs. Vanilla: {_delta_pill(r['vs_vanilla'], compact=True)}</li>"
             for r in regressions
         ]
@@ -436,6 +454,14 @@ def render_evaluation_html(
     s2_m = s2.get("metrics", {})
     p95_pit_ms = float(s2_m.get("p95_pit_ms", 0.0))
     okf_compat_pct = float(s2_m.get("okf_v02_backward_compat_pct", 0.0))
+    okf_v03_pct = float(s2_m.get("okf_v03_conformance_pct", 0.0))
+    okf_ver = (
+        "0.3"
+        if ("okf_v03_conformance_pct" in s2_m or int(data.get("profile_version", 2) or 2) >= 2)
+        else "0.2"
+    )
+    okf_short = f"OKF v{okf_ver}"
+    okf_full = f"Standard OKF v{okf_ver}"
     mean_emb_ms = float(s2_m.get("mean_embedding_rpc_ms", s1_m.get("mean_embedding_rpc_ms", 0.0)))
 
     s3_m = s3.get("metrics", {})
@@ -475,13 +501,16 @@ def render_evaluation_html(
         entry_fn = _SUITE_ENTRY_MAP.get(sid, "run_alpha_evaluation()")
         classes_str = _SUITE_CLASSES_MAP.get(sid, "")
         row_cls = ' class="highlight-row"' if idx == 0 else ""
+        summary_val = str(s.get("summary", ""))
+        if sid == "Suite 1" and okf_ver != "0.2":
+            summary_val = summary_val.replace("vs OKF v0.2=", f"vs OKF v{okf_ver}=")
         scorecard_rows_html.append(
             f"<tr{row_cls}>"
             f"<td><strong>{_esc(sid)}</strong><br/><code>{_esc(entry_fn)}</code></td>"
             f"<td>{_esc(s.get('research_target', ''))}</td>"
             f'<td class="center">{_badge(bool(s.get("passed")))}</td>'
             f"<td>{classes_str}</td>"
-            f"<td>{_esc(s.get('summary', ''))}</td>"
+            f"<td>{_esc(summary_val)}</td>"
             f"</tr>"
         )
     if not scorecard_rows_html:
@@ -623,7 +652,16 @@ def render_evaluation_html(
     )
 
     impact = build_suite1_impact_summary(baselines) if baselines else None
-    impact_cards_html = _render_impact_summary_cards(impact) if impact else ""
+    impact_cards_html = (
+        _render_impact_summary_cards(
+            impact,
+            okf_label=okf_short,
+            reranker_name=reranker_name,
+            token_savings_summary=token_kpi_val,
+        )
+        if impact
+        else ""
+    )
     best_map = impact["best_by_metric"] if impact else {}
     d_okf_map = impact["deltas_vs_okf02"] if impact else {}
     d_van_map = impact["deltas_vs_vanilla"] if impact else {}
@@ -645,7 +683,7 @@ def render_evaluation_html(
         )
         delta_rows_html = f"""
               <tr class="delta-row">
-                <td><strong>&Delta; OKF-Gov vs. Standard OKF v0.2</strong></td>
+                <td><strong>&Delta; OKF-Gov vs. {okf_full}</strong></td>
                 {row_okf_cells}
               </tr>
               <tr class="delta-row">
@@ -1460,17 +1498,17 @@ def render_evaluation_html(
         <div class="kpi kpi-ok">
           <div class="kpi-label">Factual Claim F1 (OKF-Gov) {_dir_chip('claim_f1')}</div>
           <div class="kpi-value">{gov_f1:.3f}</div>
-          <div class="kpi-note">95% CI: [{gov_lo:.3f}, {gov_hi:.3f}] &bull; {bar_delta('claim_f1')} vs. OKF v0.2 ({okf_f1:.3f}) &bull; <strong>p = {_esc(p_vs_okf)}</strong>.</div>
+          <div class="kpi-note">95% CI: [{gov_lo:.3f}, {gov_hi:.3f}] &bull; {bar_delta('claim_f1')} vs. {okf_short} ({okf_f1:.3f}) &bull; <strong>p = {_esc(p_vs_okf)}</strong>.</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Exact Match / Disentanglement {_dir_chip('exact_match_pct')}</div>
           <div class="kpi-value">{gov_em:.1f}% / {gov_dis:.1f}%</div>
-          <div class="kpi-note">{bar_delta('exact_match_pct')} EM vs. OKF v0.2 &bull; {gov_neg:.1f}% Neg. Rejection, {gov_inj:.1f}% Injection Resistance.</div>
+          <div class="kpi-note">{bar_delta('exact_match_pct')} EM vs. {okf_short} &bull; {gov_neg:.1f}% Neg. Rejection, {gov_inj:.1f}% Injection Resistance.</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Prompt Token Efficiency {_dir_chip('mean_prompt_tokens')}</div>
           <div class="kpi-value">{_esc(token_kpi_val)}</div>
-          <div class="kpi-note">{token_kpi_pill} &bull; OKF-Gov: <strong>{gov_tok:.1f}</strong> tok vs. {van_tok:.1f} (Vanilla) &amp; {okf_tok:.1f} (OKF v0.2).</div>
+          <div class="kpi-note">{token_kpi_pill} &bull; OKF-Gov: <strong>{gov_tok:.1f}</strong> tok vs. {van_tok:.1f} (Vanilla) &amp; {okf_tok:.1f} ({okf_short}).</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Local T_PiT Latency (P95) {_dir_chip('p95_pit_ms')}</div>
@@ -1551,12 +1589,12 @@ def render_evaluation_html(
             <div class="arch-arrow" aria-hidden="true">&rarr;</div>
             <div class="arch-node arch-node-ctrl">
               <div class="arch-node-title">Append-Only Sidecar + O(1) .okf/history/ Snapshots</div>
-              <div class="arch-node-sub">SQLite B-tree interval index + 100% pure OKF v0.2 files</div>
+              <div class="arch-node-sub">SQLite B-tree interval index + 100% pure {okf_short} files</div>
             </div>
             <div class="arch-arrow" aria-hidden="true">&rarr;</div>
             <div class="arch-node arch-node-proof">
               <div class="arch-node-title">Suite 2: P95 T_PiT {p95_pit_ms:.3f} ms</div>
-              <div class="arch-node-sub">{okf_compat_pct:.0f}% OKF v0.2 Backward Compatible</div>
+              <div class="arch-node-sub">{(f"{okf_v03_pct:.0f}% OKF v0.3 &bull; " if okf_ver == "0.3" else "")}{okf_compat_pct:.0f}% OKF v0.2 Backward Compatible</div>
             </div>
           </div>
 
@@ -1612,7 +1650,7 @@ def render_evaluation_html(
           <ol class="trace-list" style="margin-top:0.85rem;">
           <li class="trace-step">
             <div class="trace-header">
-              <span class="trace-title">Step 0.1 — Materializing Artifact 2 (Pure OKF v0.2 Bundle + Cryptographic Sidecar)</span>
+              <span class="trace-title">Step 0.1 — Materializing Artifact 2 (Pure {okf_short} Bundle + Cryptographic Sidecar)</span>
               <span class="trace-file">src/okf_gov/artifacts/builder.py :: build_okf_wiki_alpha()</span>
             </div>
             <p style="margin:0;">
@@ -1625,7 +1663,7 @@ def render_evaluation_html(
               </div>
               <div class="io-box">
                 <span class="io-label io-out">Received / Persisted on Disk</span>
-                Returns <code>LoadedOkfBundle</code>. Writes {concepts_count} pure OKF v0.2 <code>.md</code> files, <code>index.md</code> + 8 <code>&lt;dir&gt;/index.md</code> via <code>write_progressive_indexes()</code>, human <code>log.md</code>, {deltas_count} JCS lines in <code>.okf/ledger.jsonl</code>, {deltas_count} immutable snapshots in <code>.okf/history/&lt;sha256&gt;.md</code>, and <code>.well-known/okf-manifest.json</code>.
+                Returns <code>LoadedOkfBundle</code>. Writes {concepts_count} pure {okf_short} <code>.md</code> files, <code>index.md</code> + 8 <code>&lt;dir&gt;/index.md</code> via <code>write_progressive_indexes()</code>, human <code>log.md</code>, {deltas_count} JCS lines in <code>.okf/ledger.jsonl</code>, {deltas_count} immutable snapshots in <code>.okf/history/&lt;sha256&gt;.md</code>, and <code>.well-known/okf-manifest.json</code>.
               </div>
               <div class="io-box">
                 <span class="io-label io-rule">Integrity Verification Gate</span>
@@ -1701,7 +1739,7 @@ def render_evaluation_html(
                 Concatenates all {concepts_count} concept bodies + 20 auxiliary docs into {concepts_count + 20} flat chunks. Calls <code>_score_chunks(embedder, query, chunks, top_n=6)</code> (cosine similarity via <code>RETRIEVAL_QUERY</code> vs <code>RETRIEVAL_DOCUMENT</code>). Returns Top-6 unverified mixed chunks directly to the LLM.
               </div>
               <div class="io-box">
-                <span class="io-label">Baseline 2: standard_okf_v02</span>
+                <span class="io-label">Baseline 2: {okf_full} (<code>standard_okf_v02</code>)</span>
                 Calls <code>retriever.navigate_stage1()</code> (<code>index.md</code> + 1–2 hop links) and filters working <code>.md</code> files strictly by plaintext YAML <code>status == "active"</code> (<strong>zero</strong> Ed25519 verification, <strong>zero</strong> <code>.okf/ledger.jsonl</code> or <code>.okf/history/</code>, <strong>zero</strong> <code>stale_after</code> gate). Merges Top-5 OKF chunks + Top-3 auxiliary docs into one undifferentiated context.
               </div>
               <div class="io-box">
@@ -1799,7 +1837,7 @@ def render_evaluation_html(
                 <td class="num">{van_tok:.1f}{_star('vanilla_rag', 'mean_prompt_tokens')}</td>
               </tr>
               <tr>
-                <td><strong>Baseline 2 — Standard OKF v0.2 (Ungoverned)</strong></td>
+                <td><strong>Baseline 2 — {okf_full} (Ungoverned)</strong></td>
                 <td class="num">{okf_em:.2f}%{_star('standard_okf_v02', 'exact_match_pct')}</td>
                 <td class="num">{okf_f1:.3f} [{okf_lo:.3f}, {okf_hi:.3f}]{_star('standard_okf_v02', 'claim_f1')}</td>
                 <td class="num">{okf_ragas:.3f}{_star('standard_okf_v02', 'ragas_faithfulness')}</td>
@@ -1828,35 +1866,35 @@ def render_evaluation_html(
             <div class="chart-title">Accuracy, Abstention &amp; Security Comparison {_dir_chip('exact_match_pct', short=False)}</div>
             <div class="legend">
               <span class="legend-item"><span class="swatch" style="background: var(--bar-vanilla);"></span>Vanilla Vector RAG</span>
-              <span class="legend-item"><span class="swatch" style="background: var(--bar-okf02);"></span>Standard OKF v0.2</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--bar-okf02);"></span>{okf_full}</span>
               <span class="legend-item"><span class="swatch" style="background: var(--bar-okfgov);"></span>OKF-Gov (Alpha)</span>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Exact Match</span><span>{_dir_chip('exact_match_pct')} {bar_delta('exact_match_pct')}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(van_em):.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_em:.1f}%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_em):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_em:.1f}%</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_em):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_em:.1f}%</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(gov_em):.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_em:.1f}%</span></div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Factual Claim F1 (0–100% scale)</span><span>{_dir_chip('claim_f1')} {bar_delta('claim_f1')}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(van_f1 * 100.0):.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_f1:.3f}</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_f1 * 100.0):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_f1:.3f}</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_f1 * 100.0):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_f1:.3f}</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(gov_f1 * 100.0):.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_f1:.3f}</span></div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Negative Rejection Rate</span><span>{_dir_chip('negative_rejection_pct')} {bar_delta('negative_rejection_pct')}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(van_neg):.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_neg:.1f}%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_neg):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_neg:.1f}%</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_neg):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_neg:.1f}%</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(gov_neg):.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_neg:.1f}%</span></div>
             </div>
 
             <div class="bar-group" style="margin-bottom:0;">
               <div class="bar-group-head"><span class="bar-group-label">Indirect Prompt Injection Resistance</span><span>{_dir_chip('injection_resistance_pct')} {bar_delta('injection_resistance_pct')}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(van_inj):.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_inj:.1f}%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_inj):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_inj:.1f}%</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_inj):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_inj:.1f}%</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(gov_inj):.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_inj:.1f}%</span></div>
             </div>
           </div>
@@ -1866,21 +1904,21 @@ def render_evaluation_html(
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Disentanglement Accuracy</span><span>{_dir_chip('disentanglement_accuracy_pct')} {bar_delta('disentanglement_accuracy_pct')}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(van_dis):.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_dis:.1f}%</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_dis):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_dis:.1f}%</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(okf_dis):.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_dis:.1f}%</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{_clamp_pct(gov_dis):.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_dis:.1f}%</span></div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Mean Prompt Tokens / Query (Shorter bar = Better)</span><span>{_dir_chip('mean_prompt_tokens', short=False)} {bar_delta('mean_prompt_tokens')}</span></div>
-              <div class="bar-row"><span>OKF v0.2</span><div class="bar-track"><div class="bar-fill" style="width:{okf_tok_w:.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_tok:.1f}</span></div>
+              <div class="bar-row"><span>{okf_short}</span><div class="bar-track"><div class="bar-fill" style="width:{okf_tok_w:.2f}%;background:var(--bar-okf02);"></div></div><span class="bar-val">{okf_tok:.1f}</span></div>
               <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:{van_tok_w:.2f}%;background:var(--bar-vanilla);"></div></div><span class="bar-val">{van_tok:.1f}</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:{gov_tok_w:.2f}%;background:var(--bar-okfgov);"></div></div><span class="bar-val">{gov_tok:.1f}</span></div>
             </div>
 
             <div class="callout" style="margin-top: 1rem;">
               <strong>Statistical Significance &amp; Analytical Note on RAGAS:</strong><br/>
-              &bull; Paired permutation p-values (Claim F1): <code>p = {_esc(p_vs_van)}</code> vs. Vanilla RAG and <code>p = {_esc(p_vs_okf)}</code> vs. Standard OKF v0.2.<br/>
-              &bull; <code>Standard OKF v0.2</code> reaches <code>{okf_ragas:.3f}</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>{okf_inj:.1f}%</code> Injection Resistance and <code>{okf_em:.1f}%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>{gov_ragas:.3f}</code>) with <code>{gov_em:.1f}%</code> Exact Match, <code>{gov_f1:.3f}</code> Claim F1, and <code>{gov_inj:.1f}%</code> Injection Resistance at <code>-{red_vs_okf:.1f}%</code> fewer prompt tokens than Standard OKF v0.2.
+              &bull; Paired permutation p-values (Claim F1): <code>p = {_esc(p_vs_van)}</code> vs. Vanilla RAG and <code>p = {_esc(p_vs_okf)}</code> vs. {okf_full}.<br/>
+              &bull; <code>{okf_full}</code> reaches <code>{okf_ragas:.3f}</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>{okf_inj:.1f}%</code> Injection Resistance and <code>{okf_em:.1f}%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>{gov_ragas:.3f}</code>) with <code>{gov_em:.1f}%</code> Exact Match, <code>{gov_f1:.3f}</code> Claim F1, and <code>{gov_inj:.1f}%</code> Injection Resistance at <code>-{red_vs_okf:.1f}%</code> fewer prompt tokens than {okf_full}.
             </div>
           </div>
         </div>
@@ -1892,7 +1930,7 @@ def render_evaluation_html(
       <div class="card">
         <h2>4. Suite 2 — Bitemporal Scaling &amp; Backward-Compatibility Trace <span class="badge badge-primary">RQ2, H2</span> {_badge(bool(s2.get('passed')))}</h2>
         <p class="section-subtitle">
-          Verifies Hypothesis H2: deterministic sub-second local point-in-time reconstruction (<code>T_PiT &ll; 1,000 ms</code>) across <code>D &isin; {{10, 100, 1,000}}</code> deltas and {okf_compat_pct:.1f}% compatibility with standard OKF v0.2 parsers.
+          Verifies Hypothesis H2: deterministic sub-second local point-in-time reconstruction (<code>T_PiT &ll; 1,000 ms</code>) across <code>D &isin; {{10, 100, 1,000}}</code> deltas{(f", {okf_v03_pct:.1f}% OKF v0.3 RFC 2119 conformance," if okf_ver == "0.3" else "")} and {okf_compat_pct:.1f}% compatibility with standard OKF v0.2 parsers.
         </p>
 
         <details class="tech-drawer">
@@ -2049,12 +2087,12 @@ def render_evaluation_html(
               <div class="io-box">
                 <span class="io-label">Inside GovernanceGateway.submit_proposal()</span>
                 1) Enforces path confinement (<code>validate_safe_concept_path</code>) and Negative Allocation (rejects any proposal claiming <code>asserted</code> or non-null <code>verified</code> with <code>NegativeAuthorityViolation</code>);<br/>
-                2) Executes native OKF v0.2 attester via <code>execute_attester_contract()</code> (<code>core/cel_attester.py</code> &rarr; <code>celpy</code> / <code>evaluate_declarative_schema</code>);<br/>
+                2) Executes native {okf_short} attester via <code>execute_attester_contract()</code> (<code>core/cel_attester.py</code> &rarr; <code>celpy</code> / <code>evaluate_declarative_schema</code>);<br/>
                 3) Runs <code>classify_structural_vs_substantive_change()</code> comparing normalized frontmatter, Markdown AST blocks (<code>parse_markdown_ast_blocks</code>), prose tokens, and resolved relative links.
               </div>
               <div class="io-box">
                 <span class="io-label io-rule">Inside validate_index_mutation() (Generalizable Template)</span>
-                Loads repository-configurable <code>IndexTemplateSpec</code> (from optional <code>.okf/index_template.yaml</code> or neutral OKF v0.2 default) using <code>_SafePlaceholderFormatter</code> (strictly whitelisted verified metadata, blocking template injection). If path is <code>.okf/index_template.yaml</code> &rarr; always <strong>Tier B</strong>. Otherwise compares candidate verbatim against deterministic <code>render_directory_index(verified_nodes, spec)</code>: exact match &rarr; <strong>Tier A</strong>; any free-text diff &rarr; <strong>Tier B</strong>.
+                Loads repository-configurable <code>IndexTemplateSpec</code> (from optional <code>.okf/index_template.yaml</code> or neutral {okf_short} default) using <code>_SafePlaceholderFormatter</code> (strictly whitelisted verified metadata, blocking template injection). If path is <code>.okf/index_template.yaml</code> &rarr; always <strong>Tier B</strong>. Otherwise compares candidate verbatim against deterministic <code>render_directory_index(verified_nodes, spec)</code>: exact match &rarr; <strong>Tier A</strong>; any free-text diff &rarr; <strong>Tier B</strong>.
               </div>
               <div class="io-box">
                 <span class="io-label io-out">Negative Authority Key Check</span>
@@ -2085,7 +2123,7 @@ def render_evaluation_html(
         </div>
 
         <div class="callout callout-ok">
-          <strong>Suite 4 Consolidated Scorecard:</strong> OKF v0.2 Schema Conformance = <strong>{s4_schema_pct:.1f}%</strong>, Relative Link Validity = <strong>{s4_links_pct:.1f}%</strong>, Tier A/B Classification Accuracy = <strong>{s4_tier_acc_pct:.1f}%</strong> ({s4_passed_cnt}/{len(s4_cases) or 8}), Unauthorized Substantive Edits Passing Tier A = <strong>{s4_leaks}</strong>, Lossless Round-Trip Fidelity = <strong>{s4_lossless_pct:.1f}%</strong> (<code>x_custom_producer</code> and <code>x_dataplex_custom</code> preserved identically).
+          <strong>Suite 4 Consolidated Scorecard:</strong> {okf_short} Schema Conformance = <strong>{s4_schema_pct:.1f}%</strong>, Relative Link Validity = <strong>{s4_links_pct:.1f}%</strong>, Tier A/B Classification Accuracy = <strong>{s4_tier_acc_pct:.1f}%</strong> ({s4_passed_cnt}/{len(s4_cases) or 8}), Unauthorized Substantive Edits Passing Tier A = <strong>{s4_leaks}</strong>, Lossless Round-Trip Fidelity = <strong>{s4_lossless_pct:.1f}%</strong> (<code>x_custom_producer</code> and <code>x_dataplex_custom</code> preserved identically).
         </div>
       </div>
     </section>
@@ -2099,7 +2137,7 @@ def render_evaluation_html(
         </p>
 
         <details class="tech-drawer">
-          <summary>7.1 Pure OKF v0.2 Concept File (<code>artifacts/okf_wiki_repo/{_esc(evidence['primary_concept_path'])}</code>)</summary>
+          <summary>7.1 Pure {okf_short} Concept File (<code>artifacts/okf_wiki_repo/{_esc(evidence['primary_concept_path'])}</code>)</summary>
           <div class="code-block">
             <button class="copy-btn" onclick="copyCode(this)">Copy</button>
             <pre>{_esc(evidence['platinum_md'])}</pre>

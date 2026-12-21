@@ -120,6 +120,89 @@ class PromptGuardProviderType(str, Enum):
     LOCAL_HEURISTIC = "local_heuristic"
 
 
+class DecisionProviderType(str, Enum):
+    """Supported typed decision / classification backends (Passes 1, 2, and 3)."""
+
+    VERTEX_DECISIONS = "vertex_decisions"
+    OPENAI_COMPATIBLE_DECISION = "openai_compatible_decision"
+    HTTP_WEBHOOK_DECISION = "http_webhook_decision"
+    DISABLED = "disabled"
+
+
+class VertexDecisionsConfig(BaseModel):
+    """Google Cloud Agents Platform / Vertex AI Decisions API configuration."""
+
+    location: str = "global"
+    model: str = ""
+    timeout_seconds: float = 20.0
+
+
+class OpenAICompatibleDecisionConfig(BaseModel):
+    """OpenAI-compatible structured JSON decision classifier (Ollama / vLLM / LM Studio / etc.)."""
+
+    base_url: str = "http://127.0.0.1:11434/v1"
+    api_key_env: str = "DECISION_API_KEY"
+    model: str = ""
+    timeout_seconds: float = 30.0
+
+
+class HttpWebhookDecisionConfig(BaseModel):
+    """Custom HTTP JSON decision, NLI, or Cross-Encoder webhook configuration."""
+
+    url: str = ""
+    api_key_env: str = "DECISION_WEBHOOK_KEY"
+    auth_header: str = "Authorization"
+    auth_scheme: str = "Bearer"
+    timeout_seconds: float = 20.0
+
+
+class DecisionConfig(BaseModel):
+    """Pluggable decision / classification provider configuration."""
+
+    enabled: bool = True
+    provider: DecisionProviderType = DecisionProviderType.VERTEX_DECISIONS
+    tau_rr: float = Field(default=0.50, ge=0.0, le=1.0)
+    vertex_decisions: VertexDecisionsConfig = Field(default_factory=VertexDecisionsConfig)
+    openai_compatible: OpenAICompatibleDecisionConfig = Field(
+        default_factory=OpenAICompatibleDecisionConfig
+    )
+    http_webhook: HttpWebhookDecisionConfig = Field(default_factory=HttpWebhookDecisionConfig)
+
+    @field_validator("provider", mode="before")
+    @classmethod
+    def _normalize_decision_provider(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            norm = value.strip().lower().replace("-", "_")
+            if norm in (
+                "vertex",
+                "vertex_decisions",
+                "gemini_decisions",
+                "decisions_api",
+                "agents_platform",
+            ):
+                return DecisionProviderType.VERTEX_DECISIONS.value
+            if norm in (
+                "openai",
+                "openai_compatible",
+                "openai_compatible_decision",
+                "local",
+                "ollama",
+                "vllm",
+            ):
+                return DecisionProviderType.OPENAI_COMPATIBLE_DECISION.value
+            if norm in (
+                "webhook",
+                "http_webhook",
+                "http_webhook_decision",
+                "cross_encoder",
+                "nli_http",
+            ):
+                return DecisionProviderType.HTTP_WEBHOOK_DECISION.value
+            if norm in ("disabled", "none", "off"):
+                return DecisionProviderType.DISABLED.value
+        return value
+
+
 class GoogleModelArmorConfig(BaseModel):
     """Google Cloud Model Armor REST API configuration."""
 
@@ -218,6 +301,16 @@ class LlmRuntimeConfig(BaseModel):
     default_mode: LlmExecutionMode = LlmExecutionMode.LIVE
     live_provider: LiveLlmProvider = LiveLlmProvider.AGENTS_PLATFORM
     model: str = ""
+    architect_model: str | None = None
+    reranker_model: str | None = None
+    synthesis_model: str | None = None
+    synthesis_thinking_budget: int | None = None
+    synthesis_thinking_level: str | None = None
+    decision_model: str | None = None
+    decisions_enabled: bool = True
+    decisions_location: str = "global"
+    decisions_tau_rr: float = Field(default=0.50, ge=0.0, le=1.0)
+    decision: DecisionConfig = Field(default_factory=DecisionConfig)
     available_models: list[str] = Field(default_factory=list)
     embedding_model: str = ""
     available_embedding_models: list[str] = Field(default_factory=list)
@@ -251,6 +344,82 @@ class LlmRuntimeConfig(BaseModel):
             if norm in ("deterministic", "offline", "false", "0", "no"):
                 return LlmExecutionMode.DETERMINISTIC.value
         return value
+
+    @property
+    def resolved_architect_model(self) -> str:
+        cand = (self.architect_model or "").strip()
+        return cand or self.model
+
+    @property
+    def resolved_reranker_model(self) -> str:
+        cand = (self.reranker_model or "").strip()
+        return cand or self.resolved_architect_model
+
+    @property
+    def resolved_synthesis_model(self) -> str:
+        cand = (self.synthesis_model or "").strip()
+        return cand or self.resolved_architect_model
+
+    @property
+    def resolved_decision_enabled(self) -> bool:
+        return bool(
+            self.decisions_enabled
+            and self.decision.enabled
+            and self.decision.provider != DecisionProviderType.DISABLED
+        )
+
+    @property
+    def resolved_decision_provider(self) -> str:
+        if not self.resolved_decision_enabled:
+            return DecisionProviderType.DISABLED.value
+        return self.decision.provider.value
+
+    @property
+    def resolved_decision_model(self) -> str:
+        prov = self.decision.provider
+        if prov == DecisionProviderType.VERTEX_DECISIONS:
+            cand = (self.decision.vertex_decisions.model or "").strip()
+            if cand:
+                return cand
+        elif prov == DecisionProviderType.OPENAI_COMPATIBLE_DECISION:
+            cand = (self.decision.openai_compatible.model or "").strip()
+            if cand:
+                return cand
+        return (self.decision_model or "").strip()
+
+    @property
+    def resolved_decisions_location(self) -> str:
+        legacy = (self.decisions_location or "").strip().lower()
+        nested = (self.decision.vertex_decisions.location or "").strip().lower()
+        if legacy and legacy != "global" and (not nested or nested == "global"):
+            return legacy
+        return nested or legacy or "global"
+
+    @property
+    def resolved_decisions_tau_rr(self) -> float:
+        if self.decisions_tau_rr != 0.50:
+            return self.decisions_tau_rr
+        return self.decision.tau_rr
+
+    @property
+    def is_decision_provider_active(self) -> bool:
+        if not self.resolved_decision_enabled:
+            return False
+        prov = self.decision.provider
+        if prov == DecisionProviderType.VERTEX_DECISIONS:
+            # Keep returning True whenever a model is configured so monkeypatched unit tests trigger Pass 1/2/3.
+            return bool(self.resolved_decision_model)
+        if prov == DecisionProviderType.OPENAI_COMPATIBLE_DECISION:
+            return bool(
+                self.decision.openai_compatible.base_url.strip()
+                and (
+                    self.decision.openai_compatible.model.strip()
+                    or self.resolved_decision_model
+                )
+            )
+        if prov == DecisionProviderType.HTTP_WEBHOOK_DECISION:
+            return bool(self.decision.http_webhook.url.strip())
+        return False
 
     @property
     def resolved_embedding_cache_path(self) -> Path:

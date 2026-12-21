@@ -28,7 +28,9 @@ from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
 from okf_gov.api.architecture_sandbox import (
     ArchitectureSandboxStore,
+    DEFAULT_SANDBOX_CACHE_DIR,
     MAX_SANDBOX_FILES,
+    analyze_sandbox_bundle_plan,
     build_sandbox_session,
     read_sandbox_file,
     run_sandbox_search,
@@ -88,6 +90,10 @@ from okf_gov.core.profile import (
     load_benchmark_profile,
     normalize_profile_slug,
     resolve_benchmark_profile_by_id,
+)
+from okf_gov.core.decision_provider import (
+    list_registered_decision_providers,
+    resolve_decision_provider,
 )
 from okf_gov.core.prompt_guard import (
     list_registered_prompt_guard_providers,
@@ -286,6 +292,8 @@ class ArchitectureSandboxSearchRequest(BaseModel):
     inject_prompt_attack: bool = False
     simulate_tamper: bool = False
     prefer_live: bool = False
+    expected_facts: list[str] = Field(default_factory=list)
+    baselines: list[str] | None = None
 
 
 class LiveFeedbackRequest(BaseModel):
@@ -324,6 +332,15 @@ class BatchKbImportItem(BaseModel):
     title: str | None = Field(default=None, max_length=256)
     concept_type: str | None = Field(default=None, max_length=128)
     rationale: str | None = Field(default=None, max_length=1_000)
+    effective_from: str | None = Field(default=None, max_length=64)
+    stale_after: str | None = Field(default=None, max_length=64)
+    author: str | None = Field(default=None, max_length=256)
+    tags: list[str] | None = None
+    source_url: str | None = Field(default=None, max_length=512)
+    source_title: str | None = Field(default=None, max_length=256)
+    status: str | None = Field(default=None, max_length=32)
+    superseded_by: str | None = Field(default=None, max_length=256)
+    custom_metadata: dict[str, Any] | None = None
 
 
 class BatchKbImportRequest(BaseModel):
@@ -332,6 +349,9 @@ class BatchKbImportRequest(BaseModel):
     prefer_live: bool = False
     model_name: str | None = Field(default=None, max_length=160)
     default_domain_dir: str = Field(default="concepts", min_length=1, max_length=64)
+    bundle_metadata: dict[str, Any] | None = None
+    split_by_topics: bool = False
+    max_concept_tokens: int = Field(default=900, ge=250, le=4000)
 
 
 class StewardRejectRequest(BaseModel):
@@ -661,7 +681,12 @@ def create_app(
         return ok, errs
 
     _reset_state()
-    arch_sandbox_store = ArchitectureSandboxStore()
+    sandbox_persist_dir = (
+        DEFAULT_SANDBOX_CACHE_DIR
+        if artifacts_dir.resolve() == DEFAULT_ARTIFACTS_DIR.resolve()
+        else (artifacts_dir.parent / ".okf_cache" / "architecture_sandboxes")
+    )
+    arch_sandbox_store = ArchitectureSandboxStore(persist_dir=sandbox_persist_dir)
 
     @application.get("/api/health")
     def health(request: Request) -> dict[str, Any]:
@@ -706,6 +731,7 @@ def create_app(
         default_tau = utc_now_iso()
         historical_tau = (prof.historical_tau if (matches_profile and prof.historical_tau) else utc_now_iso())
         active_guard = resolve_prompt_guard(prefer_live=True, config=llm_cfg, use_cache=False)
+        active_decision = resolve_decision_provider(config=llm_cfg)
         return {
             "status": "ok",
             "version": "0.4.0-alpha",
@@ -768,6 +794,20 @@ def create_app(
                 "default_mode": llm_cfg.default_mode.value,
                 "live_provider": llm_cfg.live_provider.value,
                 "model": llm_cfg.model,
+                "architect_model": llm_cfg.resolved_architect_model,
+                "reranker_model": llm_cfg.resolved_reranker_model,
+                "synthesis_model": llm_cfg.resolved_synthesis_model,
+                "decision_model": llm_cfg.resolved_decision_model,
+                "decisions_enabled": llm_cfg.is_decision_provider_active,
+                "decision_provider": {
+                    "enabled": llm_cfg.is_decision_provider_active,
+                    "provider": active_decision.provider_id,
+                    "provider_label": active_decision.provider_label,
+                    "short_label": active_decision.short_label,
+                    "target": active_decision.target_description,
+                    "tau_rr": llm_cfg.resolved_decisions_tau_rr,
+                    "available_providers": list_registered_decision_providers(),
+                },
                 "available_models": llm_cfg.available_models,
                 "embedding_model": llm_cfg.embedding_model,
                 "available_embedding_models": llm_cfg.available_embedding_models,
@@ -1619,7 +1659,16 @@ def create_app(
             eval_lock.release()
 
     @application.get("/api/report/html")
-    def get_evaluation_report_html() -> FileResponse:
+    def get_evaluation_report_html(profile_id: str | None = None) -> FileResponse:
+        target_pid = (profile_id or "").strip()
+        if target_pid and target_pid not in ("enterprise-credit-alpha", "enterprise-credit-alpha__v2"):
+            iso_dir = artifacts_dir / "profiles" / normalize_profile_slug(target_pid)
+            iso_html = iso_dir / "evaluation_report.html"
+            if iso_html.exists():
+                return FileResponse(iso_html, media_type="text/html")
+            if (iso_dir / "benchmark_report.json").exists():
+                write_evaluation_html_report(iso_dir)
+                return FileResponse(iso_html, media_type="text/html")
         report_html = artifacts_dir / "evaluation_report.html"
         if not report_html.exists():
             write_evaluation_html_report(artifacts_dir)
@@ -1811,6 +1860,16 @@ def create_app(
             bundle = state["bundle"]
             repo_cfg: OkfRepositoryConfig = state["repo_config"]
             docs = [item.model_dump() for item in req.documents]
+            if req.bundle_metadata:
+                bm = req.bundle_metadata
+                for d in docs:
+                    for key in ("effective_from", "stale_after", "author", "source_url", "source_title", "status", "superseded_by"):
+                        if not d.get(key) and bm.get(key):
+                            d[key] = bm[key]
+                    if bm.get("tags"):
+                        d["tags"] = list(dict.fromkeys([*(bm["tags"] or []), *(d.get("tags") or [])]))
+                    if bm.get("custom_metadata"):
+                        d["custom_metadata"] = {**(bm["custom_metadata"] or {}), **(d.get("custom_metadata") or {})}
             summary = await import_kb_documents_async(
                 docs,
                 gateway=gateway,
@@ -2636,11 +2695,89 @@ def create_app(
             "lines": sliced,
         }
 
+    @application.post("/api/architecture/sandbox/analyze")
+    async def analyze_architecture_sandbox(
+        files: list[UploadFile] = File(...),
+        file_domains: str = Form("{}"),
+        bundle_metadata: str = Form("{}"),
+        file_metadata: str = Form("{}"),
+        split_by_headings: bool = Form(True),
+        use_llm_structuring: bool = Form(False),
+        max_concept_tokens: int = Form(900),
+        target_concept_tokens: int = Form(550),
+        architect_model: str = Form(""),
+        use_embeddings_clustering: bool = Form(True),
+    ) -> dict[str, Any]:
+        """Analyze uploaded files for topic separation, date inference, and token size limits (dry-run preview)."""
+        if not files:
+            raise HTTPException(status_code=422, detail="At least one file is required.")
+        if len(files) > MAX_SANDBOX_FILES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Maximum {MAX_SANDBOX_FILES} files allowed per sandbox analysis.",
+            )
+        try:
+            domain_map = json.loads(file_domains or "{}")
+            b_meta = json.loads(bundle_metadata or "{}")
+            f_meta = json.loads(file_metadata or "{}")
+            if not isinstance(domain_map, dict):
+                domain_map = {}
+            if not isinstance(b_meta, dict):
+                b_meta = {}
+            if not isinstance(f_meta, dict):
+                f_meta = {}
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid metadata JSON: {exc}") from exc
+
+        payload: list[dict[str, Any]] = []
+        for up in files:
+            fname = (up.filename or "document.md").replace("\\", "/").lstrip("/")
+            raw_bytes = await up.read()
+            raw_override = domain_map.get(fname) or domain_map.get(Path(fname).name)
+            cleaned_override = str(raw_override).strip() if raw_override else ""
+            if cleaned_override.lower() == "auto":
+                cleaned_override = ""
+            payload.append(
+                {
+                    "filename": fname,
+                    "raw_bytes": raw_bytes,
+                    "domain_override": cleaned_override or None,
+                }
+            )
+        try:
+            return await analyze_sandbox_bundle_plan(
+                payload,
+                split_by_headings=split_by_headings,
+                use_llm_structuring=use_llm_structuring,
+                bundle_metadata=b_meta or None,
+                file_metadata=f_meta or None,
+                max_concept_tokens=max_concept_tokens,
+                target_concept_tokens=target_concept_tokens,
+                architect_model=architect_model.strip() or None,
+                use_embeddings_clustering=use_embeddings_clustering,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
     @application.post("/api/architecture/sandbox/build")
     async def build_architecture_sandbox(
         files: list[UploadFile] = File(...),
         file_domains: str = Form("{}"),
         focus_index: int = Form(0),
+        split_by_headings: bool = Form(False),
+        use_llm_structuring: bool = Form(False),
+        custom_query: str = Form(""),
+        bundle_metadata: str = Form("{}"),
+        file_metadata: str = Form("{}"),
+        concept_overrides: str = Form("{}"),
+        max_concept_tokens: int = Form(900),
+        target_concept_tokens: int = Form(550),
+        excluded_concept_ids: str = Form("[]"),
+        architect_model: str = Form(""),
+        auto_drop_empty: bool = Form(True),
+        use_embeddings_clustering: bool = Form(True),
     ) -> dict[str, Any]:
         """Build an isolated ephemeral OKF v0.3 bundle from uploaded .pdf/.md/.txt files."""
         if not files:
@@ -2652,21 +2789,36 @@ def create_app(
             )
         try:
             domain_map = json.loads(file_domains or "{}")
+            b_meta = json.loads(bundle_metadata or "{}")
+            f_meta = json.loads(file_metadata or "{}")
+            c_ovr = json.loads(concept_overrides or "{}")
+            excl_ids = json.loads(excluded_concept_ids or "[]")
             if not isinstance(domain_map, dict):
                 domain_map = {}
-        except Exception:
-            domain_map = {}
+            if not isinstance(b_meta, dict):
+                b_meta = {}
+            if not isinstance(f_meta, dict):
+                f_meta = {}
+            if not isinstance(c_ovr, (dict, list)):
+                c_ovr = {}
+            if not isinstance(excl_ids, list):
+                excl_ids = []
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid metadata JSON: {exc}") from exc
 
         payload: list[dict[str, Any]] = []
         for up in files:
             fname = (up.filename or "document.md").replace("\\", "/").lstrip("/")
             raw_bytes = await up.read()
-            domain_override = domain_map.get(fname) or domain_map.get(Path(fname).name)
+            raw_override = domain_map.get(fname) or domain_map.get(Path(fname).name)
+            cleaned_override = str(raw_override).strip() if raw_override else ""
+            if cleaned_override.lower() == "auto":
+                cleaned_override = ""
             payload.append(
                 {
                     "filename": fname,
                     "raw_bytes": raw_bytes,
-                    "domain_override": str(domain_override).strip() if domain_override else None,
+                    "domain_override": cleaned_override or None,
                 }
             )
         try:
@@ -2674,6 +2826,18 @@ def create_app(
                 arch_sandbox_store,
                 payload,
                 focus_index=focus_index,
+                split_by_headings=split_by_headings,
+                use_llm_structuring=use_llm_structuring,
+                custom_query=custom_query.strip() or None,
+                bundle_metadata=b_meta or None,
+                file_metadata=f_meta or None,
+                concept_overrides=c_ovr or None,
+                max_concept_tokens=max_concept_tokens,
+                target_concept_tokens=target_concept_tokens,
+                excluded_concept_ids=[str(x).strip() for x in excl_ids if str(x).strip()],
+                architect_model=architect_model.strip() or None,
+                auto_drop_empty=auto_drop_empty,
+                use_embeddings_clustering=use_embeddings_clustering,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -2713,12 +2877,22 @@ def create_app(
                 inject_prompt_attack=req.inject_prompt_attack,
                 simulate_tamper=req.simulate_tamper,
                 prefer_live=req.prefer_live,
+                expected_facts=req.expected_facts,
+                baselines=req.baselines,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if ui_dir.exists():
         application.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")
+
+        @application.get("/favicon.ico", include_in_schema=False)
+        def favicon() -> FileResponse:
+            return FileResponse(
+                ui_dir / "favicon.ico",
+                media_type="image/x-icon",
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
 
         @application.get("/")
         def index() -> FileResponse:

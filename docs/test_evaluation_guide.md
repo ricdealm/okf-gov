@@ -8,7 +8,7 @@ This guide documents the **Four-Suite Empirical Evaluation Protocol** (Table 3 a
 All three retrieval baselines run over identical underlying LLM, embedding, and corpus fixtures (driven by immutable versioned profiles such as [`config/profiles/enterprise_credit_alpha__v2.yaml`](file:///Users/ricdealm/github/okf-gov/config/profiles/enterprise_credit_alpha__v2.yaml)):
 1. **Baseline 1 — Vanilla Vector RAG (`vanilla_rag`):** Flat chunking and dense vector retrieval over the mixed enterprise + auxiliary/adversarial corpus without structural hierarchy or governance metadata.
 2. **Baseline 2 — Standard OKF Ungoverned (`standard_okf_v02`):** Uses OKF v0.2/v0.3 Markdown structure, `index.md` progressive disclosure, 1–2 hop §6.2 Markdown links, declarative `status` (`stable`/`active`/`deprecated`), `superseded_by`, and unverified declarative Trust Tiers, **without** Ed25519 ledger verification, `.okf/ledger.jsonl`/`.okf/history/` bitemporal snapshots, anti-frontmatter-stripping protection, or Compartment A/B source disentanglement.
-3. **System — OKF-Gov (`okf_gov`):** Full three-stage deterministic pipeline with §6.2 path resolution (`core/paths.py`), fail-closed 5-condition gate $I_{\text{valid}}(v, \tau)$, cycle-safe `superseded_by` forwarding (up to 5 hops), cryptographically bound Trust Tiers (`human-reviewed`, `machine-confirmed`, `unverified`), non-censorship Compartment A/B disentanglement, bidirectional `PromptGuardProvider` (Google Cloud Model Armor or interchangeable alternative), and pluggable Stage 3 re-ranking (`AgentsPlatformBatchReranker`).
+3. **System — OKF-Gov (`okf_gov`):** Full three-stage zero-lexical-hardcoding pipeline with §6.2 path resolution (`core/paths.py`), ephemeral sliding chunks + pure-math BM25+/4-gram recall, fail-closed 5-condition gate $I_{\text{valid}}(v, \tau)$, cycle-safe `superseded_by` forwarding (up to 5 hops), cryptographically bound Trust Tiers (`human-reviewed`, `machine-confirmed`, `unverified`), non-censorship Compartment A/B disentanglement (delimited Markdown blocks + Pass 3 `DecisionProvider`), bidirectional `PromptGuardProvider`, and pluggable Stage 3 `DecisionProvider` / `CandidateReranker` chain (`vertex_decisions` -> `AgentsPlatformBatchReranker` -> `HybridEmbeddingBm25Reranker` -> offline fallback). All named models in `config/llm_config.yaml` are illustrative reference instantiations; recalibrate `tau_rr` whenever swapping decision backends.
 
 ---
 
@@ -45,8 +45,8 @@ All three retrieval baselines run over identical underlying LLM, embedding, and 
 ## 4. Running Automated Tests & Benchmarks
 
 ```bash
-# 1. Full automated test suite (59 tests: 57 offline/unit pass; 2 live-cloud integration tests run when ADC/Model Armor env is configured)
-.venv/bin/pytest -vv
+# 1. Full automated test suite (offline/unit tests run without cloud credentials; live-cloud integration tests run when ADC/Model Armor env is configured)
+.venv/bin/pytest tests/ --ignore=tests/test_live_cloud_integration.py -q
 
 # 2. Strict cryptographic working-tree audit & OKF v0.3 RFC 2119 conformance lint
 .venv/bin/python -m okf_gov.cli verify --target artifacts/okf_wiki_repo --strict-working-tree
@@ -55,12 +55,24 @@ All three retrieval baselines run over identical underlying LLM, embedding, and 
 # 3. Deterministic offline smoke benchmark (Suites 1–4, zero cloud RPCs)
 .venv/bin/python -m okf_gov.evaluation.benchmark --offline
 
-# 4. Live cloud Four-Suite benchmark on immutable v2 OKF v0.3 profile (writes artifacts/benchmark_report.{json,md} & evaluation_report.html)
+# 4. Live cloud Four-Suite benchmark — Benchmark 1 (Structured EN, immutable v2 OKF v0.3 profile)
 .venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/enterprise_credit_alpha__v2.yaml
+
+# 5. Live cloud Four-Suite benchmark — Benchmark 2 (Open-Text pt-BR, 18 real Google Cloud AI Newsletters, auto-isolated output)
+.venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/google_cloud_ai_newsletter_ptbr__v1.yaml
 ```
 
+### Two Official Benchmark Paradigms (Side by Side)
+
+| Benchmark Family | Language & Corpus Type | Concepts / Queries | Padding | Statistical Tier | Isolated Output Dir |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **`enterprise-credit-alpha__v2`** | English (`en`) — structured corporate credit policies & numeric covenants | `80` / `80` | Enabled (`domain_specs`) | `preprint_grade` | `artifacts/` |
+| **`google-cloud-ai-newsletter-ptbr__v1`** | Portuguese (`pt-BR`) — 18 real open-text newsletters (271 launches, Jul–Dec 2026) with 4 genuine `v1 → v2/v3/v4` chains | `86` / `58` | Disabled (`0` synthetic padding) | `preprint_grade` | `artifacts/profiles/google-cloud-ai-newsletter-ptbr__v1/` |
+
+Both benchmarks share the **same language-agnostic runtime** (pure-math BM25+/4-gram recall, batch date-order inference, structural locale-agnostic number normalization, and pluggable `DecisionProvider` for read-path classification and live semantic metric checks).
+
 ### Reference Live Benchmark Results (`v5.0` — `enterprise-credit-alpha__v2`, `2026-12-16T20:54:42Z`)
-Evaluated on Vertex AI / Gemini Enterprise Agent Platform (`gemini-4-hydrogen`, `gemini-embedding-2 [384d]`, `agents_platform_batch_reranker`, Google Cloud Model Armor):
+Evaluated on Vertex AI / Gemini Enterprise Agent Platform (**illustrative reference instantiation:** `gemini-4-hydrogen`, `gemini-embedding-2 [384d]`, `agents_platform_batch_reranker`, Google Cloud Model Armor — swappable with any `SemanticEmbedder`, `DecisionProvider`, `CandidateReranker`, LLM, or `PromptGuardProvider`):
 
 | Suite / Comparison | Key Observed Metrics (`v5.0` Live) |
 | :--- | :--- |

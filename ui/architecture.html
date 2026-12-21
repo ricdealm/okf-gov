@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OKF-Gov Architecture Mindmap &amp; Step-by-Step Visual Debugger</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <!-- INLINE_CSS_PLACEHOLDER -->
-  <link rel="stylesheet" href="/ui/architecture.css?v=20261219v1">
+  <link rel="stylesheet" href="/ui/architecture.css?v=20261219v2">
 </head>
 <body data-density="guided" data-lang="en">
   <header class="arch-topbar">
@@ -148,6 +149,13 @@
         </div>
 
         <datalist id="okf-domain-suggestions">
+          <option value="auto"></option>
+          <option value="models"></option>
+          <option value="agents"></option>
+          <option value="enterprise_app"></option>
+          <option value="releases"></option>
+          <option value="security"></option>
+          <option value="governance"></option>
           <option value="policies"></option>
           <option value="risk"></option>
           <option value="compliance"></option>
@@ -162,12 +170,101 @@
           <div id="staged-files-list" class="staged-files-list"></div>
         </div>
 
+        <div class="upload-options-row" style="display:flex; flex-direction:column; gap:0.45rem;">
+          <label class="stress-chk server-only">
+            <input id="upload-llm-structuring-chk" type="checkbox" checked>
+            <span id="lbl-upload-llm-structuring">Use Live LLM Semantic Architect to organize subfolders &amp; atomic concepts (lossless block grouping, falls back to deterministic offline)</span>
+          </label>
+          <div id="upload-architect-row" class="sim-facts-row server-only" style="margin-top:0.1rem; flex-wrap:wrap; gap:0.5rem;">
+            <label id="lbl-upload-architect-model" for="meta-architect-model" class="ribbon-label" style="white-space:nowrap;">Architect LLM:</label>
+            <select id="meta-architect-model" class="arch-btn arch-btn-sm"></select>
+            <label class="stress-chk" style="margin-left:0.3rem;">
+              <input id="upload-embeddings-cluster-chk" type="checkbox" checked>
+              <span id="lbl-upload-embeddings-cluster">Use Gemini Embeddings clustering &amp; deduplication</span>
+            </label>
+          </div>
+          <label class="stress-chk">
+            <input id="upload-split-headings-chk" type="checkbox" checked>
+            <span id="lbl-upload-split-headings">Auto-split large multi-section docs (## / ###) into atomic OKF concepts (enables Stage 1/3 pruning)</span>
+          </label>
+          <div id="upload-query-row" class="sim-facts-row" style="margin-top:0.15rem;">
+            <label id="lbl-upload-query" for="upload-custom-query-input" class="ribbon-label" style="white-space:nowrap;">Debugger &amp; Test Query (optional):</label>
+            <input id="upload-custom-query-input" type="text" class="sim-facts-input" placeholder="e.g., What are the latest GenAI model releases and security updates?">
+          </div>
+        </div>
+
+        <details id="bundle-meta-details" class="bundle-meta-card">
+          <summary class="bundle-meta-summary">
+            <span id="lbl-meta-card-title">Bundle Metadata &amp; Size Budget (Optional)</span>
+            <span id="meta-card-hint" class="arch-badge badge-neutral">max 900 tok / KB</span>
+          </summary>
+          <div class="bundle-meta-grid">
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-default-date">Default Date (effective_from)</span>
+              <input id="meta-default-date" type="date" class="sim-facts-input">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-stale-days">Freshness TTL (stale_after days)</span>
+              <input id="meta-default-stale-days" type="number" min="1" max="3650" value="180" class="sim-facts-input">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-author">Default Author</span>
+              <input id="meta-default-author" type="text" class="sim-facts-input" placeholder="e.g., Product Engineering">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-source-url">Reference Source URL</span>
+              <input id="meta-default-source-url" type="text" class="sim-facts-input" placeholder="https://...">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-tags">Default Tags (comma-separated)</span>
+              <input id="meta-default-tags" type="text" class="sim-facts-input" placeholder="release, policy, q4">
+            </label>
+            <label class="bundle-meta-field">
+              <span id="lbl-meta-type">Default Concept Type</span>
+              <input id="meta-default-type" type="text" class="sim-facts-input" placeholder="Knowledge Concept">
+            </label>
+            <label class="bundle-meta-field bundle-meta-wide">
+              <span id="lbl-meta-custom-kv">Custom OKF v0.3 Extensions (x-okfgov-key=value, ...)</span>
+              <input id="meta-custom-kv" type="text" class="sim-facts-input" placeholder="x-okfgov-release-channel=ga, x-okfgov-team=platform">
+            </label>
+            <div class="bundle-meta-field bundle-meta-wide">
+              <span id="lbl-meta-max-tokens">Max Tokens per Atomic KB (Hard Ceiling)</span>
+              <div class="meta-budget-row">
+                <input id="meta-max-tokens" type="number" min="250" max="4000" step="50" value="900" class="sim-facts-input" style="max-width:130px;">
+                <button id="meta-preset-500" type="button" class="arch-btn arch-btn-sm">Compact (500)</button>
+                <button id="meta-preset-900" type="button" class="arch-btn arch-btn-sm">Balanced (900)</button>
+                <button id="meta-preset-1500" type="button" class="arch-btn arch-btn-sm">Detailed (1500)</button>
+              </div>
+            </div>
+          </div>
+          <div id="meta-future-date-warn" class="future-date-warn" hidden></div>
+        </details>
+
         <div class="upload-actions-bar">
           <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <button id="upload-analyze-btn" type="button" class="arch-btn arch-btn-sm" disabled>Analyze Topics &amp; Sizes</button>
             <button id="upload-build-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm" disabled>Build OKF v0.3 Bundle</button>
             <button id="upload-clear-btn" type="button" class="arch-btn arch-btn-sm" disabled>Clear List</button>
           </div>
           <span id="upload-status-msg" class="upload-status-msg"></span>
+        </div>
+
+        <div id="analysis-preview-panel" class="analysis-preview-panel" hidden>
+          <div class="analysis-preview-head">
+            <strong id="analysis-preview-title">Proposed Atomic Concepts Preview</strong>
+            <div id="analysis-summary-bar" class="chunks-stats-bar" style="margin:0;"></div>
+          </div>
+          <div id="analysis-architect-banner" class="analysis-architect-banner" hidden></div>
+          <div class="analysis-bulk-bar">
+            <span id="lbl-analysis-bulk" class="ribbon-label">Bulk Actions:</span>
+            <button id="analysis-accept-inferred-btn" type="button" class="arch-btn arch-btn-sm">Accept All Inferred Dates</button>
+            <button id="analysis-apply-default-undated-btn" type="button" class="arch-btn arch-btn-sm">Fill Undated with Bundle Date</button>
+            <button id="analysis-apply-default-all-btn" type="button" class="arch-btn arch-btn-sm">Apply Bundle Date to All</button>
+            <button id="analysis-discard-low-value-btn" type="button" class="arch-btn arch-btn-sm">Discard Empty / Low-Value</button>
+            <button id="analysis-select-all-btn" type="button" class="arch-btn arch-btn-sm">Select All</button>
+            <span id="analysis-selected-counter" class="arch-badge badge-neutral">0 / 0 selected</span>
+          </div>
+          <div id="analysis-concepts-list" class="analysis-concepts-list"></div>
         </div>
       </div>
 
@@ -237,7 +334,16 @@
 
           <div class="search-sim-row">
             <input id="sim-query-input" type="text" class="sim-query-input" placeholder="Enter your search query to compare OKF-Gov, Pure OKF v0.3, and Vanilla RAG...">
-            <button id="sim-run-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">Compare 3 Baselines</button>
+            <select id="sim-scope-select" class="arch-btn arch-btn-sm" aria-label="Search baselines scope">
+              <option value="okf_gov_only" selected>OKF-Gov Only (Fast)</option>
+              <option value="three_way">Compare 3 Baselines</option>
+            </select>
+            <button id="sim-run-btn" type="button" class="arch-btn arch-btn-primary arch-btn-sm">Run OKF-Gov Search</button>
+          </div>
+
+          <div class="sim-facts-row">
+            <label id="lbl-sim-facts" for="sim-expected-facts-input" class="ribbon-label" style="white-space:nowrap;">Expected Facts (optional, for Claim F1 / EM):</label>
+            <input id="sim-expected-facts-input" type="text" class="sim-facts-input" placeholder="Comma-separated key facts/numbers (e.g., Gemini 2.5, 1.45, Model Armor)">
           </div>
 
           <div id="sim-suggested-queries" class="sim-suggested-wrap"></div>
@@ -246,8 +352,10 @@
             <label class="stress-chk"><input id="sim-chk-conflict" type="checkbox"> <span id="lbl-chk-conflict">Inject Conflicting Rumor + Spoofed Mirror</span></label>
             <label class="stress-chk"><input id="sim-chk-injection" type="checkbox"> <span id="lbl-chk-injection">Inject Indirect Prompt Attack (BIPIA)</span></label>
             <label class="stress-chk"><input id="sim-chk-tamper" type="checkbox"> <span id="lbl-chk-tamper">Simulate Inline Disk Tamper</span></label>
-            <label class="stress-chk server-only"><input id="sim-chk-live" type="checkbox"> <span id="lbl-chk-live">Use Live Cloud LLM</span></label>
+            <label class="stress-chk server-only"><input id="sim-chk-live" type="checkbox" checked> <span id="lbl-chk-live">Use Live Cloud AI (Decisions API + Embeddings + LLM)</span></label>
           </div>
+
+          <div id="sim-token-diagnostic" class="sim-diagnostic-banner" hidden></div>
 
           <div id="sim-results-grid" class="compare-3way-grid"></div>
         </div>
@@ -439,7 +547,16 @@
 
   <div id="dbg-hover-popover" class="dbg-hover-popover" role="tooltip" hidden></div>
 
+  <div id="arch-busy-overlay" class="arch-busy-overlay" role="dialog" aria-modal="true" aria-live="assertive" aria-busy="true" aria-labelledby="arch-busy-title" hidden>
+    <div class="arch-busy-card">
+      <div class="arch-busy-spinner" aria-hidden="true"></div>
+      <div class="arch-busy-title" id="arch-busy-title">Processing...</div>
+      <div class="arch-busy-sub" id="arch-busy-sub">Please wait while OKF-Gov finishes this operation.</div>
+      <div class="arch-busy-timer mono" id="arch-busy-timer">0.0s</div>
+    </div>
+  </div>
+
   <!-- INLINE_JS_PLACEHOLDER -->
-  <script src="/ui/architecture.js?v=20261219v1"></script>
+  <script src="/ui/architecture.js?v=20261219v2"></script>
 </body>
 </html>

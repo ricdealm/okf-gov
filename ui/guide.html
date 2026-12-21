@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OKF-Gov Engineering, Methodology &amp; Onboarding Guide</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="/ui/styles.css?v=20261203v52">
 </head>
 <body data-view-mode="guided">
@@ -573,8 +574,10 @@ def compute_delta_hash(**preimage_15_fields) -&gt; str:
                   <button type="button" class="code-card-btn" data-code-action="expand">Expand</button>
                 </div>
               </div>
-              <pre class="code-card-pre"># Stage 1: index.md progressive disclosure + 1-2 hop relative Markdown link traversal
-seed_paths = select_seed_domains_and_concepts(query, bundle.index_summaries)
+              <pre class="code-card-pre"># Stage 1: index.md progressive disclosure + 1-2 hop §6.2 links + ephemeral sliding chunks &amp; pure-math BM25+/4-gram recall
+# (Zero hardcoded stopwords, stemmers, or language-specific regex triggers)
+query_plan = decision_provider.classify_query_and_dirs(query, nav_index)  # Pass 1 (pluggable DecisionProvider)
+seed_paths = select_seed_domains_and_concepts(query, nav_index, query_plan)
 candidate_paths = expand_one_two_hop_links(seed_paths, bundle.nodes, max_hops=2)
 
 # Stage 2: Fail-closed gate I_valid(v, tau) + Epistemic Source Disentanglement
@@ -583,11 +586,11 @@ for path in candidate_paths:
     if node is None:
         rejected_candidates[path] = reason  # Zero silent fallback to stale snapshots
         continue
-    compartment_a.append(format_provenance_banner(domain, delta, node))
+    compartment_a.append(format_delimited_markdown_compartment(domain, delta, node))
 
-# Auxiliary docs are screened via detect_prompt_injection() (spotlighting quarantine).
-# Legitimate critiques enter Compartment B ONLY when perspective/source relevance holds.
-# Stage 3: Batched Cross-Encoder / Embedding reranker -&gt; Negative Rejection if max_score &lt; tau_RR.</pre>
+# Auxiliary docs are screened via PromptGuardProvider + Pass 3 DecisionProvider (open-text contradiction/counterpoint).
+# Stage 3: Pluggable DecisionProvider / CandidateReranker fallback chain + effective_from recency tie-break.
+# Negative Rejection if max_score &lt; tau_RR (short-circuits LLM synthesis to 0 output tokens).</pre>
             </div>
           </div>
 
@@ -738,14 +741,24 @@ for path in candidate_paths:
                     <td>Invoked automatically inside <code>GovernanceGateway</code></td>
                   </tr>
                   <tr>
+                    <td><code>core/decision_provider.py</code></td>
+                    <td><code>DecisionProvider</code>, <code>VertexDecisionsProvider</code>, <code>OpenAICompatibleDecisionProvider</code>, <code>HttpWebhookDecisionProvider</code>, <code>register_decision_provider()</code></td>
+                    <td><code>GET /api/health</code>, Passes 1/2/3 via <code>config/llm_config.yaml</code></td>
+                  </tr>
+                  <tr>
                     <td><code>core/prompt_guard.py</code> &amp; <code>core/security.py</code></td>
                     <td><code>GoogleModelArmorProvider</code>, <code>PromptGuardCache</code>, <code>detect_prompt_injection()</code></td>
                     <td><code>POST /api/guard/screen</code></td>
                   </tr>
                   <tr>
                     <td><code>routing/selective_router.py</code> &amp; <code>agents/search_orchestrator/</code></td>
-                    <td><code>ThreeStageDeterministicRetriever</code>, <code>AgentsPlatformBatchReranker</code>, <code>run_search_via_adk()</code></td>
+                    <td><code>ThreeStageDeterministicRetriever</code>, <code>_Bm25SubwordIndex</code>, <code>DecisionsApiReranker</code>, <code>AgentsPlatformBatchReranker</code>, <code>HybridEmbeddingBm25Reranker</code>, <code>run_search_via_adk()</code></td>
                     <td><code>POST /api/search</code>, <code>POST /api/evaluate/live-query</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>artifacts/bundle_planner.py</code></td>
+                    <td><code>cluster_blocks_with_embeddings()</code>, <code>synthesize_extractive_description()</code>, 4-stage OKF v0.3 semantic bundle architect &amp; curation flags</td>
+                    <td>Architecture Debugger Tab 2, <code>okf-gov import-kbs</code></td>
                   </tr>
                   <tr>
                     <td><code>governance/gateway.py</code> &amp; <code>agents/ingestion_skill/</code></td>
@@ -789,7 +802,7 @@ for path in candidate_paths:
                 <ul>
                   <li><strong>Markdown Link Traversal Over Graph Databases:</strong> Avoids dedicated graph servers and brittle LLM-generated Cypher queries while cutting prompt tokens by 50%+ via <code>index.md</code> and 1&ndash;2 hop relative links.</li>
                   <li><strong>Dual-Compartment Disentanglement Over Filtering:</strong> Separating Compartment A (verified truth) from Compartment B (relevance-filtered auxiliary context) eliminates authoritative ambiguity without censoring valid customer critiques or drafts.</li>
-                  <li><strong>Deterministic Input Normalization &amp; Zero-Lock-In Guardrails:</strong> Local <code>core/security.py</code> enforces path confinement, safe YAML parsing, NFKC normalization, and homoglyph folding before external guardrails or LLMs run. Although this study runs on the <strong>Gemini Enterprise Agent Platform</strong> and <strong>Google Cloud Model Armor</strong>, both layers swap via configuration with zero vendor lock-in.</li>
+                  <li><strong>Five Pluggable AI Capability Interfaces &amp; Zero Lock-In:</strong> Named cloud models and services in our reference setup are strictly <em>illustrative experimental examples</em>, never architectural dependencies. All five neural/security layers swap via <code>config/llm_config.yaml</code> or plugin registration: <code>SemanticEmbedder</code> (Vertex/Gemini/OpenAI-compatible local/offline), <code>DecisionProvider</code> (Vertex Decisions API, OpenAI-compatible JSON classifiers, HTTP Cross-Encoder/NLI webhooks, or custom plugins), <code>CandidateReranker</code> (5-tier fallback Protocol), <code>GroundedSynthesizer</code> &amp; <code>BundleArchitect</code> (any ADK/LLM provider with configurable thinking level), and <code>PromptGuardProvider</code> (Model Armor, Llama Guard/ShieldGemma, HTTP webhooks, or local heuristics). Local <code>core/security.py</code> always runs deterministic path confinement, safe YAML parsing, NFKC normalization, and homoglyph folding first.</li>
                   <li><strong>Agent-First Payload Delivery (Optional A2UI Inspection):</strong> OKF-Gov returns structured provenance payloads directly to consuming AI agents, MCP tools, or LLMs; user-facing UI rendering (such as A2UI) belongs to those downstream agents. The Studio&rsquo;s A2UI v0.9 renderer is optional and exists solely for human inspection and testing.</li>
                 </ul>
               </div>

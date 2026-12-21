@@ -429,6 +429,7 @@ class GovernanceGateway:
         node.frontmatter.epistemic_status = EpistemicStatus.PROPOSED
 
         # Stage: validated — run native OKF v0.2 declarative attester contract
+        has_attester = node.frontmatter.attester is not None
         attester_ok, attester_msg = self.execute_attester(node)
         if not attester_ok:
             outcome = GovernanceOutcome(
@@ -451,6 +452,7 @@ class GovernanceGateway:
                 }
             )
             return outcome
+        resolved_attester_passed: bool | None = True if has_attester else None
 
         old_node = self.nodes_by_path.get(safe_path)
         assessment = classify_structural_vs_substantive_change(
@@ -485,7 +487,7 @@ class GovernanceGateway:
                 auto_approved=False,
                 reasons=assessment.reasons,
                 delta_record=None,
-                attester_passed=True,
+                attester_passed=resolved_attester_passed,
             )
 
         # Tier A: strictly non-substantive structural maintenance signed with restricted CI key
@@ -545,7 +547,7 @@ class GovernanceGateway:
             auto_approved=True,
             reasons=assessment.reasons,
             delta_record=rec,
-            attester_passed=True,
+            attester_passed=resolved_attester_passed,
         )
 
     def prepare_tier_b_signing_payload(
@@ -704,7 +706,9 @@ class GovernanceGateway:
             auto_approved=False,
             reasons=[f"Approved and signed out-of-band by {resolved_steward} ({resolved_key})"],
             delta_record=committed,
-            attester_passed=True,
+            attester_passed=(
+                True if proposal.concept_node.frontmatter.attester is not None else None
+            ),
         )
 
     def deprecate_and_supersede(
