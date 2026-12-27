@@ -104,8 +104,8 @@ prompt_guard:
 # Optional read-only public BigQuery evaluator settings (Suite 1-BQ).
 bigquery:
   enabled: false
-  project_id: "${OKF_GOV_BQ_PROJECT_ID:-${OKF_GOV_GCP_PROJECT_ID:-}}"
-  quota_project_id: "${OKF_GOV_BQ_QUOTA_PROJECT_ID:-${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}}"
+  project_id: "${OKF_GOV_GCP_PROJECT_ID:-}"
+  quota_project_id: "${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}"
   location: "US"
   allowed_project_prefixes:
     - "bigquery-public-data."

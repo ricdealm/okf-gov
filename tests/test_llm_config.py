@@ -118,3 +118,46 @@ def test_live_agents_platform_multi_model_and_ingestion(tmp_path: Path) -> None:
     assert "gemini-4-hydrogen" in ingest_res.llm_backend
     assert ingest_res.governance_outcome.governance_tier == GovernanceTier.TIER_A
     assert ingest_res.governance_outcome.epistemic_status == EpistemicStatus.ASSERTED
+
+
+def test_dotenv_loading_and_gcp_env_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from okf_gov.core.config import _load_dotenv_file
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "# comment",
+                'OKF_GOV_TEST_A="from_file"',
+                "export OKF_GOV_TEST_B='kept_from_file'",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OKF_GOV_TEST_A", "from_shell")
+    monkeypatch.delenv("OKF_GOV_TEST_B", raising=False)
+    monkeypatch.delenv("OKF_GOV_DISABLE_DOTENV", raising=False)
+    _load_dotenv_file(env_file)
+    assert (
+        __import__("os").environ.get("OKF_GOV_TEST_A") == "from_shell"
+    ), "Existing env var must not be overwritten by .env"
+    assert __import__("os").environ.get("OKF_GOV_TEST_B") == "kept_from_file"
+
+    monkeypatch.setenv("OKF_GOV_DISABLE_DOTENV", "1")
+    monkeypatch.setenv("OKF_GOV_GCP_PROJECT_ID", "demo-proj")
+    monkeypatch.setenv("OKF_GOV_GCP_PROJECT_NUMBER", "123456")
+    monkeypatch.setenv("OKF_GOV_GCP_QUOTA_PROJECT_ID", "demo-quota")
+    monkeypatch.setenv("OKF_GOV_MODEL_ARMOR_PROMPT_TEMPLATE", "demo-prompt-tpl")
+    monkeypatch.setenv("OKF_GOV_MODEL_ARMOR_RESPONSE_TEMPLATE", "demo-resp-tpl")
+    monkeypatch.delenv("OKF_GOV_BQ_PROJECT_ID", raising=False)
+    monkeypatch.delenv("OKF_GOV_BQ_QUOTA_PROJECT_ID", raising=False)
+    cfg = load_llm_config()
+    assert cfg.agents_platform.project_id == "demo-proj"
+    assert cfg.agents_platform.project_number == "123456"
+    assert cfg.agents_platform.quota_project_id == "demo-quota"
+    assert cfg.prompt_guard.google_model_armor.project_id == "demo-proj"
+    assert cfg.prompt_guard.google_model_armor.quota_project_id == "demo-quota"
+    assert cfg.prompt_guard.google_model_armor.prompt_template_id == "demo-prompt-tpl"
+    assert cfg.prompt_guard.google_model_armor.response_template_id == "demo-resp-tpl"
+    assert cfg.bigquery.project_id == "demo-proj"
+    assert cfg.bigquery.quota_project_id == "demo-quota"

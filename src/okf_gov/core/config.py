@@ -607,8 +607,34 @@ def _parse_bool_env(raw: str) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on", "live")
 
 
+def _load_dotenv_file(dotenv_path: Path | None = None) -> None:
+    """Load KEY=VALUE entries from a local `.env` file without overriding existing env vars."""
+    if os.environ.get("OKF_GOV_DISABLE_DOTENV", "").strip().lower() in ("1", "true", "yes"):
+        return
+    path = dotenv_path or (PROJECT_ROOT / ".env")
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        os.environ.setdefault(key, val)
+
+
 def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
     """Load LLM & embedding configuration from YAML file and apply environment variable overrides."""
+    _load_dotenv_file()
     env_path = os.environ.get("OKF_GOV_CONFIG_PATH")
     resolved_path = (
         Path(config_path)
@@ -652,13 +678,37 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
 
     project_env = os.environ.get("OKF_GOV_GCP_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT")
     if project_env:
-        cfg.agents_platform.project_id = project_env.strip()
+        p_clean = project_env.strip()
+        cfg.agents_platform.project_id = p_clean
+        cfg.prompt_guard.google_model_armor.project_id = p_clean
+        cfg.bigquery.project_id = p_clean
         if not os.environ.get("OKF_GOV_GCP_QUOTA_PROJECT_ID"):
-            cfg.agents_platform.quota_project_id = project_env.strip()
+            cfg.agents_platform.quota_project_id = p_clean
+            cfg.prompt_guard.google_model_armor.quota_project_id = p_clean
+            cfg.bigquery.quota_project_id = p_clean
 
     quota_env = os.environ.get("OKF_GOV_GCP_QUOTA_PROJECT_ID")
     if quota_env:
-        cfg.agents_platform.quota_project_id = quota_env.strip()
+        q_clean = quota_env.strip()
+        cfg.agents_platform.quota_project_id = q_clean
+        cfg.prompt_guard.google_model_armor.quota_project_id = q_clean
+        cfg.bigquery.quota_project_id = q_clean
+
+    bq_project_env = os.environ.get("OKF_GOV_BQ_PROJECT_ID")
+    if bq_project_env:
+        cfg.bigquery.project_id = bq_project_env.strip()
+
+    bq_quota_env = os.environ.get("OKF_GOV_BQ_QUOTA_PROJECT_ID")
+    if bq_quota_env:
+        cfg.bigquery.quota_project_id = bq_quota_env.strip()
+
+    ma_prompt_tpl_env = os.environ.get("OKF_GOV_MODEL_ARMOR_PROMPT_TEMPLATE")
+    if ma_prompt_tpl_env:
+        cfg.prompt_guard.google_model_armor.prompt_template_id = ma_prompt_tpl_env.strip()
+
+    ma_resp_tpl_env = os.environ.get("OKF_GOV_MODEL_ARMOR_RESPONSE_TEMPLATE")
+    if ma_resp_tpl_env:
+        cfg.prompt_guard.google_model_armor.response_template_id = ma_resp_tpl_env.strip()
 
     project_num_env = os.environ.get("OKF_GOV_GCP_PROJECT_NUMBER")
     if project_num_env:
@@ -688,6 +738,7 @@ def load_llm_config(config_path: Path | None = None) -> LlmRuntimeConfig:
 
 def load_repository_config(config_path: Path | None = None) -> OkfRepositoryConfig:
     """Load organization governance & key configuration from ``config/okf_gov.yaml`` + env overrides."""
+    _load_dotenv_file()
     env_path = os.environ.get("OKF_GOV_REPO_CONFIG_PATH")
     resolved_path = (
         Path(config_path)

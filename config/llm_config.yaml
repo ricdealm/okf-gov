@@ -54,10 +54,10 @@ embedding_cache_path: ".okf_cache/embeddings.sqlite"
 agents_platform:
   enabled: true
   enterprise: true
-  project_id: "project-id"
-  project_number: "project-number"
+  project_id: "${OKF_GOV_GCP_PROJECT_ID:-}"
+  project_number: "${OKF_GOV_GCP_PROJECT_NUMBER:-}"
   region: "Global"
-  quota_project_id: "project-id"
+  quota_project_id: "${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}"
   anthropic_region: "global"
   api_version: null
 
@@ -80,11 +80,11 @@ prompt_guard:
   screen_untrusted_context: true
   screen_model_responses: true
   google_model_armor:
-    project_id: "project-id"
-    quota_project_id: "project-id"
+    project_id: "${OKF_GOV_GCP_PROJECT_ID:-}"
+    quota_project_id: "${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}"
     location: "us-central1"
-    prompt_template_id: "your-prompt-armor-template"
-    response_template_id: "your-prompt-armor-template"
+    prompt_template_id: "${OKF_GOV_MODEL_ARMOR_PROMPT_TEMPLATE:-}"
+    response_template_id: "${OKF_GOV_MODEL_ARMOR_RESPONSE_TEMPLATE:-}"
     api_endpoint: null
     timeout_seconds: 10.0
   openai_compatible:
@@ -102,8 +102,8 @@ prompt_guard:
 
 bigquery:
   enabled: false
-  project_id: "project-id"
-  quota_project_id: "project-id"
+  project_id: "${OKF_GOV_GCP_PROJECT_ID:-}"
+  quota_project_id: "${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}"
   location: "US"
   allowed_project_prefixes:
     - "bigquery-public-data."
