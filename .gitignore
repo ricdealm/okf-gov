@@ -224,3 +224,15 @@ artifacts/scaled_wiki_repo/
 .okf_cache/
 
 .DS_Store
+
+# Local IEEE Access manuscript drafts & personal editorial scripts (kept locally, excluded from public repo)
+paper/ieee_access/main.tex
+paper/ieee_access/references.bib
+paper/ieee_access/manuscript_ieee_access.md
+paper/ieee_access/OKF-Gov_IEEE_Access_DoubleColumn.pdf
+paper/ieee_access/SUBMISSION_CHECKLIST.md
+paper/ieee_access/reference_audit_report.md
+paper/ieee_access/scripts/format_gdoc_ieee_two_col.py
+paper/ieee_access/scripts/build_md_mirror.py
+paper/ieee_access/scripts/build_ieee_preview_pdf.py
+paper/ieee_access/scripts/verify_manuscript.py

@@ -250,3 +250,58 @@ def test_fastapi_custom_repo_init_and_batch_kb_import(tmp_path: Path) -> None:
     )
     assert search_resp.status_code == 200
     assert "5 years" in search_resp.json()["answer"]
+
+
+def test_public_repo_files_have_no_private_ids_draft_markers_or_local_paths() -> None:
+    """Guardrail: public repo configs, scripts, summaries, and paper artifacts must stay clean."""
+    import subprocess
+
+    targets: list[Path] = []
+    for folder in (
+        REPO_ROOT / "paper" / "ieee_access",
+        REPO_ROOT / "config",
+        REPO_ROOT / "scripts",
+    ):
+        if folder.exists():
+            targets.extend(
+                p
+                for p in sorted(folder.rglob("*"))
+                if p.is_file()
+                and p.suffix in (".py", ".md", ".tex", ".yaml", ".yml", ".json", ".cff")
+            )
+    for single in (
+        REPO_ROOT / "CITATION.cff",
+        REPO_ROOT / "artifacts" / "ieee_matrix_summary.json",
+        REPO_ROOT / "artifacts" / "ieee_matrix_summary.md",
+    ):
+        if single.exists():
+            targets.append(single)
+
+    forbidden_public_patterns = {
+        "private_gdoc_url": re.compile(r"docs\.google\.com/document/d/"),
+        "private_gdoc_tab_id": re.compile(r"\bt\.[a-z0-9]{10,}\b"),
+        "draft_author_marker": re.compile(r"\[AUTHOR:"),
+        "local_user_path": re.compile(r"/Users/[A-Za-z0-9._-]+/"),
+        "internal_gcp_project": re.compile(r"nonprod-svc-|952650527262|consorcio-"),
+        "secret_or_token": re.compile(
+            r"AIza[0-9A-Za-z_-]{20}|sk-ant-|ya29\.|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"
+        ),
+    }
+
+    violations: list[str] = []
+    for file_path in targets:
+        rel = file_path.relative_to(REPO_ROOT).as_posix()
+        ignored = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", rel],
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        if ignored.returncode == 0:
+            continue
+        text = file_path.read_text(encoding="utf-8", errors="ignore")
+        for rule_name, rx in forbidden_public_patterns.items():
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                if rx.search(line):
+                    violations.append(f"{rel}:{lineno} [{rule_name}] -> {line.strip()}")
+
+    assert not violations, "Public-repo hygiene violations found:\n" + "\n".join(violations)
