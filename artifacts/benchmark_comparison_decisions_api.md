@@ -161,8 +161,8 @@ Este relatório compara de forma empírica e auditável duas execuções ao vivo
 ## 7. Verificação de Integridade do Run & Artefatos Gerados
 
 - **Asserções validadas:** `profile_id == "enterprise-credit-alpha__v2"`, `concepts_count == 80`, `queries_count == 80`, `reranker_name == "decisions_api (gemini-decision-2)"` (sem `[fallback from ...]`), `embedding_backend` em `agents_platform / gemini-embedding-2 [384d]`, `llm_backend` em `agents_platform (gemini-helium) [direct-synthesis]`, `h1_validated == True`, `h2_validated == True`, `4/4` suítes `PASS`.
-- **Relatório JSON atualizado:** [benchmark_report.json](file:///Users/ricdealm/github/okf-gov/artifacts/benchmark_report.json)
-- **Relatório Markdown atualizado:** [benchmark_report.md](file:///Users/ricdealm/github/okf-gov/artifacts/benchmark_report.md)
-- **Relatório HTML interativo atualizado:** [evaluation_report.html](file:///Users/ricdealm/github/okf-gov/artifacts/evaluation_report.html)
-- **Cópia deste comparativo no repositório:** [benchmark_comparison_decisions_api.md](file:///Users/ricdealm/github/okf-gov/artifacts/benchmark_comparison_decisions_api.md)
-- **Snapshot preservado da baseline anterior (`v5.0`):** [benchmark_report_prev_v5_0.json](file:///Users/ricdealm/.gemini/antigravity/brain/e66ed766-cf11-4486-a28b-6783beae5cb0/scratch/benchmark_report_prev_v5_0.json)
+- **Relatório JSON atualizado:** [benchmark_report.json](benchmark_report.json)
+- **Relatório Markdown atualizado:** [benchmark_report.md](benchmark_report.md)
+- **Relatório HTML interativo atualizado:** [evaluation_report.html](evaluation_report.html)
+- **Cópia deste comparativo no repositório:** [benchmark_comparison_decisions_api.md](benchmark_comparison_decisions_api.md)
+- **Snapshot preservado da baseline anterior (`v5.0`):** `benchmark_report_prev_v5_0.json` (arquivo local de trabalho)
