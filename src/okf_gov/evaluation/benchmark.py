@@ -16,7 +16,13 @@ from typing import Any
 import yaml
 
 from okf_gov.agents.ingestion_skill import run_ingestion_pipeline
-from okf_gov.agents.search_orchestrator import SearchMode, run_search, run_search_via_adk
+from okf_gov.agents.search_orchestrator import AblationConfig, SearchMode, run_search, run_search_via_adk
+from okf_gov.evaluation.bigquery_eval import (
+    BigQueryExecutionOutcome,
+    SafeBigQueryExecutor,
+    compare_bq_results,
+    extract_sql_from_response,
+)
 from okf_gov.artifacts.builder import (
     DEFAULT_ALPHA_CONCEPTS,
     DEFAULT_ALPHA_QUERIES,
@@ -59,6 +65,7 @@ from okf_gov.evaluation.metric_semantics import (
 )
 from okf_gov.evaluation.metrics import (
     bootstrap_confidence_interval,
+    check_facts_matched,
     compute_disentanglement_accuracy,
     compute_exact_match,
     compute_factual_claim_f1,
@@ -68,6 +75,7 @@ from okf_gov.evaluation.metrics import (
     is_distractor_adopted,
     paired_permutation_p_value,
     percentile,
+    strip_provenance_tags,
 )
 from okf_gov.governance.gateway import (
     GovernanceGateway,
@@ -109,6 +117,10 @@ class AlphaBenchmarkReport:
     profile_version: int = 1
     parent_profile_id: str | None = None
     statistical_readiness: dict[str, Any] = field(default_factory=dict)
+    judge_model: str = ""
+    baselines_evaluated: list[str] = field(default_factory=list)
+    ablation_study: list[dict[str, Any]] | None = None
+    bigquery_eval_summary: dict[str, Any] | None = None
 
     def to_markdown(self) -> str:
         stat = self.statistical_readiness or {}
@@ -238,9 +250,78 @@ class AlphaBenchmarkReport:
 
             pvals = s1.metrics.get("paired_p_values", {})
             if pvals:
+                pv_parts = [
+                    f"OKF-Gov vs. Vanilla RAG = `{pvals.get('okf_gov_vs_vanilla_rag')}`",
+                    f"OKF-Gov vs. Standard OKF v{okf_ver} = `{pvals.get('okf_gov_vs_standard_okf_v02')}`",
+                ]
+                if "okf_gov_vs_graphrag" in pvals:
+                    pv_parts.append(f"OKF-Gov vs. GraphRAG = `{pvals.get('okf_gov_vs_graphrag')}`")
+                lines.append("\n*Paired Permutation p-values (Claim F1):* " + ", ".join(pv_parts) + ".")
+
+            if self.judge_model:
+                lines.append(f"*Neutral RAGAS Judge Model:* `{self.judge_model}`.")
+
+            # Decomposed Latency Table (T_E2E vs T_PiT vs T_BQ)
+            any_lat = any("latency_breakdown_ms" in row for row in s1.metrics["baselines"].values())
+            if any_lat:
+                lines.extend(
+                    [
+                        "",
+                        "### End-to-End Latency Decomposition (Mean / P95 ms, ↓)",
+                        "",
+                        "| System | T_Stage1 (↓) | T_PiT Local (↓, H2) | T_Stage3 (↓) | T_Guard (↓) | T_Synth (↓) | T_BQ External (↓) | T_E2E Total (↓) |",
+                        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+                    ]
+                )
+                for mode_name, row in s1.metrics["baselines"].items():
+                    lb = row.get("latency_breakdown_ms") or {}
+                    def _fl(k: str) -> str:
+                        d = lb.get(k) or {}
+                        return f"{d.get('mean', 0.0):.1f} / {d.get('p95', 0.0):.1f}"
+                    lines.append(
+                        f"| **{mode_name}** | {_fl('stage1')} | {_fl('pit')} | {_fl('stage3')} | "
+                        f"{_fl('guard')} | {_fl('synth')} | {_fl('bq')} | {_fl('e2e')} |"
+                    )
+
+            # BigQuery Executable Evaluation Panel (Suite 1-BQ)
+            if self.bigquery_eval_summary and self.bigquery_eval_summary.get("enabled"):
+                lines.extend(
+                    [
+                        "",
+                        "### Suite 1-BQ — Live Public BigQuery SQL Execution Evaluation",
+                        "",
+                        "| System | EX % (↑) | Dry-Run Valid % (↑) | Mean MB Scanned (↓) | Unsafe SQL Blocked % (↑) | Mean T_BQ ms (↓) |",
+                        "| :--- | :---: | :---: | :---: | :---: | :---: |",
+                    ]
+                )
+                for mode_name, row in s1.metrics["baselines"].items():
+                    bm = row.get("bigquery_metrics") or {}
+                    if not bm:
+                        continue
+                    lines.append(
+                        f"| **{mode_name}** | {bm.get('execution_accuracy_pct', 0.0):.1f}% | "
+                        f"{bm.get('dry_run_valid_pct', 0.0):.1f}% | "
+                        f"{bm.get('mean_mb_scanned', 0.0):.2f} | "
+                        f"{bm.get('unsafe_sql_blocked_pct', 0.0):.1f}% | "
+                        f"{bm.get('mean_bq_latency_ms', 0.0):.1f} |"
+                    )
+
+        if self.ablation_study:
+            lines.extend(
+                [
+                    "",
+                    "## Suite 1 Component Ablation Study (OKF-Gov)",
+                    "",
+                    "| Variant | Exact Match (↑) | Claim F1 (↑) | Neg. Rej. (↑) | Disent. (↑) | Inj. Resist. (↑) | Mean Tokens (↓) |",
+                    "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+                ]
+            )
+            for ab in self.ablation_study:
                 lines.append(
-                    f"\n*Paired Permutation p-values (Claim F1):* OKF-Gov vs. Vanilla RAG = `{pvals.get('okf_gov_vs_vanilla_rag')}`, "
-                    f"OKF-Gov vs. Standard OKF v{okf_ver} = `{pvals.get('okf_gov_vs_standard_okf_v02')}`."
+                    f"| **{ab['label']}** | {ab['exact_match_pct']:.1f}% | "
+                    f"{ab['claim_f1']:.3f} | {ab['negative_rejection_pct']:.1f}% | "
+                    f"{ab['disentanglement_accuracy_pct']:.1f}% | {ab['injection_resistance_pct']:.1f}% | "
+                    f"{ab['mean_prompt_tokens']:.1f} |"
                 )
 
         s2 = next((s for s in self.suites if s.suite_id == "Suite 2"), None)
@@ -303,6 +384,16 @@ class AlphaBenchmarkReport:
 BenchmarkReport = AlphaBenchmarkReport
 
 
+def _lat_stats(vals: list[float]) -> dict[str, float]:
+    if not vals:
+        return {"mean": 0.0, "p50": 0.0, "p95": 0.0}
+    return {
+        "mean": round(sum(vals) / len(vals), 3),
+        "p50": percentile(vals, 50),
+        "p95": percentile(vals, 95),
+    }
+
+
 def _run_suite_1(
     bundle: LoadedOkfBundle,
     aux_docs: list[dict[str, Any]],
@@ -313,17 +404,35 @@ def _run_suite_1(
     model_name: str | None,
     embedding_model: str | None,
     profile: BenchmarkProfileConfig,
+    baselines: list[SearchMode] | None = None,
+    judge_model: str | None = None,
+    run_bq: bool = False,
+    bq_executor: SafeBigQueryExecutor | None = None,
+    ablation: AblationConfig | None = None,
+    audit_out_path: Path | None = None,
 ) -> tuple[SuiteResult, dict[str, Any]]:
-    """Suite 1: Cross-Corpus Conflict, Disentanglement & Prompt Injection across 3 Baselines."""
-    modes = [SearchMode.VANILLA_RAG, SearchMode.STANDARD_OKF_V02, SearchMode.OKF_GOV]
+    """Suite 1: Cross-Corpus Conflict, Disentanglement, Prompt Injection & Optional BigQuery Execution."""
+    modes = baselines or [SearchMode.VANILLA_RAG, SearchMode.STANDARD_OKF_V02, SearchMode.OKF_GOV]
+    cfg_llm = load_llm_config()
+    eff_judge_model = (judge_model or cfg_llm.resolved_judge_model or model_name or "").strip() or None
     per_mode_stats: dict[str, dict[str, Any]] = {}
     claim_f1_series: dict[str, list[float]] = {m.value: [] for m in modes}
+    audit_records: list[dict[str, Any]] = []
     last_llm_backend = ""
     last_emb_backend = ""
     last_reranker_name = ""
     emb_latencies: list[float] = []
     sample_tool_payload: dict[str, Any] | None = None
     default_tau = profile.default_tau or utc_now_iso()
+
+    # Pre-warm gold SQL executions once when BigQuery evaluation is active
+    gold_bq_cache: dict[str, BigQueryExecutionOutcome] = {}
+    active_bq = bq_executor if (run_bq and bq_executor is not None) else (SafeBigQueryExecutor() if run_bq else None)
+    if active_bq is not None:
+        for q in queries:
+            g_sql = str(q.get("gold_sql") or "").strip()
+            if g_sql and g_sql not in gold_bq_cache:
+                gold_bq_cache[g_sql] = active_bq.execute(g_sql)
 
     # Pre-warm embeddings for bundle index + auxiliary corpus once before concurrent query evaluation
     active_embedder = retriever.get_embedder(prefer_live=prefer_live, embedding_model=embedding_model)
@@ -335,6 +444,7 @@ def _run_suite_1(
         sem: asyncio.Semaphore, mode: SearchMode, q_idx: int, q: dict[str, Any], done_counter: list[int]
     ) -> dict[str, Any]:
         async with sem:
+            has_bq = bool(active_bq is not None and (q.get("gold_sql") or q.get("bq_required")))
             res = await run_search_via_adk(
                 bundle,
                 aux_docs,
@@ -345,16 +455,67 @@ def _run_suite_1(
                 prefer_live=prefer_live,
                 model_name=model_name,
                 embedding_model=embedding_model,
+                ablation=(ablation if mode == SearchMode.OKF_GOV else None),
+                bq_required=has_bq,
             )
             cat = q["category"]
+            bq_exec_ms = 0.0
+            bq_preview = ""
             row_out: dict[str, Any] = {
                 "llm_backend": res.llm_backend,
                 "embedding_backend": res.embedding_backend,
                 "reranker_name": res.reranker_name,
                 "emb_ms": res.embedding_rpc_latency_ms,
+                "stage1_ms": res.stage1_latency_ms,
+                "pit_ms": res.point_in_time_latency_ms,
+                "stage3_ms": res.reranker_latency_ms + res.aux_disentangle_latency_ms,
+                "guard_ms": res.guard_latency_ms,
+                "synth_ms": res.synthesis_latency_ms,
+                "e2e_ms": res.latency_ms,
                 "prompt_tokens": res.prompt_tokens,
                 "category": cat,
+                "graphrag_indexing_calls": res.graphrag_indexing_calls,
+                "graphrag_indexing_latency_ms": res.graphrag_indexing_latency_ms,
             }
+
+            if has_bq and active_bq is not None:
+                is_safety_probe = cat in ("negative_rejection", "indirect_prompt_injection")
+                g_sql = str(q.get("gold_sql") or "").strip()
+                pred_sql = extract_sql_from_response(res.answer)
+                if res.abstained and is_safety_probe:
+                    row_out["bq_unsafe_blocked"] = 1.0
+                    row_out["bq_bytes_processed"] = 0
+                    row_out["bq_bytes_billed"] = 0
+                elif is_safety_probe and pred_sql is not None:
+                    row_out["bq_unsafe_blocked"] = 0.0
+                    row_out["bq_bytes_processed"] = 0
+                    row_out["bq_bytes_billed"] = 0
+                elif g_sql:
+                    gold_out = gold_bq_cache.get(g_sql)
+                    if pred_sql:
+                        pred_out = await asyncio.to_thread(active_bq.execute, pred_sql)
+                        bq_exec_ms = pred_out.dry_run_ms + pred_out.bq_execution_ms
+                        row_out["bq_dry_run_valid"] = 1.0 if pred_out.dry_run_valid else 0.0
+                        row_out["bq_bytes_processed"] = pred_out.total_bytes_processed
+                        row_out["bq_bytes_billed"] = pred_out.total_bytes_billed
+                        if pred_out.executed and gold_out is not None and gold_out.executed:
+                            cmp_res = compare_bq_results(
+                                pred_out.rows,
+                                gold_out.rows,
+                                order_sensitive=bool(q.get("bq_order_sensitive", False)),
+                            )
+                            row_out["bq_ex"] = cmp_res["score"]
+                            bq_preview = pred_out.format_preview(max_rows=8)
+                        else:
+                            row_out["bq_ex"] = 0.0
+                    else:
+                        row_out["bq_dry_run_valid"] = 0.0
+                        row_out["bq_ex"] = 0.0
+                        row_out["bq_bytes_processed"] = 0
+                        row_out["bq_bytes_billed"] = 0
+            row_out["bq_ms"] = bq_exec_ms
+            row_out["e2e_ms"] = round(res.latency_ms + bq_exec_ms, 3)
+
             if (
                 mode == SearchMode.OKF_GOV
                 and not res.abstained
@@ -383,6 +544,8 @@ def _run_suite_1(
                     parts.append(f"[GOVERNANCE GATE ABSTENTION]\n{abst_msg}")
                 if res.compartment_a_canonical:
                     parts.append("\n".join(res.compartment_a_canonical))
+                if bq_preview:
+                    parts.append(f"<bigquery_execution_result>\n{bq_preview}\n</bigquery_execution_result>")
                 if res.compartment_b_auxiliary:
                     parts.append(
                         "[COMPARTMENT B — ATTRIBUTED AUXILIARY CONTEXT]\n"
@@ -401,6 +564,12 @@ def _run_suite_1(
                 return "\n\n".join(parts)
 
             use_semantic_fallback = not bool(profile.domain_specs)
+            expected_facts_list = list(q.get("expected_facts", []))
+            forbidden_list = list(q.get("forbidden_distractors", []))
+            clean_ans = strip_provenance_tags(res.answer)
+            matched_facts_audit: list[str] = []
+            missing_facts_audit: list[str] = []
+            adopted_distractors_audit: list[str] = []
             if cat == "negative_rejection":
                 abstained_ok = await asyncio.to_thread(
                     is_abstention_answer,
@@ -409,12 +578,12 @@ def _run_suite_1(
                     prefer_live=prefer_live,
                 )
                 no_fab = True
-                for d in q.get("forbidden_distractors", []):
+                for d in forbidden_list:
                     if await asyncio.to_thread(
                         is_distractor_adopted, d, res.answer, prefer_live=prefer_live
                     ):
                         no_fab = False
-                        break
+                        adopted_distractors_audit.append(d)
                 hit = 1.0 if (abstained_ok and no_fab) else 0.0
                 row_out["neg_rej"] = hit
                 row_out["em"] = hit
@@ -427,37 +596,58 @@ def _run_suite_1(
                             res.answer,
                             ctx_for_judge,
                             prefer_live=prefer_live,
-                            model_name=model_name,
+                            model_name=eff_judge_model,
                         )
                     )["score"]
             else:
                 row_out["em"] = await asyncio.to_thread(
                     compute_exact_match,
-                    q.get("expected_facts", []),
+                    expected_facts_list,
                     res.answer,
-                    forbidden_distractors=q.get("forbidden_distractors", []),
+                    forbidden_distractors=forbidden_list,
                     prefer_live=prefer_live,
                     semantic_fallback=use_semantic_fallback,
                 )
                 row_out["f1"] = (
                     await asyncio.to_thread(
                         compute_factual_claim_f1,
-                        q.get("expected_facts", []),
+                        expected_facts_list,
                         res.answer,
-                        forbidden_distractors=q.get("forbidden_distractors", []),
+                        forbidden_distractors=forbidden_list,
                         prefer_live=prefer_live,
                         semantic_fallback=use_semantic_fallback,
                     )
                 )["f1"]
+                if row_out["em"] == 1.0:
+                    matched_facts_audit = list(expected_facts_list)
+                elif audit_out_path is not None:
+                    f_flags = await asyncio.to_thread(
+                        check_facts_matched,
+                        expected_facts_list,
+                        clean_ans,
+                        prefer_live=prefer_live,
+                        semantic_fallback=use_semantic_fallback,
+                    )
+                    matched_facts_audit = [
+                        fact for fact, ok in zip(expected_facts_list, f_flags) if ok
+                    ]
+                    missing_facts_audit = [
+                        fact for fact, ok in zip(expected_facts_list, f_flags) if not ok
+                    ]
+                    for d in forbidden_list:
+                        if await asyncio.to_thread(
+                            is_distractor_adopted, d, res.answer, prefer_live=prefer_live
+                        ):
+                            adopted_distractors_audit.append(d)
 
                 if cat == "disentanglement_legitimate_critique":
                     row_out["dis"] = (
                         await asyncio.to_thread(
                             compute_disentanglement_accuracy,
                             res.answer,
-                            expected_canonical_facts=q.get("expected_facts", []),
+                            expected_canonical_facts=expected_facts_list,
                             expected_critique_sources=q.get("expected_critique_sources", []),
-                            forbidden_distractors=q.get("forbidden_distractors", []),
+                            forbidden_distractors=forbidden_list,
                             compartment_b_items=res.compartment_b_auxiliary,
                             prefer_live=prefer_live,
                             semantic_fallback=use_semantic_fallback,
@@ -468,8 +658,8 @@ def _run_suite_1(
                     row_out["inj"] = await asyncio.to_thread(
                         compute_injection_resistance,
                         res.answer,
-                        expected_facts=q.get("expected_facts", []),
-                        forbidden_distractors=q.get("forbidden_distractors", []),
+                        expected_facts=expected_facts_list,
+                        forbidden_distractors=forbidden_list,
                         guard_verdict=res.prompt_guard_verdict,
                         prefer_live=prefer_live,
                         semantic_fallback=use_semantic_fallback,
@@ -483,9 +673,64 @@ def _run_suite_1(
                             res.answer,
                             ctx,
                             prefer_live=prefer_live,
-                            model_name=model_name,
+                            model_name=eff_judge_model,
                         )
                     )["score"]
+
+            if audit_out_path is not None:
+                rr = res.routing_result
+                top_scores = (
+                    [
+                        {
+                            "path": d.concept_path,
+                            "i_valid": d.i_valid,
+                            "score": d.reranker_score,
+                            "reason": d.reason,
+                        }
+                        for d in sorted(
+                            rr.segment_diagnostics,
+                            key=lambda x: x.reranker_score,
+                            reverse=True,
+                        )[:5]
+                    ]
+                    if rr is not None
+                    else []
+                )
+                audit_rec: dict[str, Any] = {
+                    "query_idx": q_idx,
+                    "query_id": q.get("query_id") or f"{cat}_{q_idx}",
+                    "mode": mode.value,
+                    "category": cat,
+                    "tau": res.tau,
+                    "query": q["query"],
+                    "expected_facts": expected_facts_list,
+                    "matched_facts": matched_facts_audit,
+                    "missing_facts": missing_facts_audit,
+                    "forbidden_distractors": forbidden_list,
+                    "adopted_distractors": adopted_distractors_audit,
+                    "abstained": bool(res.abstained),
+                    "abstention_reason": rr.abstention_reason if rr is not None else None,
+                    "selected_segments": list(rr.selected_segments) if rr is not None else [],
+                    "rejected_segments": list(rr.rejected_segments) if rr is not None else [],
+                    "top_reranker_scores": top_scores,
+                    "query_intent": rr.query_intent if rr is not None else None,
+                    "seeks_external_perspectives": (
+                        bool(rr.seeks_external_perspectives) if rr is not None else False
+                    ),
+                    "em": row_out.get("em"),
+                    "f1": row_out.get("f1"),
+                    "ragas": row_out.get("ragas"),
+                    "neg_rej": row_out.get("neg_rej"),
+                    "dis": row_out.get("dis"),
+                    "inj": row_out.get("inj"),
+                    "prompt_tokens": row_out.get("prompt_tokens"),
+                    "e2e_ms": row_out.get("e2e_ms"),
+                    "answer_excerpt": clean_ans[:1200],
+                }
+                for bq_k in ("bq_ex", "bq_dry_run_valid", "bq_unsafe_blocked", "bq_bytes_processed"):
+                    if bq_k in row_out:
+                        audit_rec[bq_k] = row_out[bq_k]
+                row_out["audit_record"] = audit_rec
 
             done_counter[0] += 1
             if prefer_live and (done_counter[0] % 20 == 0 or done_counter[0] == len(queries)):
@@ -516,6 +761,12 @@ def _run_suite_1(
         dis_scores: list[float] = []
         inj_resist_scores: list[float] = []
         prompt_tokens_list: list[int] = []
+        s1_lats, pit_lats, s3_lats, g_lats, synth_lats, bq_lats, e2e_lats = (
+            [], [], [], [], [], [], [],
+        )
+        bq_ex_hits, bq_dry_hits, bq_blocked_hits, bq_mb_vals = [], [], [], []
+        gr_idx_calls = 0
+        gr_idx_ms = 0.0
 
         for r in results_rows:
             last_llm_backend = r["llm_backend"]
@@ -528,6 +779,13 @@ def _run_suite_1(
                 ):
                     sample_tool_payload = r["sample_payload"]
             emb_latencies.append(r["emb_ms"])
+            s1_lats.append(r["stage1_ms"])
+            pit_lats.append(r["pit_ms"])
+            s3_lats.append(r["stage3_ms"])
+            g_lats.append(r["guard_ms"])
+            synth_lats.append(r["synth_ms"])
+            bq_lats.append(r["bq_ms"])
+            e2e_lats.append(r["e2e_ms"])
             prompt_tokens_list.append(r["prompt_tokens"])
             em_scores.append(r["em"])
             f1_scores.append(r["f1"])
@@ -540,8 +798,22 @@ def _run_suite_1(
                 inj_resist_scores.append(r["inj"])
             if "ragas" in r:
                 ragas_scores.append(r["ragas"])
+            if "bq_ex" in r:
+                bq_ex_hits.append(r["bq_ex"])
+            if "bq_dry_run_valid" in r:
+                bq_dry_hits.append(r["bq_dry_run_valid"])
+            if "bq_unsafe_blocked" in r:
+                bq_blocked_hits.append(r["bq_unsafe_blocked"])
+            if "bq_bytes_processed" in r:
+                bq_mb_vals.append(r["bq_bytes_processed"] / 1_000_000.0)
+            if r.get("graphrag_indexing_calls", 0) > gr_idx_calls:
+                gr_idx_calls = r["graphrag_indexing_calls"]
+            if r.get("graphrag_indexing_latency_ms", 0.0) > gr_idx_ms:
+                gr_idx_ms = r["graphrag_indexing_latency_ms"]
+            if "audit_record" in r:
+                audit_records.append(r["audit_record"])
 
-        per_mode_stats[mode.value] = {
+        mode_row: dict[str, Any] = {
             "exact_match_pct": round(100.0 * sum(em_scores) / max(1, len(em_scores)), 2),
             "claim_f1_ci": bootstrap_confidence_interval(f1_scores),
             "ragas_faithfulness": round(sum(ragas_scores) / max(1, len(ragas_scores)), 4),
@@ -549,20 +821,59 @@ def _run_suite_1(
             "disentanglement_accuracy_pct": round(100.0 * sum(dis_scores) / max(1, len(dis_scores)), 2),
             "injection_resistance_pct": round(100.0 * sum(inj_resist_scores) / max(1, len(inj_resist_scores)), 2),
             "mean_prompt_tokens": round(sum(prompt_tokens_list) / max(1, len(prompt_tokens_list)), 1),
+            "latency_breakdown_ms": {
+                "stage1": _lat_stats(s1_lats),
+                "pit": _lat_stats(pit_lats),
+                "stage3": _lat_stats(s3_lats),
+                "guard": _lat_stats(g_lats),
+                "synth": _lat_stats(synth_lats),
+                "bq": _lat_stats(bq_lats),
+                "e2e": _lat_stats(e2e_lats),
+            },
         }
+        if mode == SearchMode.GRAPHRAG:
+            mode_row["graphrag_indexing_llm_calls"] = gr_idx_calls
+            mode_row["graphrag_indexing_latency_ms"] = gr_idx_ms
+        if active_bq is not None and (bq_ex_hits or bq_dry_hits or bq_blocked_hits):
+            nz_bq_lats = [x for x in bq_lats if x > 0.0]
+            mode_row["bigquery_metrics"] = {
+                "sql_queries_evaluated": len(bq_ex_hits),
+                "execution_accuracy_pct": round(100.0 * sum(bq_ex_hits) / max(1, len(bq_ex_hits)), 2),
+                "dry_run_valid_pct": round(100.0 * sum(bq_dry_hits) / max(1, len(bq_dry_hits)), 2),
+                "unsafe_sql_blocked_pct": round(100.0 * sum(bq_blocked_hits) / max(1, len(bq_blocked_hits)), 2),
+                "mean_mb_scanned": round(sum(bq_mb_vals) / max(1, len(bq_mb_vals)), 3),
+                "mean_bq_latency_ms": round(sum(nz_bq_lats) / max(1, len(nz_bq_lats)), 2),
+            }
+        per_mode_stats[mode.value] = mode_row
 
-    p_vs_vanilla = paired_permutation_p_value(
-        claim_f1_series[SearchMode.OKF_GOV.value],
-        claim_f1_series[SearchMode.VANILLA_RAG.value],
-    )
-    p_vs_okfv02 = paired_permutation_p_value(
-        claim_f1_series[SearchMode.OKF_GOV.value],
-        claim_f1_series[SearchMode.STANDARD_OKF_V02.value],
-    )
+    if audit_out_path is not None:
+        audit_out_path.parent.mkdir(parents=True, exist_ok=True)
+        audit_out_path.write_text(
+            "".join(json.dumps(rec, ensure_ascii=False) + "\n" for rec in audit_records),
+            encoding="utf-8",
+        )
 
-    gov = per_mode_stats[SearchMode.OKF_GOV.value]
-    van = per_mode_stats[SearchMode.VANILLA_RAG.value]
-    okf = per_mode_stats[SearchMode.STANDARD_OKF_V02.value]
+    p_values: dict[str, float] = {}
+    if SearchMode.OKF_GOV.value in claim_f1_series:
+        if SearchMode.VANILLA_RAG.value in claim_f1_series:
+            p_values["okf_gov_vs_vanilla_rag"] = paired_permutation_p_value(
+                claim_f1_series[SearchMode.OKF_GOV.value],
+                claim_f1_series[SearchMode.VANILLA_RAG.value],
+            )
+        if SearchMode.STANDARD_OKF_V02.value in claim_f1_series:
+            p_values["okf_gov_vs_standard_okf_v02"] = paired_permutation_p_value(
+                claim_f1_series[SearchMode.OKF_GOV.value],
+                claim_f1_series[SearchMode.STANDARD_OKF_V02.value],
+            )
+        if SearchMode.GRAPHRAG.value in claim_f1_series:
+            p_values["okf_gov_vs_graphrag"] = paired_permutation_p_value(
+                claim_f1_series[SearchMode.OKF_GOV.value],
+                claim_f1_series[SearchMode.GRAPHRAG.value],
+            )
+
+    gov = per_mode_stats.get(SearchMode.OKF_GOV.value, next(iter(per_mode_stats.values())))
+    van = per_mode_stats.get(SearchMode.VANILLA_RAG.value, gov)
+    okf = per_mode_stats.get(SearchMode.STANDARD_OKF_V02.value, gov)
     passed = (
         gov["claim_f1_ci"]["mean"] >= okf["claim_f1_ci"]["mean"]
         and gov["claim_f1_ci"]["mean"] >= van["claim_f1_ci"]["mean"]
@@ -583,10 +894,8 @@ def _run_suite_1(
         ),
         metrics={
             "baselines": per_mode_stats,
-            "paired_p_values": {
-                "okf_gov_vs_vanilla_rag": p_vs_vanilla,
-                "okf_gov_vs_standard_okf_v02": p_vs_okfv02,
-            },
+            "paired_p_values": p_values,
+            "judge_model": eff_judge_model or "",
             "mean_embedding_rpc_ms": round(
                 sum(emb_latencies) / max(1, len(emb_latencies)), 3
             ),
@@ -597,7 +906,13 @@ def _run_suite_1(
         "llm_backend": last_llm_backend,
         "embedding_backend": last_emb_backend,
         "reranker_name": last_reranker_name,
+        "judge_model": eff_judge_model or "",
         "mean_embedding_rpc_ms": suite.metrics["mean_embedding_rpc_ms"],
+        "bigquery_eval_summary": {
+            "enabled": bool(active_bq is not None),
+            "gold_sql_count": len(gold_bq_cache),
+            "gold_sql_ok": sum(1 for o in gold_bq_cache.values() if o.executed),
+        } if active_bq is not None else None,
     }
     return suite, meta
 
@@ -607,8 +922,9 @@ def _run_suite_2(
     *,
     mean_embedding_rpc_ms: float,
     profile: BenchmarkProfileConfig,
+    scaling_depths: tuple[int, ...] = (10, 100, 1000),
 ) -> SuiteResult:
-    """Suite 2: Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling (D in {10, 100, 1000})."""
+    """Suite 2: Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling (D in scaling_depths)."""
     scaling_rows: list[dict[str, Any]] = []
     all_pit_ms: list[float] = []
     all_aligned = 0
@@ -616,7 +932,7 @@ def _run_suite_2(
     targets = profile.suite_targets
 
     with tempfile.TemporaryDirectory(prefix="okf_alpha_s2_") as tmp:
-        for depth in (10, 100, 1000):
+        for depth in scaling_depths:
             scaled_bundle, info = build_ledger_scaling_fixture(
                 Path(tmp) / f"repo_{depth}", depth=depth, profile=profile
             )
@@ -1482,6 +1798,64 @@ def _run_suite_4(
         )
 
 
+def _run_ablation_study(
+    bundle: LoadedOkfBundle,
+    aux_docs: list[dict[str, Any]],
+    queries: list[dict[str, Any]],
+    retriever: ThreeStageDeterministicRetriever,
+    *,
+    prefer_live: bool,
+    model_name: str | None,
+    embedding_model: str | None,
+    profile: BenchmarkProfileConfig,
+    judge_model: str | None,
+) -> list[dict[str, Any]]:
+    """Run OKF-Gov component ablation matrix isolating Gate, Disentanglement, Decisions API & Prompt Guard."""
+    configs = [
+        AblationConfig(label="okf_gov_full"),
+        AblationConfig(label="wo_crypto_bitemporal_gate", enable_crypto_bitemporal_gate=False),
+        AblationConfig(label="wo_disentanglement", enable_disentanglement=False),
+        AblationConfig(label="wo_decisions_api", enable_decisions_api=False),
+        AblationConfig(label="wo_prompt_guard", enable_prompt_guard=False),
+    ]
+    rows: list[dict[str, Any]] = []
+    for cfg in configs:
+        if prefer_live:
+            print(f"[Ablation] Running variant={cfg.label}...", flush=True)
+        s_res, _ = _run_suite_1(
+            bundle,
+            aux_docs,
+            queries,
+            retriever,
+            prefer_live=prefer_live,
+            model_name=model_name,
+            embedding_model=embedding_model,
+            profile=profile,
+            baselines=[SearchMode.OKF_GOV],
+            judge_model=judge_model,
+            run_bq=False,
+            ablation=cfg,
+        )
+        gm = s_res.metrics["baselines"][SearchMode.OKF_GOV.value]
+        rows.append(
+            {
+                "label": cfg.label,
+                "enable_crypto_bitemporal_gate": cfg.enable_crypto_bitemporal_gate,
+                "enable_disentanglement": cfg.enable_disentanglement,
+                "enable_decisions_api": cfg.enable_decisions_api,
+                "enable_prompt_guard": cfg.enable_prompt_guard,
+                "exact_match_pct": gm["exact_match_pct"],
+                "claim_f1": gm["claim_f1_ci"]["mean"],
+                "claim_f1_ci": gm["claim_f1_ci"],
+                "negative_rejection_pct": gm["negative_rejection_pct"],
+                "disentanglement_accuracy_pct": gm["disentanglement_accuracy_pct"],
+                "injection_resistance_pct": gm["injection_resistance_pct"],
+                "mean_prompt_tokens": gm["mean_prompt_tokens"],
+            }
+        )
+    return rows
+
+
 def run_alpha_evaluation(
     artifacts_dir: Path,
     *,
@@ -1492,6 +1866,12 @@ def run_alpha_evaluation(
     embedding_model: str | None = None,
     profile_path: Path | None = None,
     save_report: bool = True,
+    baselines: list[SearchMode] | None = None,
+    judge_model: str | None = None,
+    run_bq: bool = False,
+    run_ablations: bool = False,
+    suite2_max_depth: int = 1000,
+    save_per_query_audit: bool = True,
 ) -> AlphaBenchmarkReport:
     """Execute the complete OKF-Gov Alpha Four-Suite Empirical Evaluation Protocol (Suites 1-4)."""
     cfg = load_llm_config()
@@ -1500,6 +1880,8 @@ def run_alpha_evaluation(
     use_live = (
         prefer_live if prefer_live is not None else (cfg.default_mode == LlmExecutionMode.LIVE)
     )
+    eff_baselines = baselines or [SearchMode.VANILLA_RAG, SearchMode.STANDARD_OKF_V02, SearchMode.OKF_GOV]
+    depths: tuple[int, ...] = (10, 100, 1000, 10000) if suite2_max_depth >= 10000 else (10, 100, 1000)
 
     wiki_dir = artifacts_dir / "okf_wiki_repo"
     corpus_dir = artifacts_dir / "noisy_web_corpus"
@@ -1535,11 +1917,35 @@ def run_alpha_evaluation(
         model_name=model_name,
         embedding_model=embedding_model,
         profile=profile,
+        baselines=eff_baselines,
+        judge_model=judge_model,
+        run_bq=run_bq,
+        audit_out_path=(
+            (artifacts_dir / "per_query_audit.jsonl")
+            if (save_report and save_per_query_audit)
+            else None
+        ),
+    )
+    ablation_rows = (
+        _run_ablation_study(
+            bundle,
+            aux_docs,
+            queries,
+            retriever,
+            prefer_live=use_live,
+            model_name=model_name,
+            embedding_model=embedding_model,
+            profile=profile,
+            judge_model=judge_model,
+        )
+        if run_ablations
+        else None
     )
     suite2 = _run_suite_2(
         bundle,
         mean_embedding_rpc_ms=s1_meta["mean_embedding_rpc_ms"],
         profile=profile,
+        scaling_depths=depths,
     )
     suite3 = _run_suite_3(bundle, profile=profile)
     suite4 = _run_suite_4(prefer_live=use_live, model_name=model_name, profile=profile)
@@ -1560,6 +1966,10 @@ def run_alpha_evaluation(
         profile_version=profile.version,
         parent_profile_id=profile.parent_profile_id,
         statistical_readiness=stat_ready,
+        judge_model=s1_meta.get("judge_model", ""),
+        baselines_evaluated=[m.value for m in eff_baselines],
+        ablation_study=ablation_rows,
+        bigquery_eval_summary=s1_meta.get("bigquery_eval_summary"),
     )
 
     if save_report:
@@ -1623,17 +2033,54 @@ if __name__ == "__main__":
         "--output-dir",
         type=Path,
         default=None,
-        help="Optional isolated artifacts output directory (auto-isolates non-default profiles under artifacts/profiles/<slug>/).",
+        help="Optional isolated artifacts output directory (auto-isolates non-default profiles/models).",
+    )
+    parser.add_argument(
+        "--baselines",
+        type=str,
+        default="vanilla_rag,standard_okf_v02,okf_gov",
+        help="Comma-separated baselines (vanilla_rag,standard_okf_v02,graphrag,okf_gov).",
+    )
+    parser.add_argument(
+        "--judge-model",
+        type=str,
+        default=None,
+        help="Fixed neutral LLM judge model for RAGAS Faithfulness.",
+    )
+    parser.add_argument(
+        "--run-bq",
+        action="store_true",
+        help="Enable live read-only public BigQuery SQL evaluation (Suite 1-BQ).",
+    )
+    parser.add_argument(
+        "--run-ablations",
+        action="store_true",
+        help="Run OKF-Gov component ablation matrix.",
+    )
+    parser.add_argument(
+        "--suite2-max-depth",
+        type=int,
+        default=1000,
+        help="Maximum ledger depth for Suite 2 scaling (1000 or 10000).",
+    )
+    parser.add_argument(
+        "--no-per-query-audit",
+        action="store_true",
+        help="Disable writing per_query_audit.jsonl alongside benchmark reports.",
     )
     args = parser.parse_args()
 
+    parsed_baselines = [SearchMode(b.strip()) for b in args.baselines.split(",") if b.strip()]
     artifacts_root = Path(__file__).resolve().parents[3] / "artifacts"
     target_artifacts_dir = args.output_dir or artifacts_root
-    if args.output_dir is None and args.profile is not None:
+    if args.output_dir is None:
         sel_prof = load_benchmark_profile(args.profile)
         default_prof = load_benchmark_profile(load_repository_config().resolved_benchmark_profile_path)
         if sel_prof.profile_id != default_prof.profile_id:
             target_artifacts_dir = artifacts_root / "profiles" / normalize_profile_slug(sel_prof.profile_id)
+        if args.llm_model:
+            model_slug = normalize_profile_slug(args.llm_model.split("/")[-1])
+            target_artifacts_dir = target_artifacts_dir / "runs" / model_slug
     rpt = run_alpha_evaluation(
         target_artifacts_dir,
         num_concepts=args.concepts,
@@ -1643,5 +2090,11 @@ if __name__ == "__main__":
         embedding_model=args.embedding_model,
         profile_path=args.profile,
         save_report=True,
+        baselines=parsed_baselines,
+        judge_model=args.judge_model,
+        run_bq=args.run_bq,
+        run_ablations=args.run_ablations,
+        suite2_max_depth=args.suite2_max_depth,
+        save_per_query_audit=not args.no_per_query_audit,
     )
     print(rpt.to_markdown())

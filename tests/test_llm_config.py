@@ -33,7 +33,10 @@ from okf_gov.routing.selective_router import ThreeStageDeterministicRetriever
 
 def _has_adc_credentials() -> bool:
     try:
-        creds, _ = google.auth.default(quota_project_id="nonprod-svc-1k9s")
+        cfg = load_llm_config()
+        qp = (cfg.agents_platform.quota_project_id or cfg.agents_platform.project_id or "").strip()
+        quota_proj = None if qp in ("", "project-id") else qp
+        creds, _ = google.auth.default(quota_project_id=quota_proj)
         if not creds.valid:
             creds.refresh(Request())
         return True

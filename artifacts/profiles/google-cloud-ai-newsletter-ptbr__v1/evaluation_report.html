@@ -758,7 +758,7 @@
       <div class="meta-strip">
         <span class="meta-pill">Timestamp: <code>2026-12-21T22:12:32Z</code></span>
         <span class="meta-pill">LLM: <code>agents_platform (gemini-helium) [direct-synthesis]</code></span>
-        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code></span>
+        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)</code></span>
         <span class="meta-pill">Reranker: <code>decisions_api (gemini-decision-2)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
         <span class="meta-pill">Scale: <code>86 concepts / 93 deltas / 58 queries</code></span>
@@ -1017,7 +1017,7 @@
               <span class="trace-file">agents/search_orchestrator/search_agent.py :: run_search_via_adk(), build_search_adk_agent()</span>
             </div>
             <p style="margin:0;">
-              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
+              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
             </p>
             <div class="io-grid">
               <div class="io-box">

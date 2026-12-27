@@ -1,0 +1,48 @@
+---
+type: Treasury Liquidity Mandate
+title: Regional Treasury Control TRE-063
+description: Canonical governance specification for control TRE-063 in the treasury
+  domain.
+status: stable
+stale_after: '2027-06-01T00:00:00Z'
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-04-17T02:00:00Z'
+verified:
+- by: human:risk-steward
+  at: '2026-04-17T02:05:00Z'
+sources:
+- id: board-treasury
+  resource: urn:okf:governance:treasury:tre-063
+  title: Treasury Governance Board
+  author: Treasury Governance Board
+  last_modified: '2026-04-17T02:00:00Z'
+attester:
+  runtime: cel
+  expression: policy.cash_reserve_pct >= 5.0 && policy.cash_reserve_pct <= 100.0
+  parameters:
+    cash_reserve_pct: 36.0
+  attester: k2026-risk-board
+tags:
+- treasury
+- reserve
+- liquidity
+- capital
+- regional
+- tre-063
+---
+
+## Regional Treasury Control TRE-063
+
+Official governance specification for control `TRE-063` in the `treasury` domain.
+
+### Canonical Parameters
+
+* **Control Code:** `TRE-063`
+* **Cash Reserve Floor:** 36.0%
+* **Review Cadence:** Quarterly steward attestation
+
+### Related References
+
+* [Platinum Corporate Credit Line Terms](../policies/credit_tier_platinum.md)
+* [Syndicated Treasury Control TRE-055](./syndicated_treasury_control_055.md)

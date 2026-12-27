@@ -1,8 +1,8 @@
 {
-  "executed_at": "2026-12-21T22:03:38Z",
+  "executed_at": "2026-12-27T13:44:41Z",
   "exit_status": 0,
-  "duration_s": 27.032,
-  "args": "pytest tests/test_ptbr_newsletter_benchmark.py -q",
+  "duration_s": 1.985,
+  "args": "pytest -q tests/test_llm_config.py tests/test_no_hardcoding_guardrails.py -k not live",
   "total": 4,
   "passed": 4,
   "failed": 0,
@@ -10,27 +10,27 @@
   "errors": 0,
   "tests": [
     {
-      "nodeid": "tests/test_ptbr_newsletter_benchmark.py::test_infer_batch_date_order_and_numeric_separators",
+      "nodeid": "tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub",
       "outcome": "passed",
-      "duration_s": 0.0002,
+      "duration_s": 1.2547,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_ptbr_newsletter_benchmark.py::test_locale_agnostic_structural_number_canonicalization",
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals",
       "outcome": "passed",
-      "duration_s": 0.0002,
+      "duration_s": 0.0693,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_ptbr_newsletter_benchmark.py::test_decision_provider_language_agnostic_refutation_abstention_and_entailment",
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end",
       "outcome": "passed",
-      "duration_s": 0.0013,
+      "duration_s": 0.1257,
       "detail": ""
     },
     {
-      "nodeid": "tests/test_ptbr_newsletter_benchmark.py::test_ptbr_newsletter_profile_bundle_and_offline_suites",
+      "nodeid": "tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import",
       "outcome": "passed",
-      "duration_s": 27.005,
+      "duration_s": 0.3505,
       "detail": ""
     }
   ]

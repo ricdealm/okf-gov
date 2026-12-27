@@ -1,0 +1,21 @@
+{
+  "canonical_domain": "okf-public-bq.example.org",
+  "keys": [
+    {
+      "key_id": "k2026-okf-bq-steward",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6Mkh17PBzAhHgPSZcoKgvVnZ8AhRY79Cj3TyLH8X6HmDsdq",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "revoked_at": null
+    },
+    {
+      "key_id": "k2026-okf-bq-ci",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6Mku79qQXZzeTN9auRE1wvv7kWBfbRo2KRs6sZSm4Nmtivr",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "revoked_at": null
+    }
+  ]
+}

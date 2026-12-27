@@ -1,0 +1,13 @@
+# `products/` Directory Index
+
+## Concepts (10)
+- [Commercial Products Control PRO-027](commercial_products_control_027.md) — Enterprise Service Level Agreement | status: stable | tags: [commercial, credit, disbursement, pro-027, product, sla] — Canonical governance specification for control PRO-027 in the products domain.
+- [Enterprise Products Control PRO-011](enterprise_products_control_011.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, enterprise, pro-011, product, sla] — Canonical governance specification for control PRO-011 in the products domain.
+- [Institutional Products Control PRO-019](institutional_products_control_019.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, institutional, pro-019, product, sla] — Canonical governance specification for control PRO-019 in the products domain.
+- [Platinum Products Control PRO-003](platinum_products_control_003.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, platinum, pro-003, product, sla] — Canonical governance specification for control PRO-003 in the products domain.
+- [Regional Products Control PRO-059](regional_products_control_059.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, pro-059, product, regional, sla] — Canonical governance specification for control PRO-059 in the products domain.
+- [Revolving Credit SLA](revolving_credit_sla.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, product, sla] — Operational drawdown turnaround and fee schedule for revolving corporate credit lines.
+- [Sovereign Products Control PRO-043](sovereign_products_control_043.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, pro-043, product, sla, sovereign] — Canonical governance specification for control PRO-043 in the products domain.
+- [Strategic Products Control PRO-067](strategic_products_control_067.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, pro-067, product, sla, strategic] — Canonical governance specification for control PRO-067 in the products domain.
+- [Syndicated Products Control PRO-051](syndicated_products_control_051.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, pro-051, product, sla, syndicated] — Canonical governance specification for control PRO-051 in the products domain.
+- [Treasury Products Control PRO-035](treasury_products_control_035.md) — Enterprise Service Level Agreement | status: stable | tags: [credit, disbursement, pro-035, product, sla, treasury] — Canonical governance specification for control PRO-035 in the products domain.

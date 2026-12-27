@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 UI_DIR = ROOT / "ui"
 OUT_PATH = ROOT / "docs" / "architecture_debugger.html"
 
-CSS_LINK_TAG = '<link rel="stylesheet" href="/ui/architecture.css?v=20261219v2">'
+CSS_LINK_TAG = '<link rel="stylesheet" href="/ui/architecture.css?v=20261222v3">'
 BODY_OPEN_TAG = '<body data-density="guided" data-lang="en">'
-JS_SCRIPT_TAG = '<script src="/ui/architecture.js?v=20261219v2"></script>'
+JS_SCRIPT_TAG = '<script src="/ui/architecture.js?v=20261222v3"></script>'
 
 
 def build_standalone_html(

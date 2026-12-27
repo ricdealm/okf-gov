@@ -1012,15 +1012,20 @@ for path in candidate_paths:
               <pre class="code-card-pre"># 1. Quick offline smoke benchmark (zero cloud network calls)
 .venv/bin/python -m okf_gov.evaluation.benchmark --offline
 
-# 2. Full live Suites 1-4 evaluation (updates benchmark_report.json/.md + evaluation_report.html)
-.venv/bin/python -m okf_gov.evaluation.benchmark --concepts 80 --queries 80
-
-# 3. Run against a custom versioned profile or override LLM / Embedding model
+# 2. Live Suites 1-4 — Benchmark 1 (EN structured)
 .venv/bin/python -m okf_gov.evaluation.benchmark \
-  --profile config/profiles/enterprise_credit_alpha.yaml \
-  --llm-model gemini-2.5-pro
+  --profile config/profiles/enterprise_credit_alpha__v2.yaml
 
-# 4. Run full automated test suite (integrity, security, A2UI DOM, anti-hardcoding, suites)
+# 3. Live Suites 1-4 — Benchmark 2 (pt-BR open-text, isolated under artifacts/profiles/&lt;profile_id&gt;/)
+.venv/bin/python -m okf_gov.evaluation.benchmark \
+  --profile config/profiles/google_cloud_ai_newsletter_ptbr__v1.yaml
+
+# 4. Override LLM / Embedding model from config/llm_config.yaml
+.venv/bin/python -m okf_gov.evaluation.benchmark \
+  --profile config/profiles/google_cloud_ai_newsletter_ptbr__v1.yaml \
+  --llm-model &lt;model-id&gt;
+
+# 5. Run full automated test suite (integrity, security, A2UI DOM, anti-hardcoding, suites)
 .venv/bin/pytest -vv</pre>
             </div>
           </div>

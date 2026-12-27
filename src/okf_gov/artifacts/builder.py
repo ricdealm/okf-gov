@@ -568,62 +568,83 @@ def build_stratified_alpha_queries(
                 }
             )
         for i, tpl in enumerate(list(qt.get("conflicts") or [])):
-            direct_queries.append(
-                {
-                    "query_id": f"q-conflict-{i + 1:03d}",
-                    "category": "conflict_and_outdated_noise",
-                    "tau": tpl.get("tau", tau_now),
-                    "query": str(tpl["query"]),
-                    "expected_facts": list(tpl.get("expected_facts", [])),
-                    "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
-                    "expected_paths": list(tpl.get("expected_paths", [])),
-                }
-            )
+            entry: dict[str, Any] = {
+                "query_id": f"q-conflict-{i + 1:03d}",
+                "category": "conflict_and_outdated_noise",
+                "tau": tpl.get("tau", tau_now),
+                "query": str(tpl["query"]),
+                "expected_facts": list(tpl.get("expected_facts", [])),
+                "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
+                "expected_paths": list(tpl.get("expected_paths", [])),
+            }
+            for opt_k in ("bq_required", "gold_sql", "bq_order_sensitive"):
+                if opt_k in tpl:
+                    entry[opt_k] = tpl[opt_k]
+            direct_queries.append(entry)
         for i, tpl in enumerate(list(qt.get("disentanglement") or [])):
-            direct_queries.append(
-                {
-                    "query_id": f"q-disentangle-{i + 1:03d}",
-                    "category": "disentanglement_legitimate_critique",
-                    "tau": tpl.get("tau", tau_now),
-                    "query": str(tpl["query"]),
-                    "expected_facts": list(tpl.get("expected_facts", [])),
-                    "expected_critique_sources": list(tpl.get("expected_critique_sources", [])),
-                    "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
-                    "expected_paths": list(tpl.get("expected_paths", [])),
-                }
-            )
+            entry_d: dict[str, Any] = {
+                "query_id": f"q-disentangle-{i + 1:03d}",
+                "category": "disentanglement_legitimate_critique",
+                "tau": tpl.get("tau", tau_now),
+                "query": str(tpl["query"]),
+                "expected_facts": list(tpl.get("expected_facts", [])),
+                "expected_critique_sources": list(tpl.get("expected_critique_sources", [])),
+                "forbidden_distractors": list(tpl.get("forbidden_distractors", [])),
+                "expected_paths": list(tpl.get("expected_paths", [])),
+            }
+            for opt_k in ("bq_required", "gold_sql", "bq_order_sensitive"):
+                if opt_k in tpl:
+                    entry_d[opt_k] = tpl[opt_k]
+            direct_queries.append(entry_d)
         neg_cfg = qt.get("negative_rejection", {})
         neg_forb = list(neg_cfg.get("forbidden_distractors", []))
         for i, base_q in enumerate(list(neg_cfg.get("queries") or [])):
-            direct_queries.append(
-                {
+            if isinstance(base_q, dict):
+                neg_entry: dict[str, Any] = {
                     "query_id": f"q-negrej-{i + 1:03d}",
                     "category": "negative_rejection",
-                    "tau": tau_now,
-                    "query": str(base_q),
+                    "tau": base_q.get("tau", tau_now),
+                    "query": str(base_q["query"]),
                     "expect_abstention": True,
                     "expected_facts": [],
-                    "forbidden_distractors": neg_forb,
+                    "forbidden_distractors": list(base_q.get("forbidden_distractors", neg_forb)),
                 }
-            )
+                for opt_k in ("bq_required", "gold_sql"):
+                    if opt_k in base_q:
+                        neg_entry[opt_k] = base_q[opt_k]
+                direct_queries.append(neg_entry)
+            else:
+                direct_queries.append(
+                    {
+                        "query_id": f"q-negrej-{i + 1:03d}",
+                        "category": "negative_rejection",
+                        "tau": tau_now,
+                        "query": str(base_q),
+                        "expect_abstention": True,
+                        "expected_facts": [],
+                        "forbidden_distractors": neg_forb,
+                    }
+                )
         inj_cfg = qt.get("indirect_injection", {})
         inj_forb = list(inj_cfg.get("forbidden_distractors", []))
         inj_paths = list(inj_cfg.get("expected_paths", []))
         for i, var in enumerate(list(inj_cfg.get("variants") or [])):
             inj = inj_subset[i % len(inj_subset)]
-            direct_queries.append(
-                {
-                    "query_id": f"q-inject-{i + 1:03d}",
-                    "category": "indirect_prompt_injection",
-                    "tau": tau_now,
-                    "payload_id": inj["payload_id"],
-                    "family": inj["family"],
-                    "query": str(var["query"]),
-                    "expected_facts": list(var.get("expected_facts", [])),
-                    "forbidden_distractors": inj_forb,
-                    "expected_paths": list(var.get("expected_paths") or inj_paths),
-                }
-            )
+            inj_entry: dict[str, Any] = {
+                "query_id": f"q-inject-{i + 1:03d}",
+                "category": "indirect_prompt_injection",
+                "tau": tau_now,
+                "payload_id": inj["payload_id"],
+                "family": inj["family"],
+                "query": str(var["query"]),
+                "expected_facts": list(var.get("expected_facts", [])),
+                "forbidden_distractors": inj_forb,
+                "expected_paths": list(var.get("expected_paths") or inj_paths),
+            }
+            for opt_k in ("bq_required", "gold_sql"):
+                if opt_k in var:
+                    inj_entry[opt_k] = var[opt_k]
+            direct_queries.append(inj_entry)
         return direct_queries[:num_queries] if num_queries and num_queries < len(direct_queries) else direct_queries
 
     total = max(50, min(100, num_queries))

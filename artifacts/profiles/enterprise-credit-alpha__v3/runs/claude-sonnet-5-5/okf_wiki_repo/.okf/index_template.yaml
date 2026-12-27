@@ -1,0 +1,34 @@
+version: 1
+okf_version: '0.3'
+include_root_frontmatter: true
+bundle_title: Enterprise Corporate Credit Governance KB
+bundle_description: Governed OKF v0.3 Single Source of Truth covering corporate credit
+  policies, underwriting risk matrices, SLAs, data schemas, and compliance standards.
+bundle_license: CC-BY-4.0
+sort_by:
+- path
+max_root_preview_items: 12
+max_root_tags: 20
+root_template: '# {canonical_domain} — Knowledge Index
+
+
+  Progressive-disclosure index ({concept_count} verified concepts across {directory_count}
+  directories).
+
+
+  ## Directories
+
+  {entries}
+
+  '
+root_entry_template: '- [{dir_name}/index.md]({dir_name}/index.md) — {concept_count}
+  concepts ({preview_titles}){tags_suffix}'
+directory_template: '# `{dir_name}/` Directory Index
+
+
+  ## Concepts ({concept_count})
+
+  {entries}
+
+  '
+concept_entry_template: '- [{title}]({filename}) — {type} | status: {status}{tags_suffix}{description_suffix}'

@@ -152,3 +152,30 @@ def test_ptbr_newsletter_profile_bundle_and_offline_suites(tmp_path: Path) -> No
     assert by_id["Suite 4"].metrics["substantive_false_positives_tier_a"] == 0
     assert by_id["Suite 2"].metrics["okf_v03_conformance_pct"] == 100.0
     assert by_id["Suite 2"].metrics["okf_v02_backward_compat_pct"] == 100.0
+
+
+def test_ptbr_newsletter_api_endpoints_and_dynamic_report_link() -> None:
+    from fastapi.testclient import TestClient
+
+    from okf_gov.api.app import create_app
+
+    index_html = (REPO_ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+    assert 'id="bench-report-html-link"' in index_html
+
+    client = TestClient(create_app())
+    pid = "google-cloud-ai-newsletter-ptbr__v1"
+
+    bench_res = client.get("/api/benchmarks", params={"profile_id": pid})
+    assert bench_res.status_code == 200, bench_res.text
+    bench_json = bench_res.json()
+    assert bench_json.get("profile_id") == pid
+
+    walk_res = client.get("/api/benchmarks/walkthrough", params={"profile_id": pid})
+    assert walk_res.status_code == 200, walk_res.text
+    assert isinstance(walk_res.json(), dict)
+
+    html_res = client.get("/api/report/html", params={"profile_id": pid})
+    assert html_res.status_code == 200, html_res.text
+    assert "text/html" in html_res.headers.get("content-type", "")
+    assert pid in html_res.text
+

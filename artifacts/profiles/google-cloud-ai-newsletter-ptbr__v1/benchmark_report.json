@@ -4,7 +4,7 @@
   "concepts_count": 86,
   "queries_count": 58,
   "llm_backend": "agents_platform (gemini-helium) [direct-synthesis]",
-  "embedding_backend": "agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)",
+  "embedding_backend": "agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)",
   "reranker_name": "decisions_api (gemini-decision-2)",
   "h1_validated": true,
   "h2_validated": true,

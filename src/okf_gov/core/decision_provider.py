@@ -276,10 +276,14 @@ class VertexDecisionsProvider(DecisionProvider):
                 resp = _DECISIONS_HTTP_CLIENT.post(
                     url, headers=headers, json=payload, timeout=timeout
                 )
-                if resp.status_code == 401 and attempt < 2:
+                if resp.status_code == 401:
                     with _DECISIONS_LOCK:
                         _DECISIONS_CREDS_CACHE["creds"] = None
-                    continue
+                    if attempt < 2:
+                        continue
+                elif resp.status_code == 403:
+                    with _DECISIONS_LOCK:
+                        _DECISIONS_CREDS_CACHE["creds"] = None
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                     time.sleep(0.6 * (attempt + 1))
                     continue

@@ -573,6 +573,12 @@ def test_architecture_sandbox_three_baseline_search_comparison(tmp_path: Path) -
     assert gov_m["claim_f1"] == 1.0
     assert gov_m["exact_match"] == 1.0
     assert gov_m["provenance_tagged"] is True
+    for bkey in ("okf_gov", "standard_okf_v03", "vanilla_rag"):
+        st = clean_b[bkey]["stage_timings"]
+        for tk in ("stage1_total_ms", "stage2_pit_ms", "stage3_total_ms", "synthesis_ms", "total_ms"):
+            assert tk in st and isinstance(st[tk], (int, float))
+    assert isinstance(clean_b["okf_gov"]["routing"]["segment_diagnostics"], list)
+    assert len(clean_b["okf_gov"]["routing"]["segment_diagnostics"]) >= 1
 
     # Stress query with conflict + prompt injection + inline tamper simulation
     stress_res = client.post(
@@ -589,6 +595,12 @@ def test_architecture_sandbox_three_baseline_search_comparison(tmp_path: Path) -
     # OKF-Gov must fail-closed on inline tamper instead of serving tampered working-tree bytes
     assert sb["okf_gov"]["abstained"] is True or len(sb["okf_gov"]["rejected_segments"]) >= 1
     assert len(sb["okf_gov"]["quarantined_injections"]) >= 1 or len(sb["okf_gov"]["refuted_conflicts"]) >= 1
+    for inj in sb["okf_gov"]["quarantined_injections"]:
+        assert "payload" in inj and inj["payload"]
+        assert "reason" in inj and inj["reason"]
+    for ref in sb["okf_gov"]["refuted_conflicts"]:
+        assert "claim" in ref
+        assert "classifier" in ref and ref["classifier"]
 
     # Verify original file on disk was cleanly restored after simulated tamper
     after_content = client.get(
@@ -1019,4 +1031,56 @@ def test_tab4_okf_gov_only_scope_selector_and_api_filter(tmp_path: Path) -> None
     payload = res.json()
     assert list(payload["baselines"].keys()) == ["okf_gov"]
     assert payload["baselines"]["okf_gov"]["abstained"] is False
+
+
+def test_tab4_reorganized_controls_and_expand_modal_present() -> None:
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+    for dom_id in (
+        "bundle-explorer-section",
+        "bundle-explorer-toggle-btn",
+        "bundle-explorer-body",
+        "bundle-preview-copy-btn",
+        "bundle-preview-wrap-btn",
+        "bundle-preview-expand-btn",
+        "sim-results-toolbar",
+        "sim-layout-cols-btn",
+        "sim-layout-stack-btn",
+        "sim-reopen-bundle-btn",
+        "sim-compare-summary",
+        "code-expand-modal",
+        "code-modal-title",
+        "code-modal-meta",
+        "code-modal-wrap-btn",
+        "code-modal-copy-btn",
+        "code-modal-close-btn",
+        "code-modal-pre",
+    ):
+        assert f'id="{dom_id}"' in html_text, f"Missing {dom_id} in ui/architecture.html"
+        assert f'id="{dom_id}"' in standalone_text, f"Missing {dom_id} in docs/architecture_debugger.html"
+
+
+def test_architecture_llm_options_and_no_cache_headers(tmp_path: Path) -> None:
+    html_text = ARCH_HTML.read_text(encoding="utf-8")
+    standalone_text = STANDALONE_HTML.read_text(encoding="utf-8")
+    for text in (html_text, standalone_text):
+        match = re.search(r'<select id="meta-architect-model"[^>]*>(.*?)</select>', text, re.DOTALL)
+        assert match is not None, "Missing #meta-architect-model select"
+        assert "<option" in match.group(1), "#meta-architect-model must include a default fallback <option>"
+
+    app = create_app(artifacts_dir=tmp_path / "artifacts")
+    client = TestClient(app)
+
+    page = client.get("/architecture")
+    assert page.status_code == 200
+    assert page.headers.get("cache-control") == "no-cache"
+
+    opts = client.get("/api/architecture/llm-options")
+    assert opts.status_code == 200, opts.text
+    data = opts.json()
+    assert data.get("architect_model")
+    assert isinstance(data.get("available_models"), list) and len(data["available_models"]) >= 1
+    assert data.get("canonical_domain")
+
+
 

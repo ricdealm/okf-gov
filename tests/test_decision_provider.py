@@ -283,3 +283,89 @@ def test_health_endpoint_exposes_decision_provider_metadata(tmp_path: Path) -> N
         "http_webhook_decision",
         "disabled",
     }.issubset(avail_ids)
+
+
+def test_cloud_runtime_warning_logs_and_invalidates_stale_auth_cache(
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+    import httpx
+    from okf_gov.core import decision_provider as dp_mod
+    from okf_gov.core.config import VertexDecisionsConfig, log_cloud_runtime_warning
+
+    caplog.set_level(logging.WARNING, logger="okf_gov")
+    exc = RuntimeError("403 PERMISSION_DENIED on resource aiplatform.googleapis.com")
+    msg = log_cloud_runtime_warning("Pass 1 Decisions Classifier", "gemini-decision-2", exc)
+    assert "gcloud auth application-default login" in msg
+    assert "Bearer" not in msg
+    assert any("Pass 1 Decisions Classifier" in rec.message for rec in caplog.records)
+
+    dp_mod._DECISIONS_CREDS_CACHE["creds"] = object()
+    monkeypatch.setattr(dp_mod, "_get_decisions_bearer_token", lambda _qp: "fake-token")
+
+    def _fake_post(_url: str, **_kw: Any) -> httpx.Response:
+        req = httpx.Request("POST", _url)
+        return httpx.Response(403, json={"error": {"message": "PERMISSION_DENIED"}}, request=req)
+
+    monkeypatch.setattr(dp_mod._DECISIONS_HTTP_CLIENT, "post", _fake_post)
+    prov = dp_mod.VertexDecisionsProvider(
+        VertexDecisionsConfig(model="gemini-decision-2", location="global"),
+        project_id="proj-test",
+        quota_project_id="proj-test",
+        agents_platform_enabled=True,
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        prov.evaluate("hello", {"q": {"type": "noul", "instructions": "test"}})
+    assert dp_mod._DECISIONS_CREDS_CACHE["creds"] is None
+
+
+def test_decisions_403_surfaces_runtime_warnings_in_routing_and_search(
+    tmp_path: Path,
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+    from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
+    from okf_gov.routing import selective_router as sr_mod
+
+    caplog.set_level(logging.WARNING, logger="okf_gov")
+    bundle, _ = build_all_artifacts(tmp_path / "artifacts", num_concepts=12)
+
+    def _boom(*_a: Any, **_kw: Any) -> Any:
+        raise RuntimeError("403 PERMISSION_DENIED: aiplatform.endpoints.predict")
+
+    monkeypatch.setattr(sr_mod, "evaluate_decisions", _boom)
+    monkeypatch.setattr(sr_mod, "generate_live_text", _boom)
+
+    retriever = ThreeStageDeterministicRetriever(prefer_live=False)
+    # Call Pass 1 directly with use_live=True to verify warning propagation without network
+    nav = retriever._get_or_build_nav_index(bundle, retriever.get_embedder(prefer_live=False))
+    plan = retriever._classify_query_and_dirs("Qual o modelo mais novo?", nav, use_live=True)
+    assert plan.warning is not None
+    assert "Pass 1 Decisions Classifier" in plan.warning
+    assert "gcloud auth application-default login" in plan.warning
+
+    # Verify DecisionsApiReranker collects both Decisions and fallback batch reranker warnings
+    rr = sr_mod.DecisionsApiReranker(model_name="gemini-decision-2", fallback_llm_model="gemini-4-neon")
+    scores = rr.score_batch("Platinum liquidity", ["Title: Platinum\nMinimum Liquidity Ratio: 1.35"])
+    assert len(scores) == 1
+    assert any("Stage 3 Decisions Reranker" in w for w in rr.last_warnings)
+    assert any("Stage 3 Batch Reranker" in w for w in rr.last_warnings)
+    assert any("Stage 3 Decisions Reranker" in rec.message for rec in caplog.records)
+
+    # Verify SearchSimulationResult carries runtime_warnings cleanly when injected reranker records them
+    import asyncio
+    res = asyncio.run(
+        run_search_via_adk(
+            bundle,
+            [],
+            query="What is the minimum liquidity ratio for Platinum Corporate Credit Line Terms?",
+            mode=SearchMode.OKF_GOV,
+            tau="2026-12-21T00:00:00Z",
+            retriever=retriever,
+            reranker=rr,
+            prefer_live=False,
+        )
+    )
+    assert any("Stage 3 Decisions Reranker" in w for w in res.runtime_warnings)

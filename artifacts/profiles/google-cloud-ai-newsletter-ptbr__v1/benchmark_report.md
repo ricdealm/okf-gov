@@ -5,7 +5,7 @@
 - **Runtime Release:** `0.4.0-alpha`
 - **Reference Bundle Scale:** 86 pure OKF v0.3 concepts | 58 stratified queries
 - **LLM Backend:** `agents_platform (gemini-helium) [direct-synthesis]`
-- **Embedding Backend:** `agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)`
+- **Embedding Backend:** `agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)`
 - **Stage 3 Re-Ranker:** `decisions_api (gemini-decision-2)`
 - **Hypothesis H1 (Faithfulness & Conflict Mitigation):** VALIDATED
 - **Hypothesis H2 (Sub-Second Local T_PiT & Backward Compatibility):** VALIDATED

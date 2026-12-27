@@ -37,8 +37,8 @@ def test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals()
         REPO_ROOT / ".agents" / "plugins",
     ]
     forbidden_patterns = {
-        "internal_gcp_project": re.compile(r"nonprod-svc-1k9s|952650527262"),
-        "hardcoded_model_armor_template": re.compile(r"consorcio-(?:prompt|response|tool)-armor"),
+        "internal_gcp_project": re.compile(r"nonprod-svc-[a-z0-9]+"),
+        "hardcoded_model_armor_template": re.compile(r"[a-z0-9]+-(?:prompt|response|tool)-armor"),
         "hardcoded_ed25519_key_id": re.compile(r"k2026-(?:risk-board|ci-structural)"),
         "hardcoded_demo_domain": re.compile(r"enterprise\.example\.com"),
         "hardcoded_steward_email": re.compile(r"risk-governance-committee@"),

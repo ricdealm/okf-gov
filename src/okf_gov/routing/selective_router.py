@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -25,7 +26,14 @@ from google.auth.exceptions import DefaultCredentialsError
 from google.genai import types
 
 from okf_gov.agents.adk_model import evaluate_decisions, generate_live_text
-from okf_gov.core.config import LiveLlmProvider, LlmExecutionMode, load_llm_config
+from okf_gov.core.config import (
+    LiveLlmProvider,
+    LlmExecutionMode,
+    load_llm_config,
+    log_cloud_runtime_warning,
+)
+
+logger = logging.getLogger("okf_gov.routing")
 from okf_gov.core.ledger import (
     compute_node_digest,
     domain_for_concept_path,
@@ -472,6 +480,7 @@ class QueryPlan:
     dir_probs: dict[str, float] = field(default_factory=dict)
     classifier_backend: str = "statistical_default"
     decisions_latency_ms: float = 0.0
+    warning: str | None = None
 
 
 class _DiskEmbeddingCache:
@@ -605,6 +614,7 @@ class SemanticEmbedder:
         self._local_base_url: str | None = None
         self._local_api_key: str | None = None
         self._single_item_only: bool = "gemini-embedding-2" in self._target_model.lower()
+        self.last_warning: str | None = None
 
         if use_live:
             self._init_live_client(cfg)
@@ -653,8 +663,11 @@ class SemanticEmbedder:
                     f"agents_platform ({self.embedding_model} [{self.DIM}d] @ "
                     f"{ap.project_id}/{ap.normalized_location})"
                 )
-            except DefaultCredentialsError:
+            except DefaultCredentialsError as exc:
                 self.is_live_neural = False
+                self.last_warning = log_cloud_runtime_warning(
+                    "Embeddings", self._target_model, exc, logger=logger
+                )
 
     def _embed_offline(self, text: str) -> np.ndarray:
         vec = np.zeros(self.DIM, dtype=np.float64)
@@ -797,11 +810,15 @@ class SemanticEmbedder:
                     else self._embed_missing_vertex(missing_list, task_type)
                 )
                 self._cache.put_many(self.embedding_model, task_type, self.DIM, computed)
+                self.last_warning = None
                 for txt, vec in computed:
                     for pos in missing_by_text[txt]:
                         out[pos] = vec
-            except Exception:
+            except Exception as exc:
                 # Fail gracefully to offline vector only if cloud RPC fails unexpectedly
+                self.last_warning = log_cloud_runtime_warning(
+                    "Embeddings", self.embedding_model, exc, logger=logger
+                )
                 for txt, positions in missing_by_text.items():
                     fallback = self._embed_offline(txt)
                     for pos in positions:
@@ -942,6 +959,7 @@ class AgentsPlatformBatchReranker:
         self.model_name = (model_name or cfg.resolved_reranker_model).strip()
         self.name = f"agents_platform_batch_reranker ({self.model_name})"
         self._query_plan = query_plan
+        self.last_warnings: list[str] = []
         self._fallback: CandidateReranker = (
             HybridEmbeddingBm25Reranker(fallback_embedder)
             if fallback_embedder is not None and fallback_embedder.is_live_neural
@@ -1017,8 +1035,14 @@ class AgentsPlatformBatchReranker:
                     for batch_items, batch_scores in pool.map(_run_batch, batches):
                         for local_i, (orig_i, _) in enumerate(batch_items):
                             scores[orig_i] = batch_scores[local_i]
+            self.last_warnings = []
             return scores
-        except Exception:
+        except Exception as exc:
+            self.last_warnings = [
+                log_cloud_runtime_warning(
+                    "Stage 3 Batch Reranker", self.model_name, exc, logger=logger
+                )
+            ]
             self.name = f"{self._fallback.name} [fallback from {self.model_name}]"
             return self._fallback.score_batch(query, candidates)
 
@@ -1056,6 +1080,7 @@ class DecisionsApiReranker:
             query_plan=query_plan,
         )
         self.last_latency_ms: float = 0.0
+        self.last_warnings: list[str] = []
 
     def _score_subbatch(self, query: str, items: list[tuple[int, str]]) -> dict[int, float]:
         ask_updates = bool(
@@ -1065,24 +1090,35 @@ class DecisionsApiReranker:
                 or self._query_plan.needs_recency_ranking
             )
         )
+        seeks_ext = bool(
+            self._query_plan is not None and self._query_plan.seeks_external_perspectives
+        )
         blocks = [f"QUERY: {query}"]
         if self._query_plan is not None:
             blocks.append(
                 f"QUERY_INTENT: {self._query_plan.intent} | "
                 f"recency_sensitive={self._query_plan.needs_recency_ranking} | "
-                f"broad_enumeration={self._query_plan.is_broad_enumeration}"
+                f"broad_enumeration={self._query_plan.is_broad_enumeration} | "
+                f"seeks_external_perspectives={seeks_ext}"
             )
         blocks.append("CANDIDATES:")
         questions: dict[str, dict[str, Any]] = {}
         for local_i, (_, cand_text) in enumerate(items):
             blocks.append(f"[C{local_i}]\n{cand_text[:1500]}")
+            rel_instructions = (
+                f"Rate how directly candidate [C{local_i}] answers, updates, supports, or refutes QUERY. "
+                "Use verified metadata (Title, Folder, Effective date, Tags, Description) and content. "
+                "For broad or latest-update queries, every matching recent release/item MUST receive level 3."
+            )
+            if seeks_ext:
+                rel_instructions += (
+                    " External critiques, community opinions, or third-party commentary requested in QUERY "
+                    f"are retrieved in a separate compartment; rate candidate [C{local_i}] solely on how well "
+                    "it covers the official/canonical part of QUERY."
+                )
             questions[f"cand_{local_i}_rel"] = {
                 "type": "score",
-                "instructions": (
-                    f"Rate how directly candidate [C{local_i}] answers, updates, supports, or refutes QUERY. "
-                    "Use verified metadata (Title, Folder, Effective date, Tags, Description) and content. "
-                    "For broad or latest-update queries, every matching recent release/item MUST receive level 3."
-                ),
+                "instructions": rel_instructions,
                 "criteria": [
                     "Unrelated domain or topic with no evidence for the query",
                     "Tangentially mentions a broad theme without answering or updating the query",
@@ -1129,10 +1165,15 @@ class DecisionsApiReranker:
                 for orig_i, val in batch_map.items():
                     scores[orig_i] = val
             self.last_latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            self.last_warnings = []
             return scores
-        except Exception:
+        except Exception as exc:
             self.last_latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            warn_msg = log_cloud_runtime_warning(
+                "Stage 3 Decisions Reranker", self.model_name, exc, logger=logger
+            )
             fallback_scores = self._fallback_llm.score_batch(query, candidates)
+            self.last_warnings = [warn_msg, *getattr(self._fallback_llm, "last_warnings", [])]
             self.name = f"{self._fallback_llm.name} [fallback from {self.model_name}]"
             return fallback_scores
 
@@ -1199,6 +1240,9 @@ class RoutingResult:
     needs_recency_ranking: bool = False
     seeks_external_perspectives: bool = False
     decisions_latency_ms: float = 0.0
+    pass1_decisions_latency_ms: float = 0.0
+    stage1_nav_latency_ms: float = 0.0
+    runtime_warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -1412,10 +1456,17 @@ class ThreeStageDeterministicRetriever:
                 classifier_backend=backend_label,
                 decisions_latency_ms=ms,
             )
-        except Exception:
+        except Exception as exc:
+            warn_msg = log_cloud_runtime_warning(
+                "Pass 1 Decisions Classifier",
+                cfg.resolved_decision_model,
+                exc,
+                logger=logger,
+            )
             return QueryPlan(
                 classifier_backend="decisions_fallback_default",
                 decisions_latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                warning=warn_msg,
             )
 
     def _get_or_build_nav_index(
@@ -1788,6 +1839,8 @@ class ThreeStageDeterministicRetriever:
         prefer_live: bool | None = None,
         model_name: str | None = None,
         embedding_model: str | None = None,
+        enable_crypto_bitemporal_gate: bool = True,
+        enable_decisions_api: bool = True,
     ) -> RoutingResult:
         """Execute Algorithm 1 (Pass 1 Decisions + Stages 1/2/3 + verified metadata & token-budgeted admission)."""
         from okf_gov.core.config import utc_now_iso
@@ -1804,22 +1857,30 @@ class ThreeStageDeterministicRetriever:
         )
         nav = self._get_or_build_nav_index(bundle, active_embedder)
         # Parallelize independent Pass 1 (Decisions API) and query embedding RPC!
-        if use_live:
+        t_stage1_start = time.perf_counter()
+        if use_live and enable_decisions_api:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 fut_plan = pool.submit(self._classify_query_and_dirs, query, nav, use_live=True)
                 fut_qvec = pool.submit(active_embedder.embed, query, task_type="RETRIEVAL_QUERY")
                 query_plan = fut_plan.result()
                 q_vec = fut_qvec.result()
         else:
-            query_plan = self._classify_query_and_dirs(query, nav, use_live=False)
+            query_plan = (
+                QueryPlan(classifier_backend="decisions_ablated")
+                if (use_live and not enable_decisions_api)
+                else self._classify_query_and_dirs(query, nav, use_live=False)
+            )
             q_vec = active_embedder.embed(query, task_type="RETRIEVAL_QUERY")
-        active_reranker = self.resolve_reranker(
-            reranker=reranker,
-            prefer_live=prefer_live,
-            model_name=model_name,
-            embedder=active_embedder,
-            query_plan=query_plan,
-        )
+        if reranker is None and self._custom_reranker is None and use_live and not enable_decisions_api:
+            active_reranker: CandidateReranker = HybridEmbeddingBm25Reranker(active_embedder)
+        else:
+            active_reranker = self.resolve_reranker(
+                reranker=reranker,
+                prefer_live=prefer_live,
+                model_name=model_name,
+                embedder=active_embedder,
+                query_plan=query_plan,
+            )
 
         # Stage 1 — Structural Navigation (Decisions dirs + enriched index.md + sliding MaxSim + BM25+ + links/siblings)
         selected_domains, seed_paths, hop_map, full_repo_tokens, emb_ms = self.navigate_stage1(
@@ -1832,6 +1893,8 @@ class ThreeStageDeterministicRetriever:
             top_seeds=top_seeds,
             max_hops=max_hops,
         )
+        stage1_nav_ms = round((time.perf_counter() - t_stage1_start) * 1000.0, 3)
+        pass1_dec_ms = round(float(query_plan.decisions_latency_ms or 0.0), 3)
 
         # Stage 2 — Fail-Closed Cryptographic & Bitemporal Governance Gate (tau) + superseded_by forwarding
         t_pit0 = time.perf_counter()
@@ -1850,6 +1913,42 @@ class ThreeStageDeterministicRetriever:
             return None
 
         for concept_path, hop_dist in hop_map.items():
+            if not enable_crypto_bitemporal_gate:
+                raw_node = bundle.nodes.get(concept_path)
+                if raw_node is None:
+                    continue
+                if concept_path in admitted_paths:
+                    continue
+                admitted_paths.add(concept_path)
+                if hop_dist > 0:
+                    neighbors_verified += 1
+                stub_delta = bundle.ledger.latest_governing_record(concept_path) or TemporalDeltaRecord(
+                    delta_id="gate-ablated",
+                    concept_path=concept_path,
+                    content_sha256="0" * 64,
+                    prev_delta_sha256="0" * 64,
+                    delta_sha256="0" * 64,
+                    effective_from=effective_tau,
+                    recorded_at=effective_tau,
+                    governance_tier="Tier B",
+                    author="unverified",
+                    proposed_by="unverified",
+                    approved_by=None,
+                    rationale="ablation:gate_disabled",
+                    signing_key_id="unverified",
+                    ed25519_signature="0" * 128,
+                    epistemic_status="proposed",
+                )
+                verified_candidates.append((concept_path, raw_node, stub_delta, hop_dist, None))
+                diagnostics.append(
+                    SegmentDiagnostic(
+                        concept_path=concept_path,
+                        i_valid=1,
+                        reason="ablation_gate_bypassed",
+                        hop_distance=hop_dist,
+                    )
+                )
+                continue
             node_at_tau, delta_rec, gate_reason = bundle.ledger.reconstruct_concept_at(
                 concept_path,
                 effective_tau,
@@ -1951,6 +2050,19 @@ class ThreeStageDeterministicRetriever:
 
         pit_ms = round((time.perf_counter() - t_pit0) * 1000.0, 3)
 
+        def _collect_warnings() -> list[str]:
+            seen_w: set[str] = set()
+            collected: list[str] = []
+            for w in (
+                active_embedder.last_warning,
+                query_plan.warning,
+                *list(getattr(active_reranker, "last_warnings", []) or []),
+            ):
+                if w and w not in seen_w:
+                    seen_w.add(w)
+                    collected.append(w)
+            return collected
+
         # If Stage 2 rejected all candidates, trigger deterministic Negative Rejection immediately
         if not verified_candidates:
             blocked_summary = "; ".join(
@@ -1986,6 +2098,9 @@ class ThreeStageDeterministicRetriever:
                 needs_recency_ranking=query_plan.needs_recency_ranking,
                 seeks_external_perspectives=query_plan.seeks_external_perspectives,
                 decisions_latency_ms=query_plan.decisions_latency_ms,
+                pass1_decisions_latency_ms=pass1_dec_ms,
+                stage1_nav_latency_ms=stage1_nav_ms,
+                runtime_warnings=_collect_warnings(),
             )
 
         # Stage 3 — Metadata-Aware Re-Ranking over verified canonical snapshots (f_RR) & Negative Rejection
@@ -2132,6 +2247,9 @@ class ThreeStageDeterministicRetriever:
                 needs_recency_ranking=query_plan.needs_recency_ranking,
                 seeks_external_perspectives=query_plan.seeks_external_perspectives,
                 decisions_latency_ms=total_dec_ms,
+                pass1_decisions_latency_ms=pass1_dec_ms,
+                stage1_nav_latency_ms=stage1_nav_ms,
+                runtime_warnings=_collect_warnings(),
             )
 
         is_broad = bool(
@@ -2208,6 +2326,9 @@ class ThreeStageDeterministicRetriever:
             needs_recency_ranking=query_plan.needs_recency_ranking,
             seeks_external_perspectives=query_plan.seeks_external_perspectives,
             decisions_latency_ms=total_dec_ms,
+            pass1_decisions_latency_ms=pass1_dec_ms,
+            stage1_nav_latency_ms=stage1_nav_ms,
+            runtime_warnings=_collect_warnings(),
         )
 
 

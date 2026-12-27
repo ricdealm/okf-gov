@@ -1,0 +1,67 @@
+{
+  "repo_url": "https://github.com/open-knowledge-format/open-knowledge-format.git",
+  "branch": "main",
+  "commit_sha": "dfef2d1572aba0f9a1b7d305f6cf02836b62cce1",
+  "fetched_at_utc": "2026-12-26T15:35:10Z",
+  "bundles_count": 4,
+  "bundles": {
+    "acme_retail": {
+      "files_count": 19,
+      "markdown_count": 17,
+      "concept_count": 9,
+      "okf_version": "0.3",
+      "conformant": false,
+      "conformant_strict_v03": false,
+      "v03_conformance_pct": 0.0,
+      "warnings_count": 0,
+      "errors_count": 9,
+      "errors_sample": [
+        "computations/gross-margin-period.md: [invalid_frontmatter] Frontmatter validation failed: 8 validation errors for ConceptFrontmatter\nstale_after\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.ActorEvent.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.str\n  Input should be a valid string [type=string_type, input_value={'by': 'reference_agent/g...=datetime.timezone.utc)}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.list[ActorEvent].0.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 7...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.ActorEvent\n  Input should be a valid dictionary or instance of ActorEvent [type=model_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\nverified.str\n  Input should be a valid string [type=string_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.0.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.1.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+        "computations/revenue-ytd.md: [invalid_frontmatter] Frontmatter validation failed: 8 validation errors for ConceptFrontmatter\nstale_after\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.ActorEvent.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.str\n  Input should be a valid string [type=string_type, input_value={'by': 'reference_agent/g...=datetime.timezone.utc)}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.list[ActorEvent].0.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 7...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.ActorEvent\n  Input should be a valid dictionary or instance of ActorEvent [type=model_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\nverified.str\n  Input should be a valid string [type=string_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.0.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.1.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 7...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+        "metrics/gross-margin-legacy.md: [invalid_frontmatter] Frontmatter validation failed: 5 validation errors for ConceptFrontmatter\ngenerated.ActorEvent.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2024, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.str\n  Input should be a valid string [type=string_type, input_value={'by': 'human:jsmith@acme...=datetime.timezone.utc)}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.list[ActorEvent].0.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2024, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.ActorEvent\n  Input should be a valid dictionary or instance of ActorEvent [type=model_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\nverified.str\n  Input should be a valid string [type=string_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+        "metrics/gross-margin.md: [invalid_frontmatter] Frontmatter validation failed: 8 validation errors for ConceptFrontmatter\nstale_after\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.ActorEvent.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.str\n  Input should be a valid string [type=string_type, input_value={'by': 'reference_agent/g...=datetime.timezone.utc)}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.list[ActorEvent].0.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 7...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.ActorEvent\n  Input should be a valid dictionary or instance of ActorEvent [type=model_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\nverified.str\n  Input should be a valid string [type=string_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.0.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.1.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+        "metrics/revenue.md: [invalid_frontmatter] Frontmatter validation failed: 7 validation errors for ConceptFrontmatter\nstale_after\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 1...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.ActorEvent.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\ngenerated.str\n  Input should be a valid string [type=string_type, input_value={'by': 'reference_agent/g...=datetime.timezone.utc)}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.list[ActorEvent].0.at\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 7...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nverified.ActorEvent\n  Input should be a valid dictionary or instance of ActorEvent [type=model_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\nverified.str\n  Input should be a valid string [type=string_type, input_value=[{'by': 'human:jsmith@acm...datetime.timezone.utc)}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nsources.0.last_modified\n  Input should be a valid string [type=string_type, input_value=datetime.datetime(2026, 6...o=datetime.timezone.utc), input_type=datetime]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type"
+      ],
+      "warnings_sample": []
+    },
+    "crypto_bitcoin": {
+      "files_count": 16,
+      "markdown_count": 15,
+      "concept_count": 9,
+      "okf_version": "0.3",
+      "conformant": true,
+      "conformant_strict_v03": true,
+      "v03_conformance_pct": 100.0,
+      "warnings_count": 0,
+      "errors_count": 0,
+      "errors_sample": [],
+      "warnings_sample": []
+    },
+    "ga4": {
+      "files_count": 15,
+      "markdown_count": 14,
+      "concept_count": 9,
+      "okf_version": "0.3",
+      "conformant": true,
+      "conformant_strict_v03": true,
+      "v03_conformance_pct": 100.0,
+      "warnings_count": 0,
+      "errors_count": 0,
+      "errors_sample": [],
+      "warnings_sample": []
+    },
+    "stackoverflow": {
+      "files_count": 33,
+      "markdown_count": 32,
+      "concept_count": 26,
+      "okf_version": "0.3",
+      "conformant": true,
+      "conformant_strict_v03": true,
+      "v03_conformance_pct": 100.0,
+      "warnings_count": 0,
+      "errors_count": 0,
+      "errors_sample": [],
+      "warnings_sample": []
+    }
+  }
+}

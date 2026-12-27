@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720">
+  <title>OKF-Gov IEEE Access Matrix: Cross-Vendor, GraphRAG, BigQuery &amp; D=10,000</title>
+  <style>
+    text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #0F172A; }
+    .mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
+    .title { font-size: 16px; font-weight: 700; fill: #003366; }
+    .subtitle { font-size: 11px; fill: #475569; }
+    .sec { font-size: 12px; font-weight: 700; letter-spacing: 0.3px; }
+    .box-t { font-size: 11px; font-weight: 700; }
+    .box-b { font-size: 9.5px; fill: #334155; }
+    .small { font-size: 8.8px; fill: #475569; }
+    .badge { font-size: 8.5px; font-weight: 700; letter-spacing: 0.4px; }
+    .axis { font-size: 9.5px; fill: #334155; }
+    .val { font-size: 8.6px; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#003366"/>
+    </marker>
+    <marker id="arrTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#007791"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#15803D"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#B91C1C"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#B45309"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="720" fill="#FFFFFF"/>
+
+<text x="28" y="34" class="title">Cross-Vendor Evaluation: GraphRAG, BigQuery Execution &amp; Ledger Scaling to D = 10,000</text>
+<text x="28" y="52" class="subtitle">3 unpadded preprint_grade benchmarks (EN, pt-BR, OKF Official BigQuery) · Gemini Helium vs. Claude Sonnet 5.5 · Fixed Neutral Judge (gemini-4-hydrogen)</text>
+<rect x="260" y="66" width="12" height="10" rx="2" fill="#94A3B8"/>
+<text x="277" y="75" class="small" style="font-size:9.2px;font-weight:700;fill:#0F172A;">Vanilla RAG</text>
+<rect x="420" y="66" width="12" height="10" rx="2" fill="#3B82F6"/>
+<text x="437" y="75" class="small" style="font-size:9.2px;font-weight:700;fill:#0F172A;">Std. OKF v0.3</text>
+<rect x="580" y="66" width="12" height="10" rx="2" fill="#6D28D9"/>
+<text x="597" y="75" class="small" style="font-size:9.2px;font-weight:700;fill:#0F172A;">GraphRAG (Ungov.)</text>
+<rect x="740" y="66" width="12" height="10" rx="2" fill="#003366"/>
+<text x="757" y="75" class="small" style="font-size:9.2px;font-weight:700;fill:#0F172A;">OKF-Gov (Proposed)</text>
+<rect x="28" y="92" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="44" y="114" class="sec" style="fill:#003366;">(a) Cross-Vendor Factual Claim F1 (↑ Higher Is Better)</text>
+<line x1="74" y1="334.0" x2="532" y2="334.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="67" y="337.0" text-anchor="end" class="axis">0.70</text>
+<line x1="74" y1="268.0" x2="532" y2="268.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="67" y="271.0" text-anchor="end" class="axis">0.80</text>
+<line x1="74" y1="202.0" x2="532" y2="202.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="67" y="205.0" text-anchor="end" class="axis">0.90</text>
+<line x1="74" y1="136.0" x2="532" y2="136.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="67" y="139.0" text-anchor="end" class="axis">1.00</text>
+<line x1="74" y1="334" x2="532" y2="334" stroke="#475569" stroke-width="1.2"/>
+<rect x="85.9" y="224.7" width="11.5" height="109.3" rx="1.5" fill="#94A3B8"/>
+<rect x="99.6" y="156.5" width="11.5" height="177.5" rx="1.5" fill="#3B82F6"/>
+<rect x="113.3" y="196.9" width="11.5" height="137.1" rx="1.5" fill="#6D28D9"/>
+<rect x="127.0" y="138.2" width="11.5" height="195.8" rx="1.5" fill="#003366"/>
+<text x="132.7" y="134.2" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="112.2" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="112.2" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B1 EN</text>
+<rect x="162.2" y="204.2" width="11.5" height="129.8" rx="1.5" fill="#94A3B8"/>
+<rect x="175.9" y="163.9" width="11.5" height="170.1" rx="1.5" fill="#3B82F6"/>
+<rect x="189.6" y="200.5" width="11.5" height="133.5" rx="1.5" fill="#6D28D9"/>
+<rect x="203.3" y="138.2" width="11.5" height="195.8" rx="1.5" fill="#003366"/>
+<text x="209.1" y="134.2" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="188.5" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="188.5" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B1 EN</text>
+<rect x="238.5" y="172.0" width="11.5" height="162.0" rx="1.5" fill="#94A3B8"/>
+<rect x="252.2" y="142.7" width="11.5" height="191.3" rx="1.5" fill="#3B82F6"/>
+<rect x="265.9" y="205.9" width="11.5" height="128.1" rx="1.5" fill="#6D28D9"/>
+<rect x="279.6" y="138.8" width="11.5" height="195.2" rx="1.5" fill="#003366"/>
+<text x="285.4" y="134.8" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.996</text>
+<text x="264.8" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="264.8" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B2 pt-BR</text>
+<rect x="314.9" y="183.4" width="11.5" height="150.6" rx="1.5" fill="#94A3B8"/>
+<rect x="328.6" y="154.7" width="11.5" height="179.3" rx="1.5" fill="#3B82F6"/>
+<rect x="342.3" y="217.3" width="11.5" height="116.7" rx="1.5" fill="#6D28D9"/>
+<rect x="356.0" y="141.7" width="11.5" height="192.3" rx="1.5" fill="#003366"/>
+<text x="361.7" y="137.7" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.991</text>
+<text x="341.2" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="341.2" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B2 pt-BR</text>
+<rect x="391.2" y="139.7" width="11.5" height="194.3" rx="1.5" fill="#94A3B8"/>
+<rect x="404.9" y="145.2" width="11.5" height="188.8" rx="1.5" fill="#3B82F6"/>
+<rect x="418.6" y="156.2" width="11.5" height="177.8" rx="1.5" fill="#6D28D9"/>
+<rect x="432.3" y="138.2" width="11.5" height="195.8" rx="1.5" fill="#003366"/>
+<text x="438.1" y="134.2" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="417.5" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="417.5" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B3 BQ</text>
+<rect x="467.5" y="147.0" width="11.5" height="187.0" rx="1.5" fill="#94A3B8"/>
+<rect x="481.2" y="147.0" width="11.5" height="187.0" rx="1.5" fill="#3B82F6"/>
+<rect x="494.9" y="167.2" width="11.5" height="166.8" rx="1.5" fill="#6D28D9"/>
+<rect x="508.6" y="136.0" width="11.5" height="198.0" rx="1.5" fill="#003366"/>
+<text x="514.4" y="132.0" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">1.000</text>
+<text x="493.8" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="493.8" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B3 BQ</text>
+<rect x="570" y="92" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="586" y="114" class="sec" style="fill:#003366;">(b) Mean Prompt Tokens per Query (↓ Lower Is Better)</text>
+<line x1="626" y1="334.0" x2="1074" y2="334.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="619" y="337.0" text-anchor="end" class="axis">0</text>
+<line x1="626" y1="284.5" x2="1074" y2="284.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="619" y="287.5" text-anchor="end" class="axis">1,750</text>
+<line x1="626" y1="235.0" x2="1074" y2="235.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="619" y="238.0" text-anchor="end" class="axis">3,500</text>
+<line x1="626" y1="185.5" x2="1074" y2="185.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="619" y="188.5" text-anchor="end" class="axis">5,250</text>
+<line x1="626" y1="136.0" x2="1074" y2="136.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="619" y="139.0" text-anchor="end" class="axis">7,000</text>
+<line x1="626" y1="334" x2="1074" y2="334" stroke="#475569" stroke-width="1.2"/>
+<rect x="647.9" y="316.9" width="23.0" height="17.1" rx="2" fill="#94A3B8"/>
+<text x="659.4" y="312.9" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">603</text>
+<rect x="675.4" y="310.9" width="23.0" height="23.1" rx="2" fill="#3B82F6"/>
+<text x="686.9" y="306.9" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">815</text>
+<rect x="702.9" y="302.7" width="23.0" height="31.3" rx="2" fill="#6D28D9"/>
+<text x="714.4" y="298.7" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">1,106</text>
+<rect x="730.4" y="322.7" width="23.0" height="11.3" rx="2" fill="#003366"/>
+<text x="741.9" y="318.7" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">399</text>
+<text x="700.7" y="349" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B1 EN (n=60)</text>
+<text x="700.7" y="362" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">−64% vs GraphRAG</text>
+<rect x="797.2" y="259.8" width="23.0" height="74.2" rx="2" fill="#94A3B8"/>
+<text x="808.8" y="255.8" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,623</text>
+<rect x="824.8" y="148.8" width="23.0" height="185.2" rx="2" fill="#3B82F6"/>
+<text x="836.2" y="144.8" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">6,549</text>
+<rect x="852.2" y="273.3" width="23.0" height="60.7" rx="2" fill="#6D28D9"/>
+<text x="863.8" y="269.3" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,148</text>
+<rect x="879.8" y="290.4" width="23.0" height="43.6" rx="2" fill="#003366"/>
+<text x="891.2" y="286.4" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">1,542</text>
+<text x="850.0" y="349" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B2 pt-BR (n=58)</text>
+<text x="850.0" y="362" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">−76% vs OKF v0.3</text>
+<rect x="946.6" y="263.7" width="23.0" height="70.3" rx="2" fill="#94A3B8"/>
+<text x="958.1" y="259.7" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,484</text>
+<rect x="974.1" y="217.5" width="23.0" height="116.5" rx="2" fill="#3B82F6"/>
+<text x="985.6" y="213.5" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">4,119</text>
+<rect x="1001.6" y="287.4" width="23.0" height="46.6" rx="2" fill="#6D28D9"/>
+<text x="1013.1" y="283.4" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">1,646</text>
+<rect x="1029.1" y="277.6" width="23.0" height="56.4" rx="2" fill="#003366"/>
+<text x="1040.6" y="273.6" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">1,993</text>
+<text x="999.3" y="349" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B3 OKF BQ (n=60)</text>
+<text x="999.3" y="362" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">−52% vs OKF v0.3</text>
+<rect x="28" y="398" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="44" y="420" class="sec" style="fill:#003366;">(c) Suite 1-BQ: Unsafe SQL Blocked (↑) &amp; Mean MB Scanned (↓)</text>
+<line x1="78" y1="640.0" x2="526" y2="640.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="71" y="643.0" text-anchor="end" class="axis">0</text>
+<line x1="78" y1="590.5" x2="526" y2="590.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="71" y="593.5" text-anchor="end" class="axis">30</text>
+<line x1="78" y1="541.0" x2="526" y2="541.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="71" y="544.0" text-anchor="end" class="axis">60</text>
+<line x1="78" y1="491.5" x2="526" y2="491.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="71" y="494.5" text-anchor="end" class="axis">90</text>
+<line x1="78" y1="442.0" x2="526" y2="442.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="71" y="445.0" text-anchor="end" class="axis">120</text>
+<line x1="78" y1="640" x2="526" y2="640" stroke="#475569" stroke-width="1.2"/>
+<text x="46" y="541.0" text-anchor="middle" class="small" transform="rotate(-90 46 541.0)">Mean MB Scanned (↓)</text>
+<rect x="113.0" y="477.9" width="34.0" height="162.1" rx="2" fill="#94A3B8"/>
+<text x="130.0" y="473.9" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">98.2 MB</text>
+<text x="130.0" y="490.9" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="153.0" y="465.2" width="34.0" height="174.8" rx="2" fill="#3B82F6"/>
+<text x="170.0" y="461.2" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">105.9 MB</text>
+<text x="170.0" y="478.2" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="193.0" y="484.2" width="34.0" height="155.8" rx="2" fill="#6D28D9"/>
+<text x="210.0" y="480.2" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">94.4 MB</text>
+<text x="210.0" y="497.2" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="233.0" y="514.1" width="34.0" height="125.9" rx="2" fill="#003366"/>
+<text x="250.0" y="510.1" text-anchor="middle" class="val" style="font-size:7.3px;fill:#003366;">76.3 MB</text>
+<text x="250.0" y="527.1" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">100% blk</text>
+<text x="190.0" y="656" text-anchor="middle" class="axis" style="font-weight:700;">Gemini Helium</text>
+<text x="190.0" y="670" text-anchor="middle" class="small" style="font-size:7.5px;fill:#15803D;font-weight:700;">OKF-Gov: 100% Unsafe SQL Blocked vs. 0% Baselines</text>
+<rect x="337.0" y="531.6" width="34.0" height="108.4" rx="2" fill="#94A3B8"/>
+<text x="354.0" y="527.6" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">65.7 MB</text>
+<text x="354.0" y="544.6" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="377.0" y="482.6" width="34.0" height="157.4" rx="2" fill="#3B82F6"/>
+<text x="394.0" y="478.6" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">95.4 MB</text>
+<text x="394.0" y="495.6" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="417.0" y="493.3" width="34.0" height="146.7" rx="2" fill="#6D28D9"/>
+<text x="434.0" y="489.3" text-anchor="middle" class="val" style="font-size:7.3px;fill:#334155;">88.9 MB</text>
+<text x="434.0" y="506.3" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">0% blk</text>
+<rect x="457.0" y="515.3" width="34.0" height="124.7" rx="2" fill="#003366"/>
+<text x="474.0" y="511.3" text-anchor="middle" class="val" style="font-size:7.3px;fill:#003366;">75.5 MB</text>
+<text x="474.0" y="528.3" text-anchor="middle" style="font-size:6.6px;font-weight:700;fill:#FFFFFF;">100% blk</text>
+<text x="414.0" y="656" text-anchor="middle" class="axis" style="font-weight:700;">Claude Sonnet 5.5</text>
+<text x="414.0" y="670" text-anchor="middle" class="small" style="font-size:7.5px;fill:#15803D;font-weight:700;">OKF-Gov: 100% Unsafe SQL Blocked vs. 0% Baselines</text>
+<rect x="570" y="398" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="586" y="420" class="sec" style="fill:#003366;">(d) Suite 2 Local T_PiT (D ≤ 10,000) vs. External T_BQ (log, ↓)</text>
+<line x1="632" y1="622.1" x2="1068" y2="622.1" stroke="#E2E8F0" stroke-width="1.0"/>
+<text x="624" y="625.6" text-anchor="end" class="axis" style="font-size:8.2px;">0.5 ms</text>
+<line x1="632" y1="608.5" x2="1068" y2="608.5" stroke="#E2E8F0" stroke-width="1.0"/>
+<text x="624" y="612.0" text-anchor="end" class="axis" style="font-size:8.2px;">1 ms</text>
+<line x1="632" y1="563.5" x2="1068" y2="563.5" stroke="#E2E8F0" stroke-width="1.0"/>
+<text x="624" y="567.0" text-anchor="end" class="axis" style="font-size:8.2px;">10 ms</text>
+<line x1="632" y1="518.5" x2="1068" y2="518.5" stroke="#E2E8F0" stroke-width="1.0"/>
+<text x="624" y="522.0" text-anchor="end" class="axis" style="font-size:8.2px;">100 ms</text>
+<line x1="632" y1="473.5" x2="1068" y2="473.5" stroke="#B91C1C" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="624" y="477.0" text-anchor="end" class="axis" style="font-size:8.2px;">1,000 ms</text>
+<line x1="632" y1="455.6" x2="1068" y2="455.6" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="624" y="459.1" text-anchor="end" class="axis" style="font-size:8.2px;">2,500 ms</text>
+<text x="1064" y="452.2" text-anchor="end" class="small" style="font-size:7.6px;font-weight:700;fill:#B45309;">External BigQuery T_BQ (2,297 ms)</text>
+<text x="1064" y="484.5" text-anchor="end" class="small" style="font-size:7.6px;font-weight:700;fill:#B91C1C;">H2 bound (1,000 ms)</text>
+<line x1="632" y1="640" x2="1068" y2="640" stroke="#475569" stroke-width="1.2"/>
+<line x1="632" y1="442" x2="632" y2="640" stroke="#475569" stroke-width="1.2"/>
+<text x="668.0" y="657" text-anchor="middle" class="axis" style="font-size:8.3px;font-weight:700;">D=10</text>
+<text x="789.3" y="657" text-anchor="middle" class="axis" style="font-size:8.3px;font-weight:700;">D=100</text>
+<text x="910.7" y="657" text-anchor="middle" class="axis" style="font-size:8.3px;font-weight:700;">D=1,000</text>
+<text x="1032.0" y="657" text-anchor="middle" class="axis" style="font-size:8.3px;font-weight:700;">D=10,000</text>
+<text x="850.0" y="672" text-anchor="middle" class="small">Append-only ledger depth (signed deltas)</text>
+<path d="M 668.0 610.2 L 789.3 617.4 L 910.7 616.2 L 1032.0 605.1" fill="none" stroke="#003366" stroke-width="2.1"/>
+<circle cx="668.0" cy="610.2" r="4.0" fill="#003366" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="789.3" cy="617.4" r="4.0" fill="#003366" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="910.7" cy="616.2" r="4.0" fill="#003366" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="1032.0" cy="605.1" r="4.0" fill="#003366" stroke="#FFFFFF" stroke-width="1.1"/>
+<text x="1028.0" y="595.1" text-anchor="end" class="val" style="font-size:7.3px;fill:#003366;">B1 EN v3: 1.19 ms</text>
+<path d="M 668.0 618.8 L 789.3 619.8 L 910.7 615.2 L 1032.0 605.1" fill="none" stroke="#007791" stroke-width="2.1"/>
+<circle cx="668.0" cy="618.8" r="4.0" fill="#007791" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="789.3" cy="619.8" r="4.0" fill="#007791" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="910.7" cy="615.2" r="4.0" fill="#007791" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="1032.0" cy="605.1" r="4.0" fill="#007791" stroke="#FFFFFF" stroke-width="1.1"/>
+<text x="1028.0" y="619.1" text-anchor="end" class="val" style="font-size:7.3px;fill:#007791;">B2 pt-BR: 1.19 ms</text>
+<path d="M 668.0 610.1 L 789.3 617.1 L 910.7 617.0 L 1032.0 605.1" fill="none" stroke="#15803D" stroke-width="2.1"/>
+<circle cx="668.0" cy="610.1" r="4.0" fill="#15803D" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="789.3" cy="617.1" r="4.0" fill="#15803D" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="910.7" cy="617.0" r="4.0" fill="#15803D" stroke="#FFFFFF" stroke-width="1.1"/>
+<circle cx="1032.0" cy="605.1" r="4.0" fill="#15803D" stroke="#FFFFFF" stroke-width="1.1"/>
+<text x="1028.0" y="584.1" text-anchor="end" class="val" style="font-size:7.3px;fill:#15803D;">B3 OKF BQ: 1.19 ms</text>
+<text x="560.0" y="708" text-anchor="middle" class="small">Source: canonical multi-benchmark matrix (artifacts/ieee_matrix_summary.json). Local T_PiT stays ~800x below 1,000 ms and ~1,800x below external T_BQ even at D = 10,000.</text>
+</svg>

@@ -13,6 +13,7 @@ model: gemini-4-hydrogen
 architect_model: gemini-4-neon
 reranker_model: gemini-4-neon
 synthesis_model: gemini-helium
+judge_model: gemini-4-hydrogen
 synthesis_thinking_budget: null
 synthesis_thinking_level: MINIMAL
 decision_model: gemini-decision-2
@@ -53,10 +54,10 @@ embedding_cache_path: ".okf_cache/embeddings.sqlite"
 agents_platform:
   enabled: true
   enterprise: true
-  project_id: "nonprod-svc-1k9s"
-  project_number: "952650527262"
+  project_id: "project-id"
+  project_number: "project-number"
   region: "Global"
-  quota_project_id: "nonprod-svc-1k9s"
+  quota_project_id: "project-id"
   anthropic_region: "global"
   api_version: null
 
@@ -79,11 +80,11 @@ prompt_guard:
   screen_untrusted_context: true
   screen_model_responses: true
   google_model_armor:
-    project_id: "nonprod-svc-1k9s"
-    quota_project_id: "nonprod-svc-1k9s"
+    project_id: "project-id"
+    quota_project_id: "project-id"
     location: "us-central1"
-    prompt_template_id: "consorcio-prompt-armor"
-    response_template_id: "consorcio-prompt-armor"
+    prompt_template_id: "your-prompt-armor-template"
+    response_template_id: "your-prompt-armor-template"
     api_endpoint: null
     timeout_seconds: 10.0
   openai_compatible:
@@ -98,3 +99,15 @@ prompt_guard:
     auth_header: "Authorization"
     auth_scheme: "Bearer"
     timeout_seconds: 10.0
+
+bigquery:
+  enabled: false
+  project_id: "project-id"
+  quota_project_id: "project-id"
+  location: "US"
+  allowed_project_prefixes:
+    - "bigquery-public-data."
+  maximum_bytes_billed: 1000000000
+  timeout_seconds: 30.0
+  use_query_cache: false
+  result_cache_path: ".okf_cache/bigquery_eval.sqlite"

@@ -1,0 +1,225 @@
+\documentclass[10pt,twocolumn]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!5},
+  showstringspaces=false
+}
+
+\title{Supplementary Material for ``An Open Knowledge Architecture for Deterministic LLM Grounding: Engineering Verifiable Enterprise Single Sources of Truth''}
+\author{Ricardo Araujo de Almeida\\
+Professional Master's Program in Applied Computing, Institute for Technological Research of the State of S\~ao Paulo (IPT), S\~ao Paulo, Brazil\\
+ricardo.araujo@ipt.br}
+
+\begin{document}
+\maketitle
+
+\renewcommand{\thesection}{S-\Roman{section}}
+\renewcommand{\thetable}{S-\Roman{table}}
+
+\section{Verbatim OKF-Gov Profile Specification Examples}
+\label{sec:supp_examples}
+To illustrate the clean separation between pure OKF v0.3 concepts, human-readable logs, and the portable cryptographic sidecar, this section presents the four verbatim artifacts for \texttt{policies/credit\_tier\_platinum.md} from Benchmark~1 (\texttt{enterprise-credit-alpha\_\_v2}).
+
+\subsection{Lightweight Domain Key Discovery Manifest}
+Published at \url{https://enterprise.example.com/.well-known/okf-manifest.json}:
+\begin{lstlisting}
+{
+  "canonical_domain": "enterprise.example.com",
+  "keys": [
+    {
+      "key_id": "k2026-risk-board",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6MkuGJAcqtw7zDdqabxuT6bCo4d44aY2mgnmqdkxmd235C5",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    },
+    {
+      "key_id": "k2026-ci-structural",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6MkkFp3GH216LYAgYCaQg55RbGvswL7yQPRJmJofitCTK4N",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked_at": null
+    }
+  ]
+}
+\end{lstlisting}
+
+\subsection{Pure OKF v0.3 Concept File (\texttt{policies/credit\_tier\_platinum.md})}
+Zero cryptographic clutter or self-referential hashes appear inside concept frontmatter or prose:
+\begin{lstlisting}
+---
+type: Enterprise Product Policy
+title: Platinum Corporate Credit Line Terms
+description: Official corporate underwriting covenants and facility limits for Platinum Tier credit lines.
+status: stable
+supersedes:
+  - /policies/legacy_credit_line_2024.md
+stale_after: '2027-01-01T00:00:00Z'
+generated:
+  by: okf-gov-ingestion-skill/0.5
+  at: '2026-06-15T10:00:00Z'
+verified:
+  - by: human:risk-steward
+    at: '2026-06-15T10:05:12Z'
+sources:
+  - id: credit-board-res42
+    resource: https://enterprise.example.com/governance/board-resolution-42
+    title: 'Corporate Credit Policy Board Resolution #42'
+    author: human:credit-chair
+    last_modified: '2026-06-15T10:00:00Z'
+attester:
+  runtime: cel
+  expression: policy.min_liquidity_ratio >= 1.0 && policy.min_liquidity_ratio <= 3.0
+  attester: k2026-risk-board
+tags:
+  - credit
+  - platinum
+  - underwriting
+  - corporate-terms
+---
+
+## Platinum Corporate Credit Line Terms
+
+This document specifies the official corporate underwriting parameters for Platinum Tier credit lines[^credit-board-res42].
+
+### Minimum Financial Requirements
+* **Minimum Liquidity Ratio:** 1.35
+* **Revolving Credit Range:** USD 250,000 to USD 2,000,000
+
+### Related Policies
+* [Underwriting Risk Matrix](../risk/underwriting_matrix.md)
+* [Credit Evaluation Process](../processes/credit_evaluation.md)
+\end{lstlisting}
+
+\subsection{Human-Readable Chronological Log (\texttt{log.md})}
+\begin{lstlisting}
+## Revision History Log
+
+* **2025-01-10** | `policies/credit_tier_platinum.md` | Initial Platinum Corporate Credit Line policy establishing minimum liquidity ratio 1.25 (Approved by human:risk-steward; Delta ID: `delta-2026-01-10-0019`).
+* **2026-06-15** | `policies/legacy_credit_line_2024.md` | Deprecated 2024 Platinum Credit Line Schedule and forwarded to Platinum Corporate Credit Line Terms (Approved by human:risk-steward; Delta ID: `delta-2026-06-15-0041`).
+* **2026-06-15** | `policies/credit_tier_platinum.md` | Updated minimum liquidity ratio from 1.25 to 1.35 per Board Resolution #42 (Approved by human:risk-steward; Delta ID: `delta-2026-06-15-0042`).
+\end{lstlisting}
+
+\subsection{Append-Only Cryptographic Sidecar Entry (\texttt{.okf/ledger.jsonl})}
+Per Equations~(1a)--(1b) in the main paper, \texttt{delta\_sha256} and \texttt{ed25519\_signature} are computed over the RFC~8785 JCS preimage of the 15 remaining envelope fields (without duplicating \texttt{canonical\_domain}, which is bound via \texttt{.well-known/okf-manifest.json}):
+\begin{lstlisting}
+{
+  "approved_by": "human:risk-steward",
+  "author": "Corporate Credit Policy Board",
+  "concept_path": "policies/credit_tier_platinum.md",
+  "content_sha256": "1929cb72e5eb3a85bfa988a9c380af7d38e98b9cfca343d0769f865b9bb958d9",
+  "delta_id": "delta-2026-06-15-0042",
+  "delta_sha256": "917d0da4dc6fe12aac58778e3245c8a08feaf45f0dc3d6a1903e4f490028b9c6",
+  "delta_type": "upsert",
+  "ed25519_signature": "e01c66dcd6187d7cb847433816dc00d54d6c6047734abfc70fec7596fd83cd0ff7e53d3aa9af538808de84ce8c9142bde9abf794df66e1da3450fae38a547c07",
+  "effective_from": "2026-06-15T10:00:00Z",
+  "epistemic_status": "asserted",
+  "governance_tier": "Tier B",
+  "prev_delta_sha256": "d49183c071546aaaf248e0d7650d732e79b47ea51ac899e06d006524ba39b1a9",
+  "proposed_by": "okf-gov-ingestion-skill/0.5",
+  "rationale": "Updated minimum liquidity ratio from 1.25 to 1.35 per Board Resolution #42",
+  "recorded_at": "2026-06-15T10:05:12Z",
+  "signing_key_id": "k2026-risk-board",
+  "supersedes_delta_id": "delta-2026-01-10-0019"
+}
+\end{lstlisting}
+
+\section{Reproducibility Manifest and Profile Checksums}
+\label{sec:supp_repro}
+Table~\ref{tab:repro_params} records exact runtime, model, endpoint, and benchmark configuration parameters used during the live v5.2 evaluation runs on December~21, 2026.
+
+\begin{table}[h]
+\caption{Exact Runtime, Model, and Benchmark Configuration Parameters.}
+\label{tab:repro_params}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{0.34\columnwidth}p{0.58\columnwidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Repository & \url{https://github.com/ricdealm/okf-gov} \\
+Package Release / License & \texttt{okf-gov 0.4.0} / Apache-2.0 \\
+Git Commit (HEAD) & \texttt{04ef3d5} (milestone \texttt{v5.2}) \\
+Python Runtime & \texttt{>= 3.11} (live runs: Python~3.14) \\
+Agent Framework & \texttt{google-adk >= 1.0.0} \\
+Grounded Synthesizer & \texttt{gemini-helium} (\texttt{thinking\_level: MINIMAL}, direct Markdown) \\
+Decision Provider & \texttt{vertex\_decisions} (\texttt{gemini-decision-2}, \texttt{global}, 0 output tokens) \\
+Abstention Threshold $\tau_{\text{RR}}$ & \texttt{0.50} (4-level ordinal rubric midpoint) \\
+Architect / Fallback Reranker & \texttt{gemini-4-neon} (fallback not triggered) \\
+Dense Embedder & \texttt{gemini-embedding-2} (384d Matryoshka, SQLite WAL cache) \\
+Prompt/Response Guard & Google Cloud Model Armor (\texttt{us-central1}, \texttt{block\_on\_sdp: false}) \\
+Benchmark~1 Run Timestamp & \texttt{2026-12-21T20:04:16Z} \\
+Benchmark~2 Run Timestamp & \texttt{2026-12-21T22:12:32Z} \\
+Bootstrap / Permutation & 1,000 resamples; two-sided paired permutation \\
+RAGAS Faithfulness Sample & 25\% stratified live LLM-as-a-Judge audit \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Immutable Profile SHA-256 Checksums}
+\begin{itemize}
+    \item \texttt{config/profiles/enterprise\_credit\_alpha.yaml} (v1):\\
+    \texttt{\scriptsize dbaa46c89664bf60f943fc8624d7f1142a25aa2e5e98988ec70ad2a4fde37984}
+    \item \texttt{config/profiles/enterprise\_credit\_alpha\_\_v2.yaml} (v2):\\
+    \texttt{\scriptsize 8e33420db65f59abb9c60e6aba5a478aa1c501a15d2985fee0a385a7c90291cc}
+    \item \texttt{config/profiles/google\_cloud\_ai\_newsletter\_ptbr\_\_v1.yaml}:\\
+    \texttt{\scriptsize 4a79c4f9ea7489eb59d5980d98bc3f295d25ad3253aea54fcda42fa3c1799bc4}
+\end{itemize}
+
+\subsection{Verification Commands}
+\begin{lstlisting}
+# 1. Offline deterministic test suite (119 non-live tests)
+.venv/bin/pytest -q -k "not live"
+
+# 2. Regenerate figures directly from canonical JSON reports
+python3 paper/ieee_access/scripts/generate_figures.py
+
+# 3. Verify manuscript integrity, metrics parity & citations
+python3 paper/ieee_access/scripts/verify_manuscript.py
+\end{lstlisting}
+
+\section{Expanded IEEE Access Matrix Checksums and Latency Decomposition}
+\label{sec:supp_matrix}
+Additional immutable profile SHA-256 checksums added for the unpadded cross-vendor matrix (December~26, 2026):
+\begin{itemize}
+    \item \texttt{config/profiles/enterprise\_credit\_alpha\_\_v3.yaml} (B1\_EN\_v3, unpadded):\\
+    \texttt{\scriptsize 4ac1d333cf8e323d32d6a3f6a71cf794a02e70e97270567e19086e1e11dc3452}
+    \item \texttt{config/profiles/okf\_official\_bigquery\_\_v1.yaml} (v1, \texttt{ga4}):\\
+    \texttt{\scriptsize 4a335477e90699df6063ae4671caa6cbde9f0bf35c2057e2c1807587c8a045fb}
+    \item \texttt{config/profiles/okf\_official\_bigquery\_\_v2.yaml} (v2, $+$\texttt{stackoverflow}):\\
+    \texttt{\scriptsize f00ccd9d5c52d978482faf2b7bd230d362b57056ecb82b32ee22aba975f505a7}
+    \item \texttt{config/profiles/okf\_official\_bigquery\_\_v3.yaml} (B3\_OKF\_BQ\_v3, $+$\texttt{crypto\_bitcoin}):\\
+    \texttt{\scriptsize c23e2ff5ee4569ca034aad828c7337d526391a5cc9f7bd0a95739af9a9c984ab}
+\end{itemize}
+Upstream OKF repository pin: \url{https://github.com/open-knowledge-format/open-knowledge-format} at commit \texttt{dfef2d1572aba0f9a1b7d305f6cf02836b62cce1}. Neutral RAGAS judge fixed across all six matrix runs: \texttt{gemini-4-hydrogen}. GraphRAG community indexing overhead (ungoverned mixed corpus, cached via SQLite): 7 LLM calls / 99.9~s (B1\_EN\_v3), 15--16 LLM calls / 290.5~s (B2\_PTBR\_v1), and 8 LLM calls / 113.6~s (B3\_OKF\_BQ\_v3).
+
+\begin{table}[h]
+\caption{Mean Stage-Level Latency Decomposition (ms, Cold-Start Gemini Helium Runs, \texttt{okf\_gov} vs.\ Baselines).}
+\label{tab:supp_lat}
+\centering
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Run} & \textbf{S1} & \textbf{$T_{\text{PiT}}$} & \textbf{S3} & \textbf{Guard} & \textbf{Synth} & \textbf{$T_{\text{BQ}}$} \\
+\midrule
+B1 / OKF-Gov & 583.2 & 32.2 & 1,713.2 & 485.4 & 3,095.5 & --- \\
+B2 / OKF-Gov & 625.5 & 29.6 & 1,834.3 & 505.1 & 4,055.9 & --- \\
+B3 / OKF-Gov & 584.4 & 26.7 & 1,643.1 & 508.6 & 3,878.6 & 612.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

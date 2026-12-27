@@ -995,7 +995,27 @@ function buildSingleBaselineCard(mKey, ev, isTech, { includeExpandBtn = true } =
   }
 
   const answerBox = renderFormattedAnswer(res.answer, res.a2ui || null, MODE_LABELS[mKey]);
-  card.append(header, metrics, answerBox);
+  card.append(header, metrics);
+  if (Array.isArray(res.runtime_warnings) && res.runtime_warnings.length) {
+    for (const w of res.runtime_warnings) {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[OKF-Gov Cloud Fallback]', w);
+      }
+    }
+    const warnBox = el('div', 'callout callout-warn');
+    warnBox.setAttribute('role', 'alert');
+    warnBox.style.marginBottom = '0.6rem';
+    warnBox.append(el('strong', '', `⚠ Cloud / Fallback Warning (${res.runtime_warnings.length}): `));
+    const list = el('ul');
+    list.style.margin = '0.25rem 0 0';
+    list.style.paddingLeft = '1.1rem';
+    for (const w of res.runtime_warnings) {
+      list.append(el('li', '', String(w)));
+    }
+    warnBox.append(list);
+    card.append(warnBox);
+  }
+  card.append(answerBox);
 
   if (sc.matched_facts?.length || sc.adopted_distractors?.length) {
     const diag = el('div', 'fact-list');
@@ -4052,9 +4072,13 @@ function renderBenchmarkWalkthrough() {
   host.replaceChildren(root);
 }
 
-async function loadAndRenderBenchmarkWalkthrough() {
+async function loadAndRenderBenchmarkWalkthrough(profileId = null) {
   try {
-    walkthroughDataCache = await fetchJson('/api/benchmarks/walkthrough');
+    const pid = (profileId || document.getElementById('bench-profile-select')?.value || '').trim();
+    const url = pid
+      ? `/api/benchmarks/walkthrough?profile_id=${encodeURIComponent(pid)}`
+      : '/api/benchmarks/walkthrough';
+    walkthroughDataCache = await fetchJson(url);
     renderBenchmarkWalkthrough();
   } catch (err) {
     const host = document.getElementById('benchmark-walkthrough');
@@ -4136,6 +4160,13 @@ function renderStatisticalReadinessWidget(readiness, headingLabel = '') {
   return wrap;
 }
 
+function syncBenchReportLink(profileId) {
+  const link = document.getElementById('bench-report-html-link');
+  if (!link) return;
+  const pid = (profileId || '').trim();
+  link.href = pid ? `/api/report/html?profile_id=${encodeURIComponent(pid)}` : '/api/report/html';
+}
+
 function renderBenchProfileSelectorState(catalog) {
   const profiles = Array.isArray(catalog?.profiles) ? catalog.profiles : [];
   const activeId = catalog?.active_profile_id || '';
@@ -4169,6 +4200,7 @@ function renderBenchProfileSelectorState(catalog) {
   fillSelect(tab4Sel);
 
   const selectedTab4 = profiles.find((p) => p.profile_id === (tab4Sel?.value || activeId)) || profiles[0];
+  syncBenchReportLink(selectedTab4?.profile_id || activeId);
   const badgesBox = document.getElementById('bench-profile-lineage-badges');
   const sumBox = document.getElementById('bench-profile-readiness-summary');
   if (badgesBox && selectedTab4) {
@@ -4421,6 +4453,7 @@ if (kbProfCommitBtn) {
 const benchProfSelectEl = document.getElementById('bench-profile-select');
 if (benchProfSelectEl) {
   benchProfSelectEl.addEventListener('change', () => {
+    syncBenchReportLink(benchProfSelectEl.value);
     if (benchmarkProfilesCache) renderBenchProfileSelectorState(benchmarkProfilesCache);
   });
 }
@@ -4437,7 +4470,13 @@ if (benchProfActivateBtn) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ profile_id: pid }),
       });
-      await Promise.all([loadBenchmarkProfiles(), loadSavedBenchmarks(pid), loadEvalPresets()]);
+      syncBenchReportLink(pid);
+      await Promise.all([
+        loadBenchmarkProfiles(),
+        loadSavedBenchmarks(pid),
+        loadAndRenderBenchmarkWalkthrough(pid),
+        loadEvalPresets(),
+      ]);
     } catch (err) {
       const box = document.getElementById('benchmark-output');
       if (box) box.replaceChildren(el('div', 'callout callout-err', err.message));

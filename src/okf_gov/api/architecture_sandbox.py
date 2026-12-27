@@ -1772,6 +1772,29 @@ async def _serialize_search_result_with_metrics(
 
     provenance_tagged = bool(re.search(r"\[[^\]|]+\|[^\]|]+\|", res.answer or "")) or ("delta-" in (res.answer or ""))
 
+    rr = res.routing_result
+    stage1_total_ms = round(
+        res.stage1_latency_ms
+        if res.stage1_latency_ms > 0.0
+        else (
+            rr.stage1_nav_latency_ms
+            if rr is not None and rr.stage1_nav_latency_ms > 0.0
+            else res.embedding_rpc_latency_ms
+        ),
+        3,
+    )
+    pass1_decisions_ms = round(rr.pass1_decisions_latency_ms, 3) if rr is not None else 0.0
+    stage2_pit_ms = round(res.point_in_time_latency_ms, 3)
+    stage3_rerank_ms = round(res.reranker_latency_ms, 3)
+    pass3_aux_ms = round(res.aux_disentangle_latency_ms, 3)
+    aux_embed_ms = round(res.aux_embed_latency_ms, 3)
+    guard_ms = round(res.guard_latency_ms, 3)
+    synthesis_ms = round(res.synthesis_latency_ms, 3)
+    stage3_total_ms = round(stage3_rerank_ms + pass3_aux_ms + aux_embed_ms + guard_ms, 3)
+    total_ms = round(float(res.latency_ms or 0.0), 3)
+    accounted_ms = stage1_total_ms + stage2_pit_ms + stage3_total_ms + synthesis_ms
+    overhead_ms = round(max(0.0, total_ms - accounted_ms), 3)
+
     return {
         "mode": res.mode.value,
         "answer": res.answer,
@@ -1780,35 +1803,57 @@ async def _serialize_search_result_with_metrics(
         "prompt_tokens": res.prompt_tokens,
         "baseline_full_tokens": res.baseline_full_tokens,
         "token_reduction_pct": res.token_reduction_pct,
-        "latency_ms": res.latency_ms,
+        "latency_ms": total_ms,
         "point_in_time_latency_ms": res.point_in_time_latency_ms,
         "embedding_rpc_latency_ms": res.embedding_rpc_latency_ms,
         "reranker_latency_ms": res.reranker_latency_ms,
+        "llm_backend": res.llm_backend,
+        "embedding_backend": res.embedding_backend,
+        "reranker_name": res.reranker_name,
+        "prompt_guard_verdict": res.prompt_guard_verdict,
+        "stage_timings": {
+            "stage1_total_ms": stage1_total_ms,
+            "pass1_decisions_ms": pass1_decisions_ms,
+            "embedding_ms": round(res.embedding_rpc_latency_ms, 3),
+            "stage2_pit_ms": stage2_pit_ms,
+            "stage3_rerank_ms": stage3_rerank_ms,
+            "pass3_aux_ms": pass3_aux_ms,
+            "aux_embed_ms": aux_embed_ms,
+            "guard_ms": guard_ms,
+            "stage3_total_ms": stage3_total_ms,
+            "synthesis_ms": synthesis_ms,
+            "overhead_ms": overhead_ms,
+            "total_ms": total_ms,
+        },
         "compartment_a_count": len(res.compartment_a_canonical),
         "compartment_b_auxiliary": list(res.compartment_b_auxiliary),
         "refuted_conflicts": list(res.refuted_conflicts),
         "quarantined_injections": list(res.quarantined_injections),
         "rejected_segments": (
-            list(res.routing_result.rejected_segments)
-            if res.routing_result is not None
+            list(rr.rejected_segments)
+            if rr is not None
             else []
         ),
         "system_instruction": res.system_instruction,
         "executed_prompt": res.executed_prompt,
+        "runtime_warnings": list(res.runtime_warnings),
         "routing": (
             {
-                "candidate_domains": list(res.routing_result.candidate_domains),
-                "seed_concepts": list(res.routing_result.seed_concepts),
-                "candidate_nodes_checked": int(res.routing_result.candidate_nodes_checked),
-                "neighbors_verified": int(res.routing_result.neighbors_verified),
-                "selected_segments": list(res.routing_result.selected_segments),
-                "reranker_name": res.routing_result.reranker_name,
-                "embedding_backend": res.routing_result.embedding_backend,
-                "query_intent": res.routing_result.query_intent,
-                "query_intent_confidence": res.routing_result.query_intent_confidence,
-                "needs_recency_ranking": res.routing_result.needs_recency_ranking,
-                "decisions_latency_ms": res.routing_result.decisions_latency_ms,
-                "abstention_reason": res.routing_result.abstention_reason,
+                "candidate_domains": list(rr.candidate_domains),
+                "seed_concepts": list(rr.seed_concepts),
+                "candidate_nodes_checked": int(rr.candidate_nodes_checked),
+                "neighbors_verified": int(rr.neighbors_verified),
+                "selected_segments": list(rr.selected_segments),
+                "reranker_name": rr.reranker_name,
+                "embedding_backend": rr.embedding_backend,
+                "query_intent": rr.query_intent,
+                "query_intent_confidence": rr.query_intent_confidence,
+                "needs_recency_ranking": rr.needs_recency_ranking,
+                "seeks_external_perspectives": rr.seeks_external_perspectives,
+                "decisions_latency_ms": rr.decisions_latency_ms,
+                "pass1_decisions_latency_ms": rr.pass1_decisions_latency_ms,
+                "stage1_nav_latency_ms": rr.stage1_nav_latency_ms,
+                "abstention_reason": rr.abstention_reason,
                 "passages": [
                     {
                         "concept_path": p.concept_path,
@@ -1821,10 +1866,21 @@ async def _serialize_search_result_with_metrics(
                         "hop_distance": p.hop_distance,
                         "attester_status": p.attester_status,
                     }
-                    for p in res.routing_result.passages
+                    for p in rr.passages
+                ],
+                "segment_diagnostics": [
+                    {
+                        "concept_path": d.concept_path,
+                        "i_valid": bool(d.i_valid),
+                        "reason": d.reason,
+                        "hop_distance": int(d.hop_distance),
+                        "reranker_score": d.reranker_score,
+                        "forwarded_to": d.forwarded_to,
+                    }
+                    for d in rr.segment_diagnostics
                 ],
             }
-            if res.routing_result is not None
+            if rr is not None
             else None
         ),
         "metrics": {
@@ -2025,6 +2081,12 @@ async def run_sandbox_search(
                 f"Bundle com {concept_count} conceito(s). Diferença do header de proveniência OKF-Gov vs. OKF Puro: {prov_delta:+d} tok."
             )
 
+        agg_warnings: list[str] = []
+        for s_item in serialized_list:
+            for w in s_item.get("runtime_warnings") or []:
+                if w and w not in agg_warnings:
+                    agg_warnings.append(w)
+
         return {
             "query": cleaned_query,
             "tau": effective_tau,
@@ -2035,6 +2097,7 @@ async def run_sandbox_search(
                 "prefer_live": prefer_live,
                 "baselines": list(baselines_out.keys()),
             },
+            "runtime_warnings": agg_warnings,
             "diagnostics": {
                 "concept_count": concept_count,
                 "avg_concept_tokens": avg_concept_tokens,

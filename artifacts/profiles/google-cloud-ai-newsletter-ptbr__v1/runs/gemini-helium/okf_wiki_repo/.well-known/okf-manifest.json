@@ -1,0 +1,21 @@
+{
+  "canonical_domain": "ai-newsletter.cloud.example.com.br",
+  "keys": [
+    {
+      "key_id": "k2026-newsletter-steward",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier B Steward",
+      "public_key": "z6MktuSAqtpYXjCBhj4DUaiSMcB3VTMFfZzWrUBgdoNhTcJn",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "revoked_at": null
+    },
+    {
+      "key_id": "k2026-newsletter-ci",
+      "algorithm": "Ed25519",
+      "role_scope": "Tier A Structural Maintenance Only",
+      "public_key": "z6MkkZkzfQyAwJndqhGkbSqpLmRpFe864YnBFVmhhhJF31XT",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "revoked_at": null
+    }
+  ]
+}

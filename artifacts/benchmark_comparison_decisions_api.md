@@ -36,9 +36,9 @@ Este relatório compara de forma empírica e auditável duas execuções ao vivo
 | **Stage 1 (Recall & Indexação)** | Navegação `index.md` + 1–2 hops | Zero hardcoding lexical: *ephemeral sliding chunks* + **BM25+ / 4-gramas** puro-matemático + `index.md` + 1–2 hops §6.2 + expansão de *siblings* | Alterado |
 | **Pass 2 / Stage 3 (Re-Ranking)** | `agents_platform_batch_reranker (gemini-4-hydrogen)` (geração JSON em lotes) | `decisions_api (gemini-decision-2)` (`0` output tokens, rubrica ordinal 0–3, sonda `noul` de atualização/refutação, `decisions_tau_rr = 0.50`) | Alterado |
 | **Pass 3 (Desembaraço Auxiliar)** | Heurísticas numéricas/regex + filtros de fonte | `DecisionProvider` (`contradicts_canonical` / `external_counterpoint` / `irrelevant_noise`) sobre texto aberto + regras determinísticas | Alterado |
-| **Síntese Final (LLM Backend)** | `agents_platform (gemini-4-hydrogen @ nonprod-svc-1k9s/global)` via loop ADK 2 turnos + payload JSON | `agents_platform (gemini-helium) [direct-synthesis]` (`thinking_level: MINIMAL`, compartimentos Markdown delimitados + short-circuit de `0` sínteses em abstenção) | Alterado |
+| **Síntese Final (LLM Backend)** | `agents_platform (gemini-4-hydrogen @ <gcp-project>/global)` via loop ADK 2 turnos + payload JSON | `agents_platform (gemini-helium) [direct-synthesis]` (`thinking_level: MINIMAL`, compartimentos Markdown delimitados + short-circuit de `0` sínteses em abstenção) | Alterado |
 | **Fallback Reranker** | `gemini-4-hydrogen` → embeddings → offline | `gemini-4-neon` → `HybridEmbeddingBm25Reranker` → offline *(não acionado neste run)* | Alterado |
-| **Embeddings** | `agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)` | `agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)` | Mantido |
+| **Embeddings** | `agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)` | `agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)` | Mantido |
 | **Prompt & Response Guard** | Google Cloud Model Armor | Google Cloud Model Armor | Mantido |
 | **Perfil / Corpus / Queries** | `enterprise-credit-alpha__v2` (`80` conceitos OKF v0.3 / `80` queries) | `enterprise-credit-alpha__v2` (`80` conceitos OKF v0.3 / `80` queries) | Mantido |
 

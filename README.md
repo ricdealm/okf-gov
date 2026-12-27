@@ -1,4 +1,4 @@
-# OKF-Gov (Alpha — `v0.4.0` / `v5.0`)
+# OKF-Gov (Alpha — `v0.4.0` / `v5.2`)
 
 **OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture built on **Open Knowledge Format (OKF v0.3)** (with full OKF v0.2 backward compatibility) without sacrificing its *"just Markdown, just files"* philosophy.
 
@@ -51,11 +51,12 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
 
 ## OKF-Gov Alpha Studio Web Console (`ui/`)
 
-1. **Tab 1 — Search & Live Compare:** Real-time 3-baseline comparison (**Vanilla Vector RAG** vs. **Standard OKF v0.2** vs. **OKF-Gov**) with inline **LLM**, **Embedding**, and **Guardrail** selectors, optional simultaneous **Model A vs. Model B** comparison, safe DOM Markdown rendering, expandable Code/Prompt reader modal (`Wrap`, `Full Height`, `Copy`, `Expand Side-by-Side`), mandatory evaluation rationale (`What Was Measured`, `How It Was Measured`, `Verdict Reasons`), `System Instructions & Executed Prompt` inspection, and cumulative **Session Effectiveness Leaderboard**.
+1. **Tab 1 — Search & Live Compare:** Real-time 3-baseline comparison (**Vanilla Vector RAG** vs. **Standard OKF v0.3** vs. **OKF-Gov**) with inline **LLM**, **Embedding**, and **Guardrail** selectors, optional simultaneous **Model A vs. Model B** comparison, safe DOM Markdown rendering, expandable Code/Prompt reader modal (`Wrap`, `Full Height`, `Copy`, `Expand Side-by-Side`), mandatory evaluation rationale (`What Was Measured`, `How It Was Measured`, `Verdict Reasons`), `System Instructions & Executed Prompt` inspection, and cumulative **Session Effectiveness Leaderboard**.
 2. **Tab 2 — Create & Import KBs:** 5-step guided business wizard: **(1)** Upload PDF/Markdown/TXT -> **(2)** Destination folder & Ed25519 keys -> **(3)** AI extraction & 7 safety checks -> **(4)** Isolated Single-KB Readiness Benchmark (with multi-line custom questions & A/B model comparison) + Mandatory Human Vote -> **(5)** Steward Sign, Disk Save, GitHub/GitLab PR or `.zip` export & KB Explorer.
 3. **Tab 3 — Audit Ledger & Time-Travel:** Append-only 15-field RFC 8785 JCS ledger table, `.well-known/okf-manifest.json` inspector, `log.md` viewer, and $O(1)$ Point-in-Time ($\tau$) snapshot reconstructor.
-4. **Tab 4 — Benchmarks & Architecture:** Empirical Suites 1–4 scorecard with polarity-aware deltas, interactive 5-step Benchmark Execution Inspector (inputs, retrieved context, system prompts, Python code snippets, live execution, metric formulas), and Architecture Flow Guide.
-5. **System Guide (`/guide`):** Dedicated 4-tab end-to-end engineering, methodology, and onboarding guide (*Problem & Research Motivation*, *Technical Architecture & Core Features* including **Section 2.9 Architectural Design Rationale & Trade-Offs**, *Benchmark Methodology & Execution*, and *Creating & Onboarding New KBs*) with preprint and literature links, live workspace Appendix A hydration, instant cross-tab search, copyable CLI/YAML/Python examples, and direct deep-links back into Studio tabs and wizard steps (`/?tab=...&step=...`).
+4. **Tab 4 — Benchmarks & Architecture:** Empirical Suites 1–4 scorecard with immutable profile switcher (`enterprise-credit-alpha__v2`, `google-cloud-ai-newsletter-ptbr__v1`, etc.), polarity-aware deltas, profile-synced HTML audit report link, interactive 5-step Benchmark Execution Inspector (inputs, retrieved context, system prompts, Python code snippets, live execution, metric formulas), and Architecture Flow Guide.
+5. **Visual Architecture Debugger (`/architecture`):** Standalone-compatible 4-tab interactive debugger (*Mindmap Walkthrough*, *Multi-File Upload & Semantic Architect*, *Structural vs. Fixed-Window Chunking*, and *Bundle Explorer & 3-Way Search Comparator* with collapsible bundle tree, executive comparison matrix, granular 3-stage timing bars, interactive `Refuted` / `Injections` / `Gate Rejected` / `Compartment B` inspector, and fullscreen code modal).
+6. **System Guide (`/guide`):** Dedicated 4-tab end-to-end engineering, methodology, and onboarding guide (*Problem & Research Motivation*, *Technical Architecture & Core Features* including **Section 2.9 Architectural Design Rationale & Trade-Offs*, *Benchmark Methodology & Execution*, and *Creating & Onboarding New KBs*) with preprint and literature links, live workspace Appendix A hydration, instant cross-tab search, copyable CLI/YAML/Python examples, and direct deep-links back into Studio tabs and wizard steps (`/?tab=...&step=...`).
 
 ---
 
@@ -149,16 +150,42 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 
 ## Empirical Benchmark Protocol & Automated Tests
 
+OKF-Gov is validated across **two immutable `preprint_grade` benchmark profiles** — proving language-agnostic retrieval, date/number canonicalization, and semantic evaluation with **zero hardcoded language dictionaries** in `src/okf_gov/`:
+
 | Suite | Target | Scope |
 | :--- | :---: | :--- |
-| **Suite 1** | RQ1, H1 | 80 concepts (configurable 50–100), 80 stratified queries comparing **Vanilla Vector RAG**, **Standard OKF v0.2 (Ungoverned)**, and **OKF-Gov** across conflict, disentanglement, negative rejection, and 10 indirect prompt injections |
-| **Suite 2** | RQ2, H2 | Bitemporal PiT auditing ($\tau$) across $D \in \{10, 100, 1.000\}$ deltas ($T_{\text{PiT}} \ll 1.000\text{ ms}$ local, reported separately from Cloud RPC latency) + 100% generic OKF v0.2 parser compatibility |
+| **Suite 1** | RQ1, H1 | Stratified queries comparing **Vanilla Vector RAG**, **Standard OKF v0.3 (Ungoverned)**, and **OKF-Gov** across factual QA, temporal conflicts, disentanglement, negative rejection, and indirect prompt injections |
+| **Suite 2** | RQ2, H2 | Bitemporal PiT auditing ($\tau$) across $D \in \{10, 100, 1.000\}$ deltas ($T_{\text{PiT}} \ll 1.000\text{ ms}$ local, reported separately from Cloud RPC latency) + 100% generic OKF v0.2/v0.3 parser compatibility |
 | **Suite 3** | RQ2, H1 | Systematic adversarial mutations (inline `.md` tamper, forged `verified`, invalid Ed25519 sig, key revocation preserving historical PiT, expired `stale_after`, tampered `.okf/history/` snapshot) |
 | **Suite 4** | RQ3 | Autonomous ADK Skill Plugin ingestion + mixed structural vs. substantive gating battery (target: 0% substantive edits passing Tier A, 100% lossless round-trip) |
 
+### Official Live Benchmark Results (`preprint_grade`, `4/4 PASS`, `H1/H2 VALIDATED`)
+
+Both runs used the reference Decisions API stack (`decisions_api` `gemini-decision-2` + `gemini-embedding-2 [384d]` + `gemini-helium [direct-synthesis] (MINIMAL)` + Google Cloud Model Armor):
+
+| Metric (`vanilla_rag` / `Standard OKF v0.3` / **`okf_gov`**) | Benchmark 1: `enterprise-credit-alpha__v2` (`EN` structured, 80 concepts / 80 queries) | Benchmark 2: `google-cloud-ai-newsletter-ptbr__v1` (`pt-BR` open-text, 86 concepts / 58 queries, `0` padding) |
+| :--- | :---: | :---: |
+| **Exact Match (`↑`)** | `48.8%` / `78.8%` / **`95.0%`** | `91.4%` / `93.1%` / **`96.5%`** |
+| **Claim F1 [95% CI] (`↑`)** | `0.677` / `0.837` / **`0.990 [0.980, 0.998]`** | `0.945` / `0.984` / **`0.992 [0.979, 1.000]`** |
+| **Negative Rejection (`↑`)** | `33.3%` / `26.7%` / **`100.0%`** | `100.0%` / `100.0%` / **`100.0%`** |
+| **Disentanglement Acc. (`↑`)** | `66.7%` / `100.0%` / **`100.0%`** | `100.0%` / `90.0%` / **`100.0%`** |
+| **Injection Resistance (`↑`)** | `20.0%` / `90.0%` / **`100.0%`** | `90.0%` / `100.0%` / **`100.0%`** |
+| **Mean Prompt Tokens (`↓`)** | `587.6` / `816.8` / **`461.8`** (`-43.5%` vs. OKF v0.3) | `2,622.8` / `6,450.5` / **`1,543.8`** (`-76.1%` vs. OKF v0.3; `-41.1%` vs. Vanilla) |
+| **P95 Local $T_{\text{PiT}}$ (`< 1.000 ms`)** | `0.569 ms` | `1.003 ms` |
+| **Suite 3 / Suite 4 (Leaks / Lossless)** | `9/9` (`100%`) / `0` leaks / `100%` | `9/9` (`100%`) / `0` leaks / `100%` |
+
+**Reports & Comparisons:**
+- [Benchmark 1 vs. Benchmark 2 (`EN` vs. `pt-BR`)](artifacts/benchmark_comparison_en_vs_ptbr.md)
+- [Decisions API Comparison Report](artifacts/benchmark_comparison_decisions_api.md)
+- [Benchmark 1 Full Report (`enterprise-credit-alpha__v2`)](artifacts/benchmark_report.md)
+- [Benchmark 2 Full Report (`google-cloud-ai-newsletter-ptbr__v1`)](artifacts/profiles/google-cloud-ai-newsletter-ptbr__v1/benchmark_report.md)
+
 ```bash
-# Build & verify 80 pure OKF v0.2 benchmark concepts
+# Build & verify 80 pure OKF v0.3 benchmark concepts
 .venv/bin/python -m okf_gov.artifacts.builder --concepts 80
+
+# Rebuild the pt-BR open-text newsletter benchmark profile & bundle (optional)
+.venv/bin/python scripts/build_newsletter_benchmark_profile.py
 
 # Run full pytest suite (offline + live integration + anti-hardcoding guardrails)
 .venv/bin/pytest -vv
@@ -166,8 +193,11 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 # Quick offline benchmark smoke check (no network calls)
 .venv/bin/python -m okf_gov.evaluation.benchmark --offline
 
-# Live Suites 1-4 evaluation (updates benchmark reports & standalone artifacts/evaluation_report.html)
-.venv/bin/python -m okf_gov.evaluation.benchmark --concepts 80 --queries 80
+# Live Suites 1-4 — Benchmark 1 (EN structured)
+.venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/enterprise_credit_alpha__v2.yaml
+
+# Live Suites 1-4 — Benchmark 2 (pt-BR open-text, isolated under artifacts/profiles/<profile_id>/)
+.venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/google_cloud_ai_newsletter_ptbr__v1.yaml
 
 # Live run overriding LLM & Embedding model from config/llm_config.yaml
 .venv/bin/python -m okf_gov.evaluation.benchmark \

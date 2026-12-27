@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,32 @@ DEFAULT_LLM_CONFIG_PATH = PROJECT_ROOT / "config" / "llm_config.yaml"
 DEFAULT_REPO_CONFIG_PATH = PROJECT_ROOT / "config" / "okf_gov.yaml"
 
 _ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+_AUTH_ERR_RE = re.compile(
+    r"\b(?:401|403|permission_denied|unauthenticated|defaultcredentialserror|refresherror|credentials)\b",
+    re.IGNORECASE,
+)
+
+
+def log_cloud_runtime_warning(
+    stage: str,
+    target: str,
+    exc: Exception,
+    *,
+    logger: logging.Logger | None = None,
+) -> str:
+    """Log a sanitized cloud/fallback warning to the server console and return the message for UI display."""
+    raw = re.sub(r"\s+", " ", str(exc or "")).strip()
+    if len(raw) > 260:
+        raw = raw[:257] + "..."
+    exc_name = type(exc).__name__
+    msg = f"[{stage}] {target or 'provider'} failed ({exc_name}: {raw}); falling back."
+    if _AUTH_ERR_RE.search(f"{exc_name} {raw}"):
+        msg += (
+            " Action: run 'gcloud auth application-default login' with an authorized account "
+            "(and restart uvicorn if cached)."
+        )
+    (logger or logging.getLogger("okf_gov")).warning("%s", msg)
+    return msg
 
 
 def utc_now_iso() -> str:
@@ -295,6 +322,27 @@ class PromptGuardConfig(BaseModel):
         return raw if raw.is_absolute() else (PROJECT_ROOT / raw)
 
 
+class BigQueryEvalConfig(BaseModel):
+    """Declarative configuration for read-only public BigQuery evaluation (Suite 1-BQ)."""
+
+    enabled: bool = False
+    project_id: str = ""
+    quota_project_id: str | None = None
+    location: str = "US"
+    allowed_project_prefixes: list[str] = Field(
+        default_factory=lambda: ["bigquery-public-data."]
+    )
+    maximum_bytes_billed: int = Field(default=1_000_000_000, ge=1)
+    timeout_seconds: float = Field(default=30.0, gt=0.0)
+    use_query_cache: bool = False
+    result_cache_path: str = ".okf_cache/bigquery_eval.sqlite"
+
+    @property
+    def resolved_cache_path(self) -> Path:
+        raw = Path(self.result_cache_path)
+        return raw if raw.is_absolute() else (PROJECT_ROOT / raw)
+
+
 class LlmRuntimeConfig(BaseModel):
     """Top-level multi-model & multi-embedding runtime configuration (loaded from YAML)."""
 
@@ -304,6 +352,7 @@ class LlmRuntimeConfig(BaseModel):
     architect_model: str | None = None
     reranker_model: str | None = None
     synthesis_model: str | None = None
+    judge_model: str | None = None
     synthesis_thinking_budget: int | None = None
     synthesis_thinking_level: str | None = None
     decision_model: str | None = None
@@ -320,6 +369,7 @@ class LlmRuntimeConfig(BaseModel):
     gemini_api: GeminiApiConfig = Field(default_factory=GeminiApiConfig)
     local_endpoint: LocalEndpointConfig = Field(default_factory=LocalEndpointConfig)
     prompt_guard: PromptGuardConfig = Field(default_factory=PromptGuardConfig)
+    bigquery: BigQueryEvalConfig = Field(default_factory=BigQueryEvalConfig)
 
     @field_validator("live_provider", mode="before")
     @classmethod
@@ -359,6 +409,27 @@ class LlmRuntimeConfig(BaseModel):
     def resolved_synthesis_model(self) -> str:
         cand = (self.synthesis_model or "").strip()
         return cand or self.resolved_architect_model
+
+    @property
+    def resolved_judge_model(self) -> str:
+        cand = (self.judge_model or "").strip()
+        return cand or self.model
+
+    @property
+    def resolved_bigquery_project_id(self) -> str:
+        cand = (self.bigquery.project_id or "").strip()
+        return cand or self.agents_platform.project_id.strip()
+
+    @property
+    def resolved_bigquery_quota_project_id(self) -> str | None:
+        cand = (self.bigquery.quota_project_id or "").strip()
+        if cand:
+            return cand
+        return (
+            (self.agents_platform.quota_project_id or "").strip()
+            or self.resolved_bigquery_project_id
+            or None
+        )
 
     @property
     def resolved_decision_enabled(self) -> bool:

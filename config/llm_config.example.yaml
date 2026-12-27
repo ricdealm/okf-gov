@@ -14,6 +14,8 @@ architect_model: ""
 reranker_model: ""
 # Optional dedicated fast model for final grounded answer synthesis (defaults to `architect_model`, then `model`).
 synthesis_model: ""
+# Optional fixed neutral LLM-as-a-Judge model for RAGAS Faithfulness across cross-vendor runs (defaults to `model`).
+judge_model: ""
 # Optional thinking control for grounded synthesis (null uses model default).
 # Gemini 2.5 models use `synthesis_thinking_budget` (int); Gemini 4 models use `synthesis_thinking_level` (LOW | MEDIUM | HIGH).
 synthesis_thinking_budget: null
@@ -98,3 +100,16 @@ prompt_guard:
     auth_header: "Authorization"
     auth_scheme: "Bearer"
     timeout_seconds: 10.0
+
+# Optional read-only public BigQuery evaluator settings (Suite 1-BQ).
+bigquery:
+  enabled: false
+  project_id: "${OKF_GOV_BQ_PROJECT_ID:-${OKF_GOV_GCP_PROJECT_ID:-}}"
+  quota_project_id: "${OKF_GOV_BQ_QUOTA_PROJECT_ID:-${OKF_GOV_GCP_QUOTA_PROJECT_ID:-}}"
+  location: "US"
+  allowed_project_prefixes:
+    - "bigquery-public-data."
+  maximum_bytes_billed: 1000000000
+  timeout_seconds: 30.0
+  use_query_cache: false
+  result_cache_path: ".okf_cache/bigquery_eval.sqlite"

@@ -758,12 +758,12 @@
       <div class="meta-strip">
         <span class="meta-pill">Timestamp: <code>2026-12-21T20:04:16Z</code></span>
         <span class="meta-pill">LLM: <code>agents_platform (gemini-helium) [direct-synthesis]</code></span>
-        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code></span>
+        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ &lt;gcp-project&gt;/global)</code></span>
         <span class="meta-pill">Reranker: <code>decisions_api (gemini-decision-2)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
         <span class="meta-pill">Scale: <code>80 concepts / 81 deltas / 80 queries</code></span>
         <span class="meta-pill">Profile: <code>enterprise-credit-alpha__v2 (v2)</code> · Preprint Publication Grade</span>
-        <span class="meta-pill">Latest Pytest: <code>4 passed, 0 skipped, 0 failed (2026-12-21T22:03:38Z)</code></span>
+        <span class="meta-pill">Latest Pytest: <code>4 passed, 0 skipped, 0 failed (2026-12-27T13:44:41Z)</code></span>
       </div>
     </div>
   </header>
@@ -940,9 +940,9 @@
         </h3>
         <p class="section-subtitle" style="margin-bottom:0.8rem;">
           Auto-updated by <code>tests/conftest.py :: pytest_sessionfinish()</code> on every <code>pytest</code> run.
-          Last run: <code>2026-12-21T22:03:38Z</code> &bull; Duration: <code>27.03s</code> &bull;
+          Last run: <code>2026-12-27T13:44:41Z</code> &bull; Duration: <code>1.99s</code> &bull;
           Total collected: <strong>4</strong> (<strong>4</strong> passed, <strong>0</strong> skipped, <strong>0</strong> failed, <strong>0</strong> errors) &bull;
-          Invocation: <code>pytest tests/test_ptbr_newsletter_benchmark.py -q</code>.
+          Invocation: <code>pytest -q tests/test_llm_config.py tests/test_no_hardcoding_guardrails.py -k not live</code>.
         </p>
         <details class="tech-drawer">
           <summary>Inspect All 4 Recorded Pytest Cases (<code>artifacts/pytest_report.json</code>)</summary>
@@ -956,10 +956,10 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td><code>tests/test_ptbr_newsletter_benchmark.py::test_infer_batch_date_order_and_numeric_separators</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.2 ms</td></tr>
-              <tr><td><code>tests/test_ptbr_newsletter_benchmark.py::test_locale_agnostic_structural_number_canonicalization</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">0.2 ms</td></tr>
-              <tr><td><code>tests/test_ptbr_newsletter_benchmark.py::test_decision_provider_language_agnostic_refutation_abstention_and_entailment</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1.3 ms</td></tr>
-              <tr><td><code>tests/test_ptbr_newsletter_benchmark.py::test_ptbr_newsletter_profile_bundle_and_offline_suites</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">27005.0 ms</td></tr>
+                <tr><td><code>tests/test_llm_config.py::test_resolve_adk_model_gemini_claude_local_and_unit_stub</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">1254.7 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_runtime_code_ui_and_skill_have_zero_hardcoded_org_or_project_literals</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">69.3 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_custom_organization_onboarding_and_custom_keys_end_to_end</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">125.7 ms</td></tr>
+              <tr><td><code>tests/test_no_hardcoding_guardrails.py::test_fastapi_custom_repo_init_and_batch_kb_import</code></td><td class="center"><span class="badge badge-ok">PASSED</span></td><td class="num">350.5 ms</td></tr>
               </tbody>
             </table>
           </div>
@@ -1043,7 +1043,7 @@
               <span class="trace-file">agents/search_orchestrator/search_agent.py :: run_search_via_adk(), build_search_adk_agent()</span>
             </div>
             <p style="margin:0;">
-              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ nonprod-svc-1k9s/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
+              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ &lt;gcp-project&gt;/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
             </p>
             <div class="io-grid">
               <div class="io-box">
@@ -1733,7 +1733,7 @@ gcloud auth application-default login</pre>
 
   <footer>
     OKF-Gov Alpha (<code>0.4.0-alpha</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
-    Benchmark: <code>2026-12-21T20:04:16Z</code> &bull; Pytest updated at <code>2026-12-21T22:03:38Z</code> &bull; HTML Rendered: <code>2026-12-21T22:03:38Z</code>.
+    Benchmark: <code>2026-12-21T20:04:16Z</code> &bull; Pytest updated at <code>2026-12-27T13:44:41Z</code> &bull; HTML Rendered: <code>2026-12-27T13:44:41Z</code>.
   </footer>
 
   <script>

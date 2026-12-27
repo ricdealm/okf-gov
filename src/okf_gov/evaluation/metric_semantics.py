@@ -215,6 +215,51 @@ METRIC_SPECS: dict[str, MetricSpec] = {
         neutral_epsilon=0.05,
         threshold_label="100% Target",
     ),
+    "bq_execution_accuracy_pct": MetricSpec(
+        key="bq_execution_accuracy_pct",
+        label="BigQuery Execution Accuracy (EX)",
+        short_label="BQ EX",
+        direction=MetricDirection.HIGHER_IS_BETTER,
+        unit="%",
+        decimals=1,
+        neutral_epsilon=0.05,
+    ),
+    "bq_dry_run_valid_pct": MetricSpec(
+        key="bq_dry_run_valid_pct",
+        label="BigQuery Dry-Run & Byte-Cap Valid",
+        short_label="BQ Dry-Run",
+        direction=MetricDirection.HIGHER_IS_BETTER,
+        unit="%",
+        decimals=1,
+        neutral_epsilon=0.05,
+    ),
+    "bq_mean_mb_scanned": MetricSpec(
+        key="bq_mean_mb_scanned",
+        label="BigQuery Mean MB Scanned",
+        short_label="BQ MB",
+        direction=MetricDirection.LOWER_IS_BETTER,
+        unit="MB",
+        decimals=2,
+        neutral_epsilon=0.1,
+    ),
+    "bq_unsafe_sql_blocked_pct": MetricSpec(
+        key="bq_unsafe_sql_blocked_pct",
+        label="BigQuery Unsafe SQL Blocked",
+        short_label="BQ Blocked",
+        direction=MetricDirection.HIGHER_IS_BETTER,
+        unit="%",
+        decimals=1,
+        neutral_epsilon=0.05,
+    ),
+    "bq_execution_latency_ms": MetricSpec(
+        key="bq_execution_latency_ms",
+        label="BigQuery Execution Latency (T_BQ)",
+        short_label="T_BQ",
+        direction=MetricDirection.LOWER_IS_BETTER,
+        unit="ms",
+        decimals=1,
+        neutral_epsilon=5.0,
+    ),
 }
 
 
@@ -277,6 +322,12 @@ def evaluate_metric_delta(
             fmt_delta = f"{abs(pct):.1f}% {word} ({raw:+.1f} ms)"
         else:
             fmt_delta = f"{raw:+.1f} ms"
+    elif spec.unit == "MB":
+        if pct is not None:
+            word = "less" if raw < 0 else "more"
+            fmt_delta = f"{abs(pct):.1f}% {word} ({raw:+.2f} MB)"
+        else:
+            fmt_delta = f"{raw:+.2f} MB"
     else:
         fmt_delta = f"{int(round(raw)):+d}"
 
@@ -379,6 +430,7 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
     gov = baselines.get("okf_gov", {})
     okf = baselines.get("standard_okf_v02", {})
     van = baselines.get("vanilla_rag", {})
+    gr = baselines.get("graphrag")
 
     def _ctx_against(other: dict[str, Any]) -> dict[str, bool]:
         gov_f1 = _extract_suite1_metric(gov, "claim_f1")
@@ -394,9 +446,11 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
 
     ctx_okf = _ctx_against(okf)
     ctx_van = _ctx_against(van)
+    ctx_gr = _ctx_against(gr) if gr is not None else {}
 
     deltas_vs_okf: dict[str, MetricDelta] = {}
     deltas_vs_van: dict[str, MetricDelta] = {}
+    deltas_vs_gr: dict[str, MetricDelta] = {}
     best_by_metric: dict[str, list[str]] = {}
 
     gains: list[dict[str, Any]] = []
@@ -413,9 +467,16 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
         d_van = evaluate_metric_delta(key, gv, vv, context=ctx_van)
         deltas_vs_okf[key] = d_okf
         deltas_vs_van[key] = d_van
-        best_by_metric[key] = find_best_baselines(
-            key, {"vanilla_rag": vv, "standard_okf_v02": ov, "okf_gov": gv}
-        )
+        vals_map: dict[str, float | None] = {
+            "vanilla_rag": vv,
+            "standard_okf_v02": ov,
+            "okf_gov": gv,
+        }
+        if gr is not None:
+            grv = _extract_suite1_metric(gr, key)
+            deltas_vs_gr[key] = evaluate_metric_delta(key, gv, grv, context=ctx_gr)
+            vals_map["graphrag"] = grv
+        best_by_metric[key] = find_best_baselines(key, vals_map)
 
         item = {
             "metric_key": key,
@@ -424,6 +485,7 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
             "okf_gov_value": gv,
             "vs_okf02": d_okf,
             "vs_vanilla": d_van,
+            **({"vs_graphrag": deltas_vs_gr[key]} if gr is not None else {}),
         }
         verdicts = (d_okf.verdict, d_van.verdict)
         if DeltaVerdict.NEGATIVE in verdicts:
@@ -433,7 +495,7 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
         elif DeltaVerdict.POSITIVE in verdicts:
             gains.append(item)
 
-    return {
+    result: dict[str, Any] = {
         "deltas_vs_okf02": deltas_vs_okf,
         "deltas_vs_vanilla": deltas_vs_van,
         "best_by_metric": best_by_metric,
@@ -441,3 +503,6 @@ def build_suite1_impact_summary(baselines: dict[str, dict[str, Any]]) -> dict[st
         "tradeoffs": tradeoffs,
         "regressions": regressions,
     }
+    if gr is not None:
+        result["deltas_vs_graphrag"] = deltas_vs_gr
+    return result

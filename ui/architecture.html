@@ -6,7 +6,7 @@
   <title>OKF-Gov Architecture Mindmap &amp; Step-by-Step Visual Debugger</title>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <!-- INLINE_CSS_PLACEHOLDER -->
-  <link rel="stylesheet" href="/ui/architecture.css?v=20261219v2">
+  <link rel="stylesheet" href="/ui/architecture.css?v=20261222v3">
 </head>
 <body data-density="guided" data-lang="en">
   <header class="arch-topbar">
@@ -177,7 +177,9 @@
           </label>
           <div id="upload-architect-row" class="sim-facts-row server-only" style="margin-top:0.1rem; flex-wrap:wrap; gap:0.5rem;">
             <label id="lbl-upload-architect-model" for="meta-architect-model" class="ribbon-label" style="white-space:nowrap;">Architect LLM:</label>
-            <select id="meta-architect-model" class="arch-btn arch-btn-sm"></select>
+            <select id="meta-architect-model" class="arch-btn arch-btn-sm" style="min-width:170px;">
+              <option value="">Default (llm_config.yaml)</option>
+            </select>
             <label class="stress-chk" style="margin-left:0.3rem;">
               <input id="upload-embeddings-cluster-chk" type="checkbox" checked>
               <span id="lbl-upload-embeddings-cluster">Use Gemini Embeddings clustering &amp; deduplication</span>
@@ -313,18 +315,37 @@
           </div>
         </div>
 
-        <div id="bundle-summary-bar" class="chunks-stats-bar"></div>
-
-        <div class="bundle-explorer-grid">
-          <div id="bundle-tree-list" class="bundle-tree-list" role="tree" aria-label="OKF v0.3 bundle files"></div>
-          <div class="bundle-preview-pane">
-            <div class="bundle-preview-head">
-              <span id="bundle-file-path" class="mono doc-path-label">index.md</span>
-              <span id="bundle-file-meta" class="arch-badge badge-neutral">Select a file</span>
+        <section id="bundle-explorer-section" class="bundle-explorer-section">
+          <div class="bundle-explorer-bar">
+            <div class="bundle-explorer-bar-left">
+              <strong id="lbl-bundle-explorer-title" class="bundle-explorer-title">Bundle Files &amp; Sidecar Ledger</strong>
+              <span id="bundle-explorer-count" class="arch-badge badge-neutral">0 files</span>
             </div>
-            <pre id="bundle-file-preview" class="doc-preview" style="max-height:240px;"></pre>
+            <button id="bundle-explorer-toggle-btn" type="button" class="arch-btn arch-btn-sm" aria-expanded="true" aria-controls="bundle-explorer-body">Collapse &minus;</button>
           </div>
-        </div>
+
+          <div id="bundle-explorer-body" class="bundle-explorer-body">
+            <div id="bundle-summary-bar" class="chunks-stats-bar"></div>
+
+            <div class="bundle-explorer-grid">
+              <div id="bundle-tree-list" class="bundle-tree-list" role="tree" aria-label="OKF v0.3 bundle files"></div>
+              <div class="bundle-preview-pane">
+                <div class="bundle-preview-head">
+                  <div class="bundle-preview-head-left">
+                    <span id="bundle-file-path" class="mono doc-path-label">index.md</span>
+                    <span id="bundle-file-meta" class="arch-badge badge-neutral">Select a file</span>
+                  </div>
+                  <div class="code-toolbar">
+                    <button id="bundle-preview-wrap-btn" type="button" class="code-tool-btn">Wrap</button>
+                    <button id="bundle-preview-copy-btn" type="button" class="code-tool-btn">Copy</button>
+                    <button id="bundle-preview-expand-btn" type="button" class="code-tool-btn code-tool-expand">Expand &#x2922;</button>
+                  </div>
+                </div>
+                <pre id="bundle-file-preview" class="doc-preview bundle-file-preview is-wrapped"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <div class="search-sim-card">
           <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.4rem;">
@@ -356,6 +377,18 @@
           </div>
 
           <div id="sim-token-diagnostic" class="sim-diagnostic-banner" hidden></div>
+
+          <div id="sim-runtime-warnings" role="alert" style="margin:0.5rem 0 0.75rem;padding:0.65rem 0.85rem;border:1px solid #d97706;border-left:4px solid #b45309;background:#fffbeb;color:#78350f;border-radius:8px;font-size:0.82rem;line-height:1.45;" hidden></div>
+
+          <div id="sim-results-toolbar" class="sim-results-toolbar" hidden>
+            <div class="sim-layout-group" role="group" aria-label="Results layout">
+              <button id="sim-layout-cols-btn" type="button" class="arch-btn arch-btn-sm sim-layout-btn is-active" aria-pressed="true">3 Columns</button>
+              <button id="sim-layout-stack-btn" type="button" class="arch-btn arch-btn-sm sim-layout-btn" aria-pressed="false">Stacked / Wide</button>
+            </div>
+            <button id="sim-reopen-bundle-btn" type="button" class="arch-btn arch-btn-sm" hidden>Show Bundle Tree</button>
+          </div>
+
+          <div id="sim-compare-summary" class="sim-compare-summary" hidden></div>
 
           <div id="sim-results-grid" class="compare-3way-grid"></div>
         </div>
@@ -556,7 +589,26 @@
     </div>
   </div>
 
+  <div id="code-expand-modal" class="code-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="code-modal-title" hidden>
+    <div class="code-modal-dialog">
+      <div class="code-modal-head">
+        <div class="code-modal-title-wrap">
+          <strong id="code-modal-title" class="code-modal-title">Inspector</strong>
+          <span id="code-modal-meta" class="mono code-modal-meta"></span>
+        </div>
+        <div class="code-modal-actions">
+          <button id="code-modal-wrap-btn" type="button" class="arch-btn arch-btn-sm">Wrap: ON</button>
+          <button id="code-modal-copy-btn" type="button" class="arch-btn arch-btn-sm">Copy</button>
+          <button id="code-modal-close-btn" type="button" class="arch-btn arch-btn-sm">Close &times;</button>
+        </div>
+      </div>
+      <div id="code-modal-body" class="code-modal-body">
+        <pre id="code-modal-pre" class="code-modal-pre is-wrapped"></pre>
+      </div>
+    </div>
+  </div>
+
   <!-- INLINE_JS_PLACEHOLDER -->
-  <script src="/ui/architecture.js?v=20261219v2"></script>
+  <script src="/ui/architecture.js?v=20261222v3"></script>
 </body>
 </html>

@@ -96,6 +96,7 @@ class BenchmarkProfileConfig(BaseModel):
     suite_targets: dict[str, Any] = Field(default_factory=dict)
     ui_eval_presets: list[dict[str, Any]] = Field(default_factory=list)
     ui_kb_presets: list[dict[str, Any]] = Field(default_factory=list)
+    bigquery_eval: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def effective_family_id(self) -> str:

@@ -471,15 +471,32 @@ def generate_live_text(
             region=ap.normalized_anthropic_region,
             credentials=creds,
         )
+        eff_system = (system_instruction or "").strip()
+        if json_mode:
+            json_dir = (
+                "Return ONLY a single valid JSON object with no markdown fences, "
+                "no preamble, and no trailing commentary."
+            )
+            eff_system = f"{eff_system}\n\n{json_dir}".strip()
+        import inspect as _inspect
+
         kwargs: dict[str, Any] = {
             "model": bare_model,
             "max_tokens": max(1024, max_tokens),
             "messages": [{"role": "user", "content": prompt}],
         }
-        if system_instruction:
-            kwargs["system"] = system_instruction
+        try:
+            _sig_params = _inspect.signature(client.messages.create).parameters
+            if "temperature" in _sig_params or any(
+                p.kind == _inspect.Parameter.VAR_KEYWORD for p in _sig_params.values()
+            ):
+                kwargs["temperature"] = float(temperature)
+        except (TypeError, ValueError):
+            pass
+        if eff_system:
+            kwargs["system"] = eff_system
         last_exc: Exception | None = None
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 msg = client.messages.create(**kwargs)
                 texts = [
@@ -490,9 +507,17 @@ def generate_live_text(
                 return "\n".join(texts).strip()
             except Exception as exc:
                 last_exc = exc
-                if attempt < 2:
+                err_txt = str(exc).lower()
+                is_transient = any(
+                    tok in err_txt
+                    for tok in ("429", "529", "rate", "overload", "timeout", "timed out", "temporar", "unavailable")
+                )
+                if attempt < 4 and (is_transient or attempt < 2):
+                    import random as _random
                     import time as _time
-                    _time.sleep(1.0 * (attempt + 1))
+
+                    delay = min(16.0, (1.2 * (2**attempt)) + _random.uniform(0.0, 0.6))
+                    _time.sleep(delay)
                     continue
                 raise
         assert last_exc is not None

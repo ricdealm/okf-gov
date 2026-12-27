@@ -1,0 +1,12 @@
+# `operations/` Directory Index
+
+## Concepts (9)
+- [Commercial Operations Control OPE-032](commercial_operations_control_032.md) — Operational Runbook Standard | status: stable | tags: [commercial, escalation, ope-032, operations, runbook, sla] — Canonical governance specification for control OPE-032 in the operations domain.
+- [Enterprise Operations Control OPE-016](enterprise_operations_control_016.md) — Operational Runbook Standard | status: stable | tags: [enterprise, escalation, ope-016, operations, runbook, sla] — Canonical governance specification for control OPE-016 in the operations domain.
+- [Institutional Operations Control OPE-024](institutional_operations_control_024.md) — Operational Runbook Standard | status: stable | tags: [escalation, institutional, ope-024, operations, runbook, sla] — Canonical governance specification for control OPE-024 in the operations domain.
+- [Platinum Operations Control OPE-008](platinum_operations_control_008.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-008, operations, platinum, runbook, sla] — Canonical governance specification for control OPE-008 in the operations domain.
+- [Regional Operations Control OPE-064](regional_operations_control_064.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-064, operations, regional, runbook, sla] — Canonical governance specification for control OPE-064 in the operations domain.
+- [Sovereign Operations Control OPE-048](sovereign_operations_control_048.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-048, operations, runbook, sla, sovereign] — Canonical governance specification for control OPE-048 in the operations domain.
+- [Strategic Operations Control OPE-072](strategic_operations_control_072.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-072, operations, runbook, sla, strategic] — Canonical governance specification for control OPE-072 in the operations domain.
+- [Syndicated Operations Control OPE-056](syndicated_operations_control_056.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-056, operations, runbook, sla, syndicated] — Canonical governance specification for control OPE-056 in the operations domain.
+- [Treasury Operations Control OPE-040](treasury_operations_control_040.md) — Operational Runbook Standard | status: stable | tags: [escalation, ope-040, operations, runbook, sla, treasury] — Canonical governance specification for control OPE-040 in the operations domain.

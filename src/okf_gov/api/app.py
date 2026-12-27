@@ -591,6 +591,17 @@ def create_app(
     profiles_dir: Path | None = None,
 ) -> FastAPI:
     """Create and configure the OKF-Gov Alpha FastAPI application."""
+    import logging as _logging
+
+    _okf_logger = _logging.getLogger("okf_gov")
+    if not _okf_logger.handlers and not _logging.getLogger().handlers:
+        _handler = _logging.StreamHandler()
+        _handler.setLevel(_logging.WARNING)
+        _handler.setFormatter(
+            _logging.Formatter("%(levelname)s:%(name)s: %(message)s")
+        )
+        _okf_logger.addHandler(_handler)
+        _okf_logger.setLevel(_logging.INFO)
     application = FastAPI(
         title="OKF-Gov Alpha Simulation & Governance Console",
         version="0.4.0",
@@ -945,6 +956,7 @@ def create_app(
             "llm_backend": res.llm_backend,
             "embedding_backend": res.embedding_backend,
             "reranker_name": res.reranker_name,
+            "runtime_warnings": list(res.runtime_warnings),
             "prompt_guard": res.prompt_guard_verdict,
             "routing": routing_diag,
         }
@@ -1570,17 +1582,19 @@ def create_app(
     @application.get("/api/benchmarks")
     def get_benchmarks(profile_id: str | None = None) -> dict[str, Any]:
         target_pid = (profile_id or "").strip() or state["profile"].profile_id
-        if target_pid != "enterprise-credit-alpha":
-            cached_rep = state.get("profile_reports", {}).get(target_pid)
+        cached_rep = state.get("profile_reports", {}).get(target_pid)
+        if cached_rep is not None and target_pid not in ("enterprise-credit-alpha", "enterprise-credit-alpha__v2"):
+            return cached_rep
+        prof_art_json = (
+            artifacts_dir / "profiles" / normalize_profile_slug(target_pid) / "benchmark_report.json"
+        )
+        if prof_art_json.exists():
+            data = json.loads(prof_art_json.read_text(encoding="utf-8"))
+            data["suite1_impact"] = _serialize_suite1_impact(data)
+            return data
+        if target_pid not in ("enterprise-credit-alpha", "enterprise-credit-alpha__v2"):
             if cached_rep is not None:
                 return cached_rep
-            prof_art_json = (
-                artifacts_dir / "profiles" / normalize_profile_slug(target_pid) / "benchmark_report.json"
-            )
-            if prof_art_json.exists():
-                data = json.loads(prof_art_json.read_text(encoding="utf-8"))
-                data["suite1_impact"] = _serialize_suite1_impact(data)
-                return data
             try:
                 p_path, _ = resolve_benchmark_profile_by_id(target_pid, profiles_dir=effective_profiles_dir)
                 iso_art_dir = artifacts_dir / "profiles" / normalize_profile_slug(target_pid)
@@ -1607,18 +1621,50 @@ def create_app(
         return data
 
     @application.get("/api/benchmarks/walkthrough")
-    def get_benchmarks_walkthrough() -> dict[str, Any]:
+    def get_benchmarks_walkthrough(profile_id: str | None = None) -> dict[str, Any]:
+        target_pid = (profile_id or "").strip() or state["profile"].profile_id
+        walk_prof = state["profile"]
+        walk_bundle = state["bundle"]
+        walk_index_a = state["index_a"]
         report_json = artifacts_dir / "benchmark_report.json"
+
+        if target_pid not in ("enterprise-credit-alpha", "enterprise-credit-alpha__v2"):
+            try:
+                _, resolved_prof = resolve_benchmark_profile_by_id(
+                    target_pid, profiles_dir=effective_profiles_dir
+                )
+                walk_prof = resolved_prof
+            except FileNotFoundError:
+                pass
+            iso_dir = artifacts_dir / "profiles" / normalize_profile_slug(target_pid)
+            iso_report = iso_dir / "benchmark_report.json"
+            if iso_report.exists():
+                report_json = iso_report
+            iso_wiki = iso_dir / "okf_wiki_repo"
+            if iso_wiki.exists():
+                try:
+                    walk_bundle = load_okf_bundle(iso_wiki)
+                except Exception:
+                    pass
+            iso_idx_a = iso_dir / "noisy_web_corpus" / "index_a.json"
+            if iso_idx_a.exists():
+                try:
+                    loaded_idx = json.loads(iso_idx_a.read_text(encoding="utf-8"))
+                    if isinstance(loaded_idx, list):
+                        walk_index_a = loaded_idx
+                except Exception:
+                    pass
+
         bench_data = (
             json.loads(report_json.read_text(encoding="utf-8"))
             if report_json.exists()
             else None
         )
         return build_benchmark_walkthrough_payload(
-            state["bundle"],
-            state["index_a"],
+            walk_bundle,
+            walk_index_a,
             bench_data,
-            state["profile"],
+            walk_prof,
         )
 
     @application.post("/api/benchmarks/run")
@@ -2146,6 +2192,7 @@ def create_app(
                 "llm_backend": res.llm_backend,
                 "embedding_backend": res.embedding_backend,
                 "reranker_name": res.reranker_name,
+                "runtime_warnings": list(res.runtime_warnings),
                 "retrieved_sources": res.retrieved_sources,
                 "compartment_a_canonical": res.compartment_a_canonical,
                 "compartment_b_auxiliary": res.compartment_b_auxiliary,
@@ -2656,6 +2703,21 @@ def create_app(
                 "reason": req.reason,
             }
 
+    @application.get("/api/architecture/llm-options")
+    def get_architecture_llm_options() -> dict[str, Any]:
+        """Lightweight LLM model options endpoint for /architecture (no heavy health probes)."""
+        llm_cfg = load_llm_config()
+        bundle = state["bundle"]
+        repo_cfg = state["repo_config"]
+        return {
+            "architect_model": llm_cfg.resolved_architect_model,
+            "model": llm_cfg.model,
+            "available_models": list(llm_cfg.available_models),
+            "embedding_model": llm_cfg.embedding_model,
+            "canonical_domain": bundle.manifest.canonical_domain,
+            "okf_version": getattr(repo_cfg, "okf_version", "0.3"),
+        }
+
     @application.get("/api/architecture/source")
     def get_architecture_source(
         path: str,
@@ -2896,15 +2958,15 @@ def create_app(
 
         @application.get("/")
         def index() -> FileResponse:
-            return FileResponse(ui_dir / "index.html")
+            return FileResponse(ui_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
         @application.get("/guide")
         def guide() -> FileResponse:
-            return FileResponse(ui_dir / "guide.html")
+            return FileResponse(ui_dir / "guide.html", headers={"Cache-Control": "no-cache"})
 
         @application.get("/architecture")
         def architecture_debugger() -> FileResponse:
-            return FileResponse(ui_dir / "architecture.html")
+            return FileResponse(ui_dir / "architecture.html", headers={"Cache-Control": "no-cache"})
 
     return application
 

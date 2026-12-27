@@ -1,0 +1,35 @@
+version: 1
+okf_version: '0.3'
+include_root_frontmatter: true
+bundle_title: 'OKF Official Public BigQuery Benchmark (v3: GA4 + Stack Overflow +
+  Bitcoin)'
+bundle_description: Preprint-grade governed OKF v0.3 benchmark over 3 official upstream
+  BigQuery bundles @ dfef2d1572 with 0 query padding.
+bundle_license: CC-BY-4.0
+sort_by:
+- path
+max_root_preview_items: 12
+max_root_tags: 20
+root_template: '# {canonical_domain} — Knowledge Index
+
+
+  Progressive-disclosure index ({concept_count} verified concepts across {directory_count}
+  directories).
+
+
+  ## Directories
+
+  {entries}
+
+  '
+root_entry_template: '- [{dir_name}/index.md]({dir_name}/index.md) — {concept_count}
+  concepts ({preview_titles}){tags_suffix}'
+directory_template: '# `{dir_name}/` Directory Index
+
+
+  ## Concepts ({concept_count})
+
+  {entries}
+
+  '
+concept_entry_template: '- [{title}]({filename}) — {type} | status: {status}{tags_suffix}{description_suffix}'
