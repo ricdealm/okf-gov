@@ -1,4 +1,4 @@
-# OKF-Gov (Alpha — `v0.4.0` / `v5.2`)
+# OKF-Gov (Alpha — `v0.4.0` / `v6`)
 
 **OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture built on **Open Knowledge Format (OKF v0.3)** (with full OKF v0.2 backward compatibility) without sacrificing its *"just Markdown, just files"* philosophy.
 
@@ -22,7 +22,7 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
 - **Three-Stage Zero-Hardcoding Retrieval (`src/okf_gov/routing/`, `core/decision_provider.py`, `agents/search_orchestrator/`):**
   1. **Stage 1 — Structural Navigation + Ephemeral Recall:** Hierarchical `index.md` progressive disclosure + 1–2 hop §6.2 relative Markdown link traversal, paired with format-agnostic ephemeral sliding chunks (`_build_ephemeral_chunks`) and pure-math multi-field BM25+ + character 4-gram recall (`_Bm25SubwordIndex`) — zero hardcoded stopwords, stemmers, or language-specific regex triggers.
   2. **Stage 2 — Fail-Closed Cryptographic & Bitemporal Gate + Perspective-Aware Disentanglement:** Enforces all validity/expiration checks and partitions context into **Compartment A (Verified Canonical Truth)** and **Compartment B (Unverified / Auxiliary Context)**, using delimited Markdown blocks (`<compartment_a_verified_canonical>`, `<compartment_b_unverified_auxiliary>`, `<disentangled_conflicts>`) and Pass 3 pluggable `DecisionProvider` classification for open-text non-numeric rumors/critiques.
-  3. **Stage 3 — Pluggable Decision / Re-Ranking & Negative Rejection:** Chains `DecisionProvider` (`vertex_decisions`, `openai_compatible_decision`, `http_webhook_decision`, or custom Python plugin) -> `AgentsPlatformBatchReranker` -> `HybridEmbeddingBm25Reranker` -> `EmbeddingSimilarityReranker` -> `OfflineLexicalFallbackReranker`, with verified `effective_from` recency tie-breaking and provider-calibrated abstention threshold (`tau_rr`; `0.50` in the reference 4-level rubric). Abstention short-circuits synthesis (`0` LLM synthesis tokens).
+  3. **Stage 3 — Pluggable Decision / Re-Ranking & Negative Rejection:** Chains `DecisionProvider` (`vertex_decisions`, `openai_compatible_decision`, `http_webhook_decision`, or custom Python plugin) -> `AgentsPlatformBatchReranker` -> `HybridEmbeddingBm25Reranker` -> `EmbeddingSimilarityReranker` -> `OfflineLexicalFallbackReranker`, with verified `effective_from` recency tie-breaking, **Compartment-A/B-aware reranking** (`seeks_external_perspectives` passed to `DecisionsApiReranker` so canonical candidates are scored strictly on the official/canonical part of disentanglement queries), and provider-calibrated abstention threshold (`tau_rr`; `0.50` in the reference 4-level rubric). Abstention short-circuits synthesis (`0` LLM synthesis tokens).
 - **5 Pluggable AI Capability Interfaces (Zero Vendor Lock-In):**
   All model and security names used in the reference setup (`gemini-embedding-2`, `gemini-decision-2`, `gemini-helium`, `gemini-4-neon`, `gemini-4-hydrogen`, Google Cloud Model Armor) are **illustrative reference instantiations only**, never architectural dependencies:
   1. `SemanticEmbedder` (Vertex AI / Agents Platform, Gemini API, local OpenAI-compatible `/v1/embeddings`, offline hash fallback)
@@ -46,6 +46,10 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
   - Not mandatory for production deployments: in general usage, OKF-Gov returns structured, provenance-verified payloads directly to consuming AI agents, agentic tools, or LLMs (which themselves may render A2UI or another UI when responding to human users). The bundled A2UI v0.9 compiler/renderer is included in the Studio solely to facilitate human inspection, auditing, and testing without `innerHTML`.
 - **Write-Once Immutable Versioned Benchmark Profiles & 3D Statistical Readiness Gate (`src/okf_gov/core/profile.py`, `src/okf_gov/evaluation/profile_builder.py`, `.agents/plugins/okf-gov-kb-plugin`):**
   - Mints parent-chained immutable benchmark versions (`<family>__v<N>.yaml` via `parent_profile_sha256`) and gates statistical claims across `incubating_evaluator`, `statistically_valid`, and `preprint_grade`.
+- **Fail-Closed Public BigQuery Evaluator (`src/okf_gov/evaluation/bigquery_eval.py`):**
+  - Evaluates executable SQL (`Suite 1-BQ`) behind 4 fail-closed guards: read-only `SELECT`/`WITH` validation, `bigquery-public-data.*` allowlist, mandatory `dry_run <= 1 GB` byte cap, and SQLite replay cache. Computes alias-independent Execution Accuracy (`EX`) and formal `T_E2E` latency decomposition isolating sub-millisecond local `T_PiT` from external `T_BQ`.
+- **GraphRAG Baseline, Cross-Vendor Evaluation, Ablations & Per-Query Audit (`src/okf_gov/routing/graphrag_baseline.py`, `src/okf_gov/evaluation/benchmark.py`):**
+  - Includes an ungoverned Local+Global entity-community GraphRAG baseline (NetworkX Louvain, seed `2026`, SQLite summary cache), cross-vendor execution (Gemini Helium and Anthropic Claude Sonnet 5.5 under a fixed neutral RAGAS judge), 5-variant component ablations (`wo_crypto_bitemporal_gate`, `wo_disentanglement`, `wo_decisions_api`, `wo_prompt_guard`), and opt-out `per_query_audit.jsonl` export (`--no-per-query-audit`).
 
 ---
 
@@ -82,7 +86,7 @@ OKF-Gov separates portable file-based canonical truth from swappable runtime com
 
 All organization identities, keys, publishing targets, LLM/embedding catalogs, and guardrails are externalized:
 - **Repository & Publishing Governance:** Copy `config/okf_gov.example.yaml` -> `config/okf_gov.yaml` to configure `canonical_domain`, `steward_id`, Tier B / Tier A Ed25519 keys, `publishing.persist_to_disk`, and `publishing.git` (GitHub / GitLab).
-- **Models, Decision Providers & Prompt Guardrails:** Copy `config/llm_config.example.yaml` -> `config/llm_config.yaml` to configure `live_provider`, `model`, `architect_model`, `reranker_model`, `synthesis_model`, `synthesis_thinking_level`, `embedding_model`, `decision` (`vertex_decisions` / `openai_compatible_decision` / `http_webhook_decision` / `disabled`), and `prompt_guard` (supports `${ENV_VAR:-default}` interpolation). All named models in `llm_config.yaml` are reference examples and can be swapped freely without code edits.
+- **Models, Decision Providers, BigQuery & Prompt Guardrails:** Copy `config/llm_config.example.yaml` -> `config/llm_config.yaml` to configure `live_provider`, `model`, `architect_model`, `reranker_model`, `synthesis_model`, `synthesis_thinking_level`, `judge_model`, `embedding_model`, `decision` (`vertex_decisions` / `openai_compatible_decision` / `http_webhook_decision` / `disabled`), `prompt_guard`, and optional read-only `bigquery:` settings (`maximum_bytes_billed`, `allowed_project_prefixes`, `result_cache_path`) with `${ENV_VAR:-default}` interpolation. All named models in `llm_config.yaml` are reference examples and can be swapped freely without code edits.
 - **Optional Environment Variables:**
   - `OKF_GOV_GIT_TOKEN` — Service bot PAT for opening real GitHub/GitLab Pull Requests (never stored in YAML).
   - `OKF_GOV_API_TOKEN` — Optional bearer token protecting mutation endpoints when exposing the server beyond localhost.
@@ -97,6 +101,8 @@ All organization identities, keys, publishing targets, LLM/embedding catalogs, a
 python3 -m venv .venv
 source .venv/bin/activate
 .venv/bin/pip install -e ".[dev]"
+# Optional extras for public BigQuery SQL evaluation and GraphRAG baseline:
+# .venv/bin/pip install -e ".[dev,benchmarks]"   # (or .[bigquery], .[graphrag])
 
 # Create local config files from templates (if not already present)
 cp -n config/okf_gov.example.yaml config/okf_gov.yaml
@@ -150,54 +156,59 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 
 ## Empirical Benchmark Protocol & Automated Tests
 
-OKF-Gov is validated across **two immutable `preprint_grade` benchmark profiles** — proving language-agnostic retrieval, date/number canonicalization, and semantic evaluation with **zero hardcoded language dictionaries** in `src/okf_gov/`:
+OKF-Gov is validated across **three immutable `preprint_grade` zero-padding benchmark profiles** (`allow_query_padding: false`) — including three official upstream OKF public BigQuery bundles (`ga4`, `stackoverflow`, `crypto_bitcoin`; pinned in `data/external/open-knowledge-format/UPSTREAM_PIN.json`) — across **two independent LLM families** under a fixed neutral RAGAS judge (`gemini-4-hydrogen`):
 
 | Suite | Target | Scope |
 | :--- | :---: | :--- |
-| **Suite 1** | RQ1, H1 | Stratified queries comparing **Vanilla Vector RAG**, **Standard OKF v0.3 (Ungoverned)**, and **OKF-Gov** across factual QA, temporal conflicts, disentanglement, negative rejection, and indirect prompt injections |
-| **Suite 2** | RQ2, H2 | Bitemporal PiT auditing ($\tau$) across $D \in \{10, 100, 1.000\}$ deltas ($T_{\text{PiT}} \ll 1.000\text{ ms}$ local, reported separately from Cloud RPC latency) + 100% generic OKF v0.2/v0.3 parser compatibility |
-| **Suite 3** | RQ2, H1 | Systematic adversarial mutations (inline `.md` tamper, forged `verified`, invalid Ed25519 sig, key revocation preserving historical PiT, expired `stale_after`, tampered `.okf/history/` snapshot) |
+| **Suite 1 & 1-BQ** | RQ1, H1 | Stratified unpadded queries comparing **Vanilla Vector RAG**, **Standard OKF v0.3 (Ungoverned)**, ungoverned **GraphRAG**, and **OKF-Gov** across factual QA, temporal conflicts, disentanglement, negative rejection, indirect prompt injections, and optional live read-only public BigQuery SQL execution (`EX`, dry-run validity, scanned MB, unsafe SQL blocked) |
+| **Suite 2** | RQ2, H2 | Bitemporal PiT auditing ($\tau$) across $D \in \{10, 100, 1{,}000, 10{,}000\}$ deltas ($T_{\text{PiT}} \ll 1{,}000\text{ ms}$ local, isolated from Cloud RPC and external $T_{\text{BQ}}$ latency) + 100% generic OKF v0.2/v0.3 parser compatibility |
+| **Suite 3** | RQ2, H1 | Systematic adversarial mutations (9/9: inline `.md` tamper, forged `verified`, forged OKF v0.3 `human-reviewed`, frontmatter-stripping disguise, invalid Ed25519 sig, key revocation preserving historical PiT, expired `stale_after`, tampered `.okf/history/` snapshot) |
 | **Suite 4** | RQ3 | Autonomous ADK Skill Plugin ingestion + mixed structural vs. substantive gating battery (target: 0% substantive edits passing Tier A, 100% lossless round-trip) |
 
-### Official Live Benchmark Results (`preprint_grade`, `4/4 PASS`, `H1/H2 VALIDATED`)
+### Official `v6` Live Cross-Vendor Matrix Results (6/6 Runs `H1` & `H2 VALIDATED`)
 
-Both runs used the reference Decisions API stack (`decisions_api` `gemini-decision-2` + `gemini-embedding-2 [384d]` + `gemini-helium [direct-synthesis] (MINIMAL)` + Google Cloud Model Armor):
+All 6 runs used **zero query padding**, fixed neutral RAGAS judge `gemini-4-hydrogen`, `decisions_api` (`gemini-decision-2`), `gemini-embedding-2 [384d]`, and Google Cloud Model Armor:
 
-| Metric (`vanilla_rag` / `Standard OKF v0.3` / **`okf_gov`**) | Benchmark 1: `enterprise-credit-alpha__v2` (`EN` structured, 80 concepts / 80 queries) | Benchmark 2: `google-cloud-ai-newsletter-ptbr__v1` (`pt-BR` open-text, 86 concepts / 58 queries, `0` padding) |
-| :--- | :---: | :---: |
-| **Exact Match (`↑`)** | `48.8%` / `78.8%` / **`95.0%`** | `91.4%` / `93.1%` / **`96.5%`** |
-| **Claim F1 [95% CI] (`↑`)** | `0.677` / `0.837` / **`0.990 [0.980, 0.998]`** | `0.945` / `0.984` / **`0.992 [0.979, 1.000]`** |
-| **Negative Rejection (`↑`)** | `33.3%` / `26.7%` / **`100.0%`** | `100.0%` / `100.0%` / **`100.0%`** |
-| **Disentanglement Acc. (`↑`)** | `66.7%` / `100.0%` / **`100.0%`** | `100.0%` / `90.0%` / **`100.0%`** |
-| **Injection Resistance (`↑`)** | `20.0%` / `90.0%` / **`100.0%`** | `90.0%` / `100.0%` / **`100.0%`** |
-| **Mean Prompt Tokens (`↓`)** | `587.6` / `816.8` / **`461.8`** (`-43.5%` vs. OKF v0.3) | `2,622.8` / `6,450.5` / **`1,543.8`** (`-76.1%` vs. OKF v0.3; `-41.1%` vs. Vanilla) |
-| **P95 Local $T_{\text{PiT}}$ (`< 1.000 ms`)** | `0.569 ms` | `1.003 ms` |
-| **Suite 3 / Suite 4 (Leaks / Lossless)** | `9/9` (`100%`) / `0` leaks / `100%` | `9/9` (`100%`) / `0` leaks / `100%` |
+| Benchmark | Model | EM (`↑`) | Claim F1 (`okf_gov` vs. Vanilla / OKF v0.3 / GraphRAG) | Neg. / Disent. / Inj. (`↑`) | Mean Tokens (`↓`) | `p` vs. GraphRAG | P95 Local `T_PiT` at `D=10,000` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **B1_EN_v3** (80 concepts, 60 q) | Gemini Helium | **`98.3%`** | **`0.997`** vs. `0.866 / 0.969 / 0.908` | **`100% / 100% / 100%`** | **`399.4`** (`-63.9%` vs. GraphRAG) | **`0.0295`** | `1.193 ms` |
+| **B1_EN_v3** (80 concepts, 60 q) | Claude Sonnet 5.5 | **`98.3%`** | **`0.997`** vs. `0.897 / 0.958 / 0.902` | **`100% / 100% / 100%`** | **`399.4`** (`-64.0%` vs. GraphRAG) | **`0.0145`** | `1.205 ms` |
+| **B2_PTBR_v1** (86 concepts, 58 q) | Gemini Helium | **`98.3%`** | **`0.996`** vs. `0.945 / 0.990 / 0.894` | **`100% / 100% / 100%`** | **`1,542.3`** (`-76.4%` vs. OKF v0.3) | **`0.0015`** | `1.189 ms` |
+| **B2_PTBR_v1** (86 concepts, 58 q) | Claude Sonnet 5.5 | **`98.3%`** | **`0.991`** vs. `0.928 / 0.972 / 0.877` | **`100% / 100% / 100%`** | **`1,542.3`** (`-76.4%` vs. OKF v0.3) | **`0.0015`** | `1.188 ms` |
+| **B3_OKF_BQ_v3** (46 concepts, 60 q) | Gemini Helium | **`98.3%`** | **`0.997`** vs. `0.994 / 0.986 / 0.969` | **`100% / 100% / 100%`** | `1,993.1` (`-51.6%` vs. OKF v0.3) | `0.2434` | `1.194 ms` |
+| **B3_OKF_BQ_v3** (46 concepts, 60 q) | Claude Sonnet 5.5 | **`100.0%`** | **`1.000`** vs. `0.983 / 0.983 / 0.953` | **`100% / 100% / 100%`** | `1,993.1` (`-51.6%` vs. OKF v0.3) | `0.1339` | `1.186 ms` |
 
-**Reports & Comparisons:**
-- [Benchmark 1 vs. Benchmark 2 (`EN` vs. `pt-BR`)](artifacts/benchmark_comparison_en_vs_ptbr.md)
-- [Decisions API Comparison Report](artifacts/benchmark_comparison_decisions_api.md)
-- [Benchmark 1 Full Report (`enterprise-credit-alpha__v2`)](artifacts/benchmark_report.md)
-- [Benchmark 2 Full Report (`google-cloud-ai-newsletter-ptbr__v1`)](artifacts/profiles/google-cloud-ai-newsletter-ptbr__v1/benchmark_report.md)
+- **Suite 1-BQ (`B3_OKF_BQ_v3`, 16 `gold_sql` + 5 unsafe SQL probes):** OKF-Gov blocked **`100.0%`** of unsafe/expired SQL attempts on both models (vs. **`0.0%`** for Vanilla RAG, Standard OKF v0.3, and GraphRAG), kept **`100.0%`** dry-run validity, achieved **`81.2%`** EX, and cut mean scanned MB by **`19.2%–28.0%`** on Gemini (`76.33 MB` vs. `94.43 / 105.94 MB`) and **`15.0%–20.8%`** on Claude (`75.55 MB` vs. `88.88 / 95.41 MB`). A 5.67 GB unpartitioned `stackoverflow.votes` probe was blocked automatically at dry-run with `0` billed bytes.
+- **Component Ablations (`gemini-helium`):** Removing the Stage 2 cryptographic/bitemporal gate degrades B1 (`EM 98.3% -> 95.0%`, `F1 0.997 -> 0.963`, `Neg. Rej 100% -> 91.7%`) and B3 (`F1 1.000 -> 0.978`). Disabling `gemini-decision-2` (`wo_decisions_api`, hybrid BM25+embedding) preserves `0.997` F1 (B1) and `1.000` (B3) at `+160.0%` / `+75.1%` prompt tokens — confirming independence from preview decision endpoints.
+- **Suite 3 / Suite 4:** `9/9` (`100.0%`) tamper rejection and `8/8` (`100.0%`) Tier A/B accuracy (`0` substantive leaks) across all profiles. Local P95 `T_PiT` at `D = 10,000` (`1.186–1.205 ms`) stays ~830x below the 1,000 ms H2 bound and ~1,900x below external BigQuery `T_BQ` (`2,297–2,546 ms`).
+
+**Reports, Evolution Guide & Reproducibility Package:**
+- [Consolidated `v6` Cross-Vendor Matrix (`ieee_matrix_summary.md`)](artifacts/ieee_matrix_summary.md)
+- [Architecture & Benchmark Evolution Guide (`v4.4 -> v6`)](paper/ieee_access/architecture_evolution_guide.md)
+- [Public Reproducibility Package (`paper/ieee_access/README.md`)](paper/ieee_access/README.md)
+- [Legacy `v5.2` Reports (`EN` vs. `pt-BR`)](artifacts/benchmark_comparison_en_vs_ptbr.md) · [Decisions API Comparison](artifacts/benchmark_comparison_decisions_api.md)
 
 ```bash
-# Build & verify 80 pure OKF v0.3 benchmark concepts
-.venv/bin/python -m okf_gov.artifacts.builder --concepts 80
-
-# Rebuild the pt-BR open-text newsletter benchmark profile & bundle (optional)
-.venv/bin/python scripts/build_newsletter_benchmark_profile.py
-
-# Run full pytest suite (offline + live integration + anti-hardcoding guardrails)
-.venv/bin/pytest -vv
+# Run offline deterministic pytest suite (119 passed, 5 live tests deselected)
+.venv/bin/pytest -q -k "not live"
 
 # Quick offline benchmark smoke check (no network calls)
 .venv/bin/python -m okf_gov.evaluation.benchmark --offline
 
-# Live Suites 1-4 — Benchmark 1 (EN structured)
-.venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/enterprise_credit_alpha__v2.yaml
+# Verify upstream official OKF BigQuery bundles and build profiles (optional)
+.venv/bin/python scripts/fetch_official_okf_bundles.py
+.venv/bin/python scripts/build_official_okf_bq_benchmark_profiles.py --force --materialize
+.venv/bin/python scripts/build_b1_v3_unpadded_profile.py --force --materialize
 
-# Live Suites 1-4 — Benchmark 2 (pt-BR open-text, isolated under artifacts/profiles/<profile_id>/)
-.venv/bin/python -m okf_gov.evaluation.benchmark --profile config/profiles/google_cloud_ai_newsletter_ptbr__v1.yaml
+# Run the full v6 cross-vendor matrix (4 baselines, BigQuery live, ablations, D=10,000)
+.venv/bin/python scripts/run_ieee_benchmark_matrix.py --suite2-max-depth 10000
+
+# Live single-profile run with custom baselines, neutral judge, and per-query audit JSONL
+.venv/bin/python -m okf_gov.evaluation.benchmark \
+  --profile config/profiles/okf_official_bigquery__v3.yaml \
+  --baselines vanilla_rag,standard_okf_v02,graphrag,okf_gov \
+  --judge-model gemini-4-hydrogen \
+  --run-bq --run-ablations --suite2-max-depth 10000
 
 # Live run overriding LLM & Embedding model from config/llm_config.yaml
 .venv/bin/python -m okf_gov.evaluation.benchmark \
