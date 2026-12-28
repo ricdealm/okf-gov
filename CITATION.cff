@@ -3,8 +3,8 @@ message: "If you use OKF-Gov or its benchmark profiles in your research, please 
 title: "OKF-Gov: An Open Knowledge Architecture for Deterministic LLM Grounding"
 type: software
 version: "0.4.0"
-date-released: "2026-12-27"
-doi: "10.5281/zenodo.25689524"
+date-released: "2026-12-28"
+doi: "10.5281/zenodo.25722328"
 license: "Apache-2.0"
 repository-code: "https://github.com/ricdealm/okf-gov"
 url: "https://github.com/ricdealm/okf-gov"
