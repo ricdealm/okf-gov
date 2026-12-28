@@ -174,6 +174,25 @@ def main(argv: list[str] | None = None) -> int:
     p_bp_add.add_argument("--live", action="store_true", help="Enable optional LLM probe synthesis.")
     p_bp_add.add_argument("--llm-model", type=str, default=None, help="Override LLM model for live probe synthesis.")
 
+    p_cal = sub.add_parser(
+        "calibrate-reranker",
+        help="Calibrate Stage 3 (tau_rr, tau_margin) thresholds from a held-out per_query_audit.jsonl file.",
+    )
+    p_cal.add_argument("--audit-jsonl", type=Path, required=True, help="Path to per_query_audit.jsonl.")
+    p_cal.add_argument("--mode", type=str, default="okf_gov", help="Retrieval mode to calibrate (default: okf_gov).")
+    p_cal.add_argument(
+        "--hallucination-penalty",
+        type=float,
+        default=2.0,
+        help="Penalty weight for answering an unanswerable query (default: 2.0).",
+    )
+    p_cal.add_argument(
+        "--abstention-penalty",
+        type=float,
+        default=1.0,
+        help="Penalty weight for abstaining on an answerable query (default: 1.0).",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "init":
@@ -386,6 +405,27 @@ def main(argv: list[str] | None = None) -> int:
             except (ProfileImmutabilityError, FileNotFoundError) as exc:
                 print(json.dumps({"error": str(exc)}, indent=2))
                 return 1
+
+    if args.command == "calibrate-reranker":
+        from okf_gov.evaluation.reranker_calibration import (
+            calibrate_reranker_thresholds,
+            load_calibration_samples_from_audit_jsonl,
+        )
+
+        try:
+            samples = load_calibration_samples_from_audit_jsonl(
+                args.audit_jsonl, mode=args.mode
+            )
+            result = calibrate_reranker_thresholds(
+                samples,
+                hallucination_penalty=args.hallucination_penalty,
+                abstention_penalty=args.abstention_penalty,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}, indent=2))
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0
 
     return 2
 

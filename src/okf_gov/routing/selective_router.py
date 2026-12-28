@@ -1835,6 +1835,7 @@ class ThreeStageDeterministicRetriever:
         max_hops: int = 2,
         top_p: int = 6,
         tau_rr: float = 0.35,
+        tau_margin: float = 0.0,
         reranker: CandidateReranker | None = None,
         prefer_live: bool | None = None,
         model_name: str | None = None,
@@ -2210,21 +2211,46 @@ class ThreeStageDeterministicRetriever:
         effective_tau_rr = (
             max(tau_rr, cfg.resolved_decisions_tau_rr) if is_decisions_reranker else tau_rr
         )
+        effective_tau_margin = (
+            max(tau_margin, cfg.resolved_decisions_tau_margin)
+            if is_decisions_reranker
+            else tau_margin
+        )
+        is_broad = bool(
+            query_plan.is_broad_enumeration
+            or query_plan.needs_recency_ranking
+            or query_plan.intent in ("temporal_latest", "exploratory_broad", "comparative_claim")
+        )
+        top1_score = scored_passages[0].reranker_score if scored_passages else 0.0
+        top2_score = scored_passages[1].reranker_score if len(scored_passages) >= 2 else 0.0
+        score_margin = round(top1_score - top2_score, 4)
+        margin_abstain = (
+            effective_tau_margin > 0.0
+            and len(scored_passages) >= 2
+            and (not is_broad)
+            and max_score < min(0.95, effective_tau_rr + 0.15)
+            and score_margin < effective_tau_margin
+        )
 
-        if max_score < effective_tau_rr:
+        if max_score < effective_tau_rr or margin_abstain:
             blocked_note = ""
             if rejected:
                 blocked_note = " Blocked candidates: " + "; ".join(
                     f"{r['concept_path']} ({r['reason']})" for r in rejected[:4]
                 )
+            reason_msg = (
+                (
+                    f"Negative Rejection (AegisRAG margin gate): borderline top score {max_score:.3f} "
+                    f"with top1-top2 margin {score_margin:.3f} < tau_margin {effective_tau_margin:.2f}."
+                )
+                if (margin_abstain and max_score >= effective_tau_rr)
+                else f"Negative Rejection: max re-ranker score {max_score:.3f} < threshold {effective_tau_rr:.2f}."
+            )
             return RoutingResult(
                 query=query,
                 tau=effective_tau,
                 abstained=True,
-                abstention_reason=(
-                    f"Negative Rejection: max re-ranker score {max_score:.3f} < threshold {effective_tau_rr:.2f}."
-                    f"{blocked_note}"
-                ),
+                abstention_reason=f"{reason_msg}{blocked_note}",
                 selected_segments=[],
                 candidate_domains=selected_domains,
                 seed_concepts=seed_paths,
@@ -2252,11 +2278,6 @@ class ThreeStageDeterministicRetriever:
                 runtime_warnings=_collect_warnings(),
             )
 
-        is_broad = bool(
-            query_plan.is_broad_enumeration
-            or query_plan.needs_recency_ranking
-            or query_plan.intent in ("temporal_latest", "exploratory_broad", "comparative_claim")
-        )
         effective_top_p = max(top_p, 10) if is_broad else top_p
         max_context_tokens = 4800 if is_broad else 3600
         # Separate Negative Rejection (max_score < effective_tau_rr) from supporting-evidence admission:

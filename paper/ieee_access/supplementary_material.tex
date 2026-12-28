@@ -182,11 +182,14 @@ RAGAS Faithfulness Sample & 25\% stratified live LLM-as-a-Judge audit \\
 
 \subsection{Verification Commands}
 \begin{lstlisting}
-# 1. Offline deterministic test suite (119 non-live tests)
+# 1. Offline deterministic test suite (127 non-live tests, incl. v6.1.0 opt-in audit/calibration)
 .venv/bin/pytest -q -k "not live"
 
 # 2. Regenerate figures directly from canonical JSON reports
 python3 paper/ieee_access/scripts/generate_figures.py
+
+# 3. Optional v6.1.0 held-out reranker calibration (does not alter v6.0.0 runs)
+.venv/bin/okf-gov calibrate-reranker --audit-jsonl per_query_audit.jsonl --mode okf_gov
 \end{lstlisting}
 
 \section{Expanded IEEE Access Matrix Checksums and Latency Decomposition}

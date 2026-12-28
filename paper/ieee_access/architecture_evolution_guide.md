@@ -1,8 +1,8 @@
 # OKF-Gov — Architecture and Benchmark Evolution Guide
 
-**Target System:** OKF-Gov `v0.4.0` (`v6 — IEEE Access Submission`)  
+**Target System:** OKF-Gov `v0.4.0` (`v6.1.0 — IEEE Access Submission`)  
 **Repository:** https://github.com/ricdealm/okf-gov  
-**Purpose:** Concise, objective engineering record explaining how OKF-Gov evolved from `v4.4` to `v6`, why each architectural component exists, and what empirical evidence validates each design decision.
+**Purpose:** Concise, objective engineering record explaining how OKF-Gov evolved from `v4.4` to `v6.1.0`, why each architectural component exists, and what empirical evidence validates each design decision.
 
 ---
 
@@ -61,6 +61,15 @@ OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that exte
   - **5-Variant Component Ablations:** Isolated `wo_crypto_bitemporal_gate`, `wo_disentanglement`, `wo_decisions_api` (hybrid BM25+embedding fallback), and `wo_prompt_guard` on `B1_EN_v3` and `B3_OKF_BQ_v3`, proving accuracy and safety do not depend on preview decision endpoints (`wo_decisions_api` preserves 0.997 F1 on B1 and 1.000 on B3, at +160.0% / +75.1% token cost).
   - **Compartment-A/B-Aware Stage 3 Reranking (Option A):** Initial `B3_OKF_BQ_v3` runs showed 90.0% Disentanglement and `H1 = False` due to a contract mismatch: `DecisionsApiReranker._score_subbatch()` evaluated Compartment A canonical docs against mixed disentanglement queries without knowing external critiques were handled in Compartment B. Passing `seeks_external_perspectives` and instructing the reranker to score solely the official/canonical part eliminated over-abstention with zero change to `τ_RR = 0.50` and zero safety regressions (`H1 = True` and `H2 = True` across all 6 runs).
   - **Per-Query Audit Export (`per_query_audit.jsonl`):** Added opt-out structured JSONL logging per `(mode, query)` recording expected/matched/missing facts, adopted distractors, abstention reason, top reranker scores, BigQuery telemetry, and answer excerpt. It immediately revealed that Gemini's single non-EM item on B3 (`q-conflict-008`) actually cited the true GA4 end date (`January 31, 2021` from `events_20210131`) against a profile string (`January 1, 2021`) — logged transparently without altering the immutable `v3` profile.
+
+### Stage 5 — `v6.1.0` (2026-12-28): Literature Integration, 4-Layer Audit & Opt-In Calibration
+- **Goal:** Strengthen *IEEE Access* positioning with 11 newly reviewed peer-reviewed IEEE papers (49 total references, 10 from *IEEE Access*) and ship strictly opt-in, backward-compatible governance/audit utilities requiring **zero** live benchmark re-runs.
+- **Changes Introduced (100% Additive / Opt-In):**
+  - **JATA 4-Layer Audit Attribution (`per_query_audit.jsonl`):** Added `expected_paths`, `stage1_recall_hit`, `stage2_valid_hit`, `stage3_admitted_hit`, and `failure_layer` (`retrieval_miss`, `governance_rejection`, `admission_failure`, `generation_error`).
+  - **Tamper-Evident Read-Side Query Audit Log (`.okf/query_audit.jsonl`):** Added `src/okf_gov/core/query_audit.py` (`QueryAuditLogger`, `verify_query_audit_log`) chained with RFC 8785 JCS SHA-256 and supporting `ed25519`, `hmac_sha256`, and `hash_only` signing modes (`query_audit.enabled: false` by default).
+  - **AegisRAG-Inspired Margin Abstention Gate (`tau_margin`):** Added opt-in `decisions_tau_margin` / `tau_margin` (`0.0` default for exact `v6.0.0` parity) rejecting borderline non-broad candidates when `top1 < min(0.95, tau_rr + 0.15)` and `top1 - top2 < tau_margin`.
+  - **Held-Out Reranker Calibration CLI (`okf-gov calibrate-reranker`):** Added `src/okf_gov/evaluation/reranker_calibration.py` to grid-search `(tau_rr, tau_margin)` over held-out `per_query_audit.jsonl` splits under configurable hallucination/abstention penalties.
+  - **Expanded Bibliography (49 refs / 10 *IEEE Access*):** Integrated 9 *IEEE Access* (2025–2026) and 2 IEEE conference (2026) studies across Sections II, IV-B, V-E, VI-B, and Table I without altering the Abstract or `v6.0.0` empirical tables.
 
 ---
 

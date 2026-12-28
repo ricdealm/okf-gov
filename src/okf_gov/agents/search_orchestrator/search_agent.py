@@ -31,6 +31,7 @@ from okf_gov.core.ledger import serialize_concept_markdown
 from okf_gov.core.models import ACTIVE_CONCEPT_STATUSES, LoadedOkfBundle
 from okf_gov.core.paths import resolve_okf_path
 from okf_gov.core.prompt_guard import ManagedPromptGuard, resolve_prompt_guard
+from okf_gov.core.query_audit import QueryAuditLogger
 from okf_gov.core.security import detect_prompt_injection, spotlight_untrusted_text
 from okf_gov.routing.selective_router import (
     CandidateReranker,
@@ -1045,9 +1046,35 @@ async def run_search_via_adk(
     prompt_guard_provider: str | None = None,
     ablation: AblationConfig | None = None,
     bq_required: bool = False,
+    audit_logger: QueryAuditLogger | None = None,
+    actor: str = "anonymous",
 ) -> SearchSimulationResult:
     """Run Artifact 1 search (live fast-path: single-turn direct synthesis; offline: ADK InMemoryRunner)."""
     from okf_gov.core.config import utc_now_iso
+
+    def _emit_audit(result: SearchSimulationResult) -> SearchSimulationResult:
+        if audit_logger is not None:
+            rr = result.routing_result
+            audit_logger.append(
+                actor=actor,
+                query=query,
+                mode=result.mode.value,
+                tau=result.tau,
+                abstained=result.abstained,
+                abstention_reason=rr.abstention_reason if rr is not None else None,
+                selected_segments=(
+                    list(rr.selected_segments) if rr is not None else list(result.retrieved_sources)
+                ),
+                rejected_segments=(
+                    [str(r.get("concept_path") or r.get("path") or r) for r in rr.rejected_segments]
+                    if rr is not None
+                    else []
+                ),
+                quarantined_count=len(result.quarantined_injections),
+                prompt_tokens=result.prompt_tokens,
+                latency_ms=result.latency_ms,
+            )
+        return result
 
     effective_tau = tau or utc_now_iso()
     t0 = time.perf_counter()
@@ -1197,7 +1224,7 @@ async def run_search_via_adk(
         sim.system_instruction = _DIRECT_SYNTHESIS_SYSTEM_INSTRUCTION + (_BQ_SQL_INSTRUCTION if bq_required else "")
         sim.executed_prompt = synth_prompt
         sim.latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-        return sim
+        return _emit_audit(sim)
 
     agent, runtime_box = build_search_adk_agent(
         bundle,
@@ -1305,7 +1332,7 @@ async def run_search_via_adk(
     if not isinstance(agent.model, OkfDeterministicLlm) and sim.synthesis_latency_ms == 0.0:
         sim.synthesis_latency_ms = round(max(0.0, total_adk_ms - float(sim.latency_ms or 0.0)), 3)
     sim.latency_ms = total_adk_ms
-    return sim
+    return _emit_audit(sim)
 
 
 def run_search(
@@ -1324,6 +1351,8 @@ def run_search(
     prompt_guard_provider: str | None = None,
     ablation: AblationConfig | None = None,
     bq_required: bool = False,
+    audit_logger: QueryAuditLogger | None = None,
+    actor: str = "anonymous",
 ) -> SearchSimulationResult:
     """Synchronous convenience wrapper around ``run_search_via_adk``."""
     return asyncio.run(
@@ -1342,5 +1371,7 @@ def run_search(
             prompt_guard_provider=prompt_guard_provider,
             ablation=ablation,
             bq_required=bq_required,
+            audit_logger=audit_logger,
+            actor=actor,
         )
     )

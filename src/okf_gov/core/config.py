@@ -189,6 +189,7 @@ class DecisionConfig(BaseModel):
     enabled: bool = True
     provider: DecisionProviderType = DecisionProviderType.VERTEX_DECISIONS
     tau_rr: float = Field(default=0.50, ge=0.0, le=1.0)
+    tau_margin: float = Field(default=0.0, ge=0.0, le=0.5)
     vertex_decisions: VertexDecisionsConfig = Field(default_factory=VertexDecisionsConfig)
     openai_compatible: OpenAICompatibleDecisionConfig = Field(
         default_factory=OpenAICompatibleDecisionConfig
@@ -359,6 +360,7 @@ class LlmRuntimeConfig(BaseModel):
     decisions_enabled: bool = True
     decisions_location: str = "global"
     decisions_tau_rr: float = Field(default=0.50, ge=0.0, le=1.0)
+    decisions_tau_margin: float = Field(default=0.0, ge=0.0, le=0.5)
     decision: DecisionConfig = Field(default_factory=DecisionConfig)
     available_models: list[str] = Field(default_factory=list)
     embedding_model: str = ""
@@ -473,6 +475,12 @@ class LlmRuntimeConfig(BaseModel):
         return self.decision.tau_rr
 
     @property
+    def resolved_decisions_tau_margin(self) -> float:
+        if self.decisions_tau_margin != 0.0:
+            return self.decisions_tau_margin
+        return self.decision.tau_margin
+
+    @property
     def is_decision_provider_active(self) -> bool:
         if not self.resolved_decision_enabled:
             return False
@@ -550,6 +558,15 @@ class PublishingConfig(BaseModel):
         return p if p.is_absolute() else (PROJECT_ROOT / p)
 
 
+class QueryAuditConfig(BaseModel):
+    """Optional tamper-evident read-side query audit log configuration (disabled by default)."""
+
+    enabled: bool = False
+    audit_path: str = ".okf/query_audit.jsonl"
+    signing_mode: Literal["ed25519", "hmac_sha256", "hash_only"] = "ed25519"
+    hmac_secret_env: str = "OKF_GOV_QUERY_AUDIT_HMAC_KEY"
+
+
 class OkfRepositoryConfig(BaseModel):
     """Organization-level OKF-Gov governance configuration (domain, steward, keys, TTL, profile)."""
 
@@ -579,6 +596,7 @@ class OkfRepositoryConfig(BaseModel):
         ]
     )
     publishing: PublishingConfig = Field(default_factory=PublishingConfig)
+    query_audit: QueryAuditConfig = Field(default_factory=QueryAuditConfig)
 
     @property
     def effective_steward_id(self) -> str:

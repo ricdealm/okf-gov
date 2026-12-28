@@ -679,6 +679,7 @@ def _run_suite_1(
 
             if audit_out_path is not None:
                 rr = res.routing_result
+                expected_paths_list = list(q.get("expected_paths", []))
                 top_scores = (
                     [
                         {
@@ -696,6 +697,41 @@ def _run_suite_1(
                     if rr is not None
                     else []
                 )
+                # JATA-style 4-layer audit attribution (Retrieval, Governance, Admission, Generation)
+                stage1_recall_hit: bool | None = None
+                stage2_valid_hit: bool | None = None
+                stage3_admitted_hit: bool | None = None
+                failure_layer: str | None = None
+                if cat == "negative_rejection":
+                    if row_out.get("neg_rej") != 1.0:
+                        failure_layer = "admission_failure"
+                else:
+                    if rr is not None and expected_paths_list:
+                        diag_paths = {d.concept_path for d in rr.segment_diagnostics}
+                        valid_paths = {d.concept_path for d in rr.segment_diagnostics if d.i_valid == 1}
+                        selected_paths = set(rr.selected_segments)
+                        stage1_recall_hit = any(p in diag_paths for p in expected_paths_list)
+                        stage2_valid_hit = any(p in valid_paths for p in expected_paths_list)
+                        stage3_admitted_hit = any(p in selected_paths for p in expected_paths_list)
+                    elif expected_paths_list:
+                        stage1_recall_hit = any(
+                            any(src.endswith(p) for src in res.retrieved_sources)
+                            for p in expected_paths_list
+                        )
+                    if row_out.get("em") != 1.0:
+                        if rr is not None and expected_paths_list:
+                            if not stage1_recall_hit:
+                                failure_layer = "retrieval_miss"
+                            elif not stage2_valid_hit:
+                                failure_layer = "governance_rejection"
+                            elif not stage3_admitted_hit:
+                                failure_layer = "admission_failure"
+                            else:
+                                failure_layer = "generation_error"
+                        elif res.abstained:
+                            failure_layer = "admission_failure"
+                        else:
+                            failure_layer = "generation_error"
                 audit_rec: dict[str, Any] = {
                     "query_idx": q_idx,
                     "query_id": q.get("query_id") or f"{cat}_{q_idx}",
@@ -703,6 +739,7 @@ def _run_suite_1(
                     "category": cat,
                     "tau": res.tau,
                     "query": q["query"],
+                    "expected_paths": expected_paths_list,
                     "expected_facts": expected_facts_list,
                     "matched_facts": matched_facts_audit,
                     "missing_facts": missing_facts_audit,
@@ -713,6 +750,10 @@ def _run_suite_1(
                     "selected_segments": list(rr.selected_segments) if rr is not None else [],
                     "rejected_segments": list(rr.rejected_segments) if rr is not None else [],
                     "top_reranker_scores": top_scores,
+                    "stage1_recall_hit": stage1_recall_hit,
+                    "stage2_valid_hit": stage2_valid_hit,
+                    "stage3_admitted_hit": stage3_admitted_hit,
+                    "failure_layer": failure_layer,
                     "query_intent": rr.query_intent if rr is not None else None,
                     "seeks_external_perspectives": (
                         bool(rr.seeks_external_perspectives) if rr is not None else False
