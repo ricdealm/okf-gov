@@ -1,4 +1,4 @@
-# OKF-Gov (Alpha — `v0.4.0` / `v6`)
+# OKF-Gov (Alpha — `v0.4.0` / `v6.1.0`)
 
 **OKF-Gov Alpha** is a lightweight, model-agnostic, 100% backward-compatible governance architecture built on **Open Knowledge Format (OKF v0.3)** (with full OKF v0.2 backward compatibility) without sacrificing its *"just Markdown, just files"* philosophy.
 
@@ -48,8 +48,9 @@ It operationalizes *"An Open Knowledge Architecture for Deterministic LLM Ground
   - Mints parent-chained immutable benchmark versions (`<family>__v<N>.yaml` via `parent_profile_sha256`) and gates statistical claims across `incubating_evaluator`, `statistically_valid`, and `preprint_grade`.
 - **Fail-Closed Public BigQuery Evaluator (`src/okf_gov/evaluation/bigquery_eval.py`):**
   - Evaluates executable SQL (`Suite 1-BQ`) behind 4 fail-closed guards: read-only `SELECT`/`WITH` validation, `bigquery-public-data.*` allowlist, mandatory `dry_run <= 1 GB` byte cap, and SQLite replay cache. Computes alias-independent Execution Accuracy (`EX`) and formal `T_E2E` latency decomposition isolating sub-millisecond local `T_PiT` from external `T_BQ`.
-- **GraphRAG Baseline, Cross-Vendor Evaluation, Ablations & Per-Query Audit (`src/okf_gov/routing/graphrag_baseline.py`, `src/okf_gov/evaluation/benchmark.py`):**
-  - Includes an ungoverned Local+Global entity-community GraphRAG baseline (NetworkX Louvain, seed `2026`, SQLite summary cache), cross-vendor execution (Gemini Helium and Anthropic Claude Sonnet 5.5 under a fixed neutral RAGAS judge), 5-variant component ablations (`wo_crypto_bitemporal_gate`, `wo_disentanglement`, `wo_decisions_api`, `wo_prompt_guard`), and opt-out `per_query_audit.jsonl` export (`--no-per-query-audit`).
+- **GraphRAG Baseline, Cross-Vendor Evaluation, Ablations & Auditability (`src/okf_gov/routing/graphrag_baseline.py`, `src/okf_gov/evaluation/benchmark.py`, `src/okf_gov/core/query_audit.py`, `src/okf_gov/evaluation/reranker_calibration.py`):**
+  - Includes an ungoverned Local+Global entity-community GraphRAG baseline (NetworkX Louvain, seed `2026`, SQLite summary cache), cross-vendor execution (Gemini Helium and Anthropic Claude Sonnet 5.5 under a fixed neutral RAGAS judge), 5-variant component ablations (`wo_crypto_bitemporal_gate`, `wo_disentanglement`, `wo_decisions_api`, `wo_prompt_guard`), and opt-out `per_query_audit.jsonl` export (`--no-per-query-audit`) enriched with **JATA 4-layer failure attribution** (`expected_paths`, `stage1_recall_hit`, `stage2_valid_hit`, `stage3_admitted_hit`, `failure_layer`).
+  - **Opt-In `v6.1.0` Utilities (100% backward-compatible defaults):** tamper-evident read-side query audit logging (`QueryAuditLogger` / `verify_query_audit_log` -> `.okf/query_audit.jsonl`, RFC 8785 JCS SHA-256 chain with `ed25519` / `hmac_sha256` / `hash_only`, `query_audit.enabled: false`), AegisRAG-inspired score-margin abstention (`decisions_tau_margin` / `tau_margin`, default `0.0`), and held-out threshold calibration (`okf-gov calibrate-reranker`).
 
 ---
 
@@ -150,6 +151,9 @@ Then open **http://127.0.0.1:8000** in your browser. Press `Ctrl+C` in the termi
 # 7. Migrate an OKF v0.2 bundle to OKF v0.3 (preview with --dry-run, commit ledger with --sign)
 .venv/bin/okf-gov migrate-v03 --target ./my_okf_repo --dry-run
 .venv/bin/okf-gov migrate-v03 --target ./my_okf_repo --portable-links --migrate-x-keys --sign
+
+# 8. Opt-in v6.1.0: calibrate Stage 3 (tau_rr, tau_margin) on a held-out per_query_audit.jsonl split
+.venv/bin/okf-gov calibrate-reranker --audit-jsonl per_query_audit.jsonl --mode okf_gov
 ```
 
 ---
@@ -184,12 +188,12 @@ All 6 runs used **zero query padding**, fixed neutral RAGAS judge `gemini-4-hydr
 
 **Reports, Evolution Guide & Reproducibility Package:**
 - [Consolidated `v6` Cross-Vendor Matrix (`ieee_matrix_summary.md`)](artifacts/ieee_matrix_summary.md)
-- [Architecture & Benchmark Evolution Guide (`v4.4 -> v6`)](paper/ieee_access/architecture_evolution_guide.md)
+- [Architecture & Benchmark Evolution Guide (`v4.4 -> v6.1.0`)](paper/ieee_access/architecture_evolution_guide.md)
 - [Public Reproducibility Package (`paper/ieee_access/README.md`)](paper/ieee_access/README.md)
 - [Legacy `v5.2` Reports (`EN` vs. `pt-BR`)](artifacts/benchmark_comparison_en_vs_ptbr.md) · [Decisions API Comparison](artifacts/benchmark_comparison_decisions_api.md)
 
 ```bash
-# Run offline deterministic pytest suite (119 passed, 5 live tests deselected)
+# Run offline deterministic pytest suite (127 passed, 5 live tests deselected)
 .venv/bin/pytest -q -k "not live"
 
 # Quick offline benchmark smoke check (no network calls)

@@ -26,10 +26,12 @@ decision_model: ""
 decisions_enabled: true
 decisions_location: global  # global | us | eu
 decisions_tau_rr: 0.50  # calibrated Negative Rejection threshold (recalibrate per provider)
+decisions_tau_margin: 0.0  # opt-in AegisRAG-inspired borderline margin gate (0.0 preserves v6.0.0 parity)
 decision:
   enabled: true
   provider: vertex_decisions  # vertex_decisions | openai_compatible_decision | http_webhook_decision | disabled
   tau_rr: 0.50
+  tau_margin: 0.0
   vertex_decisions:
     location: "${OKF_GOV_DECISIONS_LOCATION:-global}"
     model: "${OKF_GOV_DECISION_MODEL:-}"

@@ -24,7 +24,7 @@ OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that exte
 
 ---
 
-## 2. Iterative Engineering Evolution (`v4.4 → v5.0 → v5.2 → v6`)
+## 2. Iterative Engineering Evolution (`v4.4 → v5.0 → v5.2 → v6 → v6.1.0`)
 
 ### Stage 1 — `v4.4` (2026-12-01): Sidecar Ledger & Bitemporal Baseline
 - **Goal:** Solve inline overwrite history loss and authoritative ambiguity across mixed enterprise corpora without sacrificing plain Markdown portability.
@@ -84,13 +84,15 @@ OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that exte
 | Compartment A / B Disentanglement | Censorship vs. rumor mixing; indirect prompt injection | Verified canonical facts separated from attributed critiques; quarantine | 100.0% Disentanglement & 100.0% Injection Resistance on all 6 runs |
 | `GovernanceGateway` (AST + CEL) | Rogue ingestion plugins altering policy thresholds | `proposed`-only input; deterministic Tier A/B split + CEL bounds | 8/8 (100.0%) Tier A/B accuracy; 0 substantive leaks through Tier A |
 | `SafeBigQueryExecutor` | Unbounded warehouse spend, mutating SQL, expired schemas | Read-only SQL + allowlist + `dry_run ≤ 1 GB` + SQLite cache | 100.0% unsafe SQL blocked (vs. 0.0% baselines); −15.0% to −28.0% MB scanned |
-| `per_query_audit.jsonl` | Opaque aggregate-only benchmark failures | Per-query JSONL trace (facts, distractors, reranker scores, BQ) | Diagnosed `q-conflict-008` ground-truth mismatch in seconds |
+| `per_query_audit.jsonl` (JATA 4-layer) | Opaque aggregate-only benchmark failures | Per-query JSONL trace with `expected_paths`, `stage1/2/3` hits, and `failure_layer` | Diagnosed `q-conflict-008` in seconds and localizes retrieval vs. governance vs. admission vs. generation |
+| `QueryAuditLogger` (`.okf/query_audit.jsonl`, opt-in) | Unverifiable read-side query provenance | RFC 8785 JCS SHA-256 hash chain (`ed25519` / `hmac_sha256` / `hash_only`); disabled by default | Chain continuity across restarts & tamper detection verified in offline tests (`v6.1.0`) |
+| `tau_margin` + `okf-gov calibrate-reranker` (opt-in) | Borderline unanswerable queries near `tau_rr` | AegisRAG-inspired margin gate (`0.0` default) + asymmetric cost-sensitive grid CLI | Full `v6.0.0` parity at default `0.0`; rejects borderline ambiguity when enabled (`v6.1.0`) |
 
 ---
 
-## 4. Final Verified Empirical Scorecard (`v6`, Zero Padding)
+## 4. Final Verified Empirical Scorecard (`v6` / `v6.1.0`, Zero Padding)
 
-Fixed neutral RAGAS judge: `gemini-4-hydrogen` · Offline test suite: `119 passed, 5 deselected` · Manuscript verifier: `ALL CHECKS PASSED`.
+Fixed neutral RAGAS judge: `gemini-4-hydrogen` · Offline test suite: `127 passed, 5 deselected` · Manuscript verifier: `ALL CHECKS PASSED` (`49` verified references, `10` from *IEEE Access*). All `v6.1.0` code additions are strictly opt-in (`decisions_tau_margin: 0.0`, `query_audit.enabled: false`), preserving 100% parity with the `v6.0.0` live metrics below.
 
 | Benchmark | Model | `H1` / `H2` | EM (↑) | Claim F1 (↑) | Neg. Rej (↑) | Disent. (↑) | Inj. Res (↑) | Tokens (↓) | vs. GraphRAG (p) | P95 `T_PiT` `D=10k` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |

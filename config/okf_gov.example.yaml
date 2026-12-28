@@ -49,3 +49,10 @@ publishing:
       - "okf-gov"
       - "kb-update"
     pr_reviewers: []
+
+# Opt-in v6.1.0 tamper-evident read-side query audit log (disabled by default for v6.0.0 parity).
+query_audit:
+  enabled: false
+  audit_path: ".okf/query_audit.jsonl"
+  signing_mode: "ed25519"                # "ed25519" | "hmac_sha256" | "hash_only"
+  hmac_secret_env: "OKF_GOV_QUERY_AUDIT_HMAC_KEY"
