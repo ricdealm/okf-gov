@@ -1,4 +1,4 @@
-# OKF-Gov Alpha (v0.4.0) — Organization Repository Governance Configuration Template
+# OKF-Gov (v6.1.1) — Organization Repository Governance Configuration Template
 #
 # Copy this file to config/okf_gov.yaml and fill in your organization's domain,
 # steward identity, and authorized Tier B / Tier A Ed25519 signing keys.

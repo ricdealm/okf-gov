@@ -1,4 +1,4 @@
-# OKF-Gov Alpha (v0.4.0) — Active Repository Governance & Key Configuration
+# OKF-Gov (v6.1.1) — Active Repository Governance & Key Configuration
 #
 # Defines the active domain, accountable steward identity, ingestion producer ID,
 # default staleness TTL, authorized Ed25519 manifest keys, and optional benchmark

@@ -29,7 +29,7 @@ ricardo.araujo@ipt.br}
 
 \section{Verbatim OKF-Gov Profile Specification Examples}
 \label{sec:supp_examples}
-To illustrate the clean separation between pure OKF v0.3 concepts, human-readable logs, and the portable cryptographic sidecar, this section presents the four verbatim artifacts for \texttt{policies/credit\_tier\_platinum.md} from Benchmark~1 (\texttt{enterprise-credit-alpha\_\_v2}).
+To illustrate the clean separation between pure OKF v0.3 concepts, human-readable logs, and the portable cryptographic sidecar, this section presents the four verbatim artifacts for \texttt{policies/credit\_tier\_platinum.md} from Benchmark~1 (\texttt{enterprise-credit-alpha\_\_v3}).
 
 \subsection{Lightweight Domain Key Discovery Manifest}
 Published at \url{https://enterprise.example.com/.well-known/okf-manifest.json}:
@@ -139,7 +139,7 @@ Per Equations~(1a)--(1b) in the main paper, \texttt{delta\_sha256} and \texttt{e
 
 \section{Reproducibility Manifest and Profile Checksums}
 \label{sec:supp_repro}
-Table~\ref{tab:repro_params} records exact runtime, model, endpoint, and benchmark configuration parameters used during the live v5.2 evaluation runs on December~21, 2026.
+Table~\ref{tab:repro_params} records exact runtime, model, endpoint, and benchmark configuration parameters used during the unified live \texttt{v6.1.0} evaluation runs (December~31, 2026--January~1, 2027).
 
 \begin{table}[h]
 \caption{Exact Runtime, Model, and Benchmark Configuration Parameters.}
@@ -152,20 +152,22 @@ Table~\ref{tab:repro_params} records exact runtime, model, endpoint, and benchma
 \midrule
 Repository & \url{https://github.com/ricdealm/okf-gov} \\
 Zenodo Archival DOI (v6.1.0) & \url{https://doi.org/10.5281/zenodo.25722328} \\
-Package Release / License & \texttt{okf-gov 0.4.0} / Apache-2.0 \\
-Git Commit (HEAD) & \texttt{04ef3d5} (milestone \texttt{v5.2}) \\
+Package Release / License & \texttt{okf-gov 6.1.0} / Apache-2.0 \\
+Git Commit (Base Tag) & \texttt{29876b4} (\texttt{v6.1.0}) \\
 Python Runtime & \texttt{>= 3.11} (live runs: Python~3.14) \\
 Agent Framework & \texttt{google-adk >= 1.0.0} \\
-Grounded Synthesizer & \texttt{gemini-helium} (\texttt{thinking\_level: MINIMAL}, direct Markdown) \\
+Synthesizer Models & \texttt{gemini-helium} (\texttt{MINIMAL}) \& \texttt{claude-sonnet-5-5} (Vertex AI) \\
+Neutral RAGAS Judge & \texttt{gemini-4-hydrogen} (25\% stratified sample) \\
 Decision Provider & \texttt{vertex\_decisions} (\texttt{gemini-decision-2}, \texttt{global}, 0 output tokens) \\
-Abstention Threshold $\tau_{\text{RR}}$ & \texttt{0.50} (4-level ordinal rubric midpoint) \\
-Architect / Fallback Reranker & \texttt{gemini-4-neon} (fallback not triggered) \\
+Abstention Threshold $\tau_{\text{RR}}$ / $\tau_{\text{margin}}$ & \texttt{0.50} / \texttt{0.0} (opt-in margin gate disabled) \\
+Query Audit Log & \texttt{query\_audit.enabled: false} (opt-in default) \\
 Dense Embedder & \texttt{gemini-embedding-2} (384d Matryoshka, SQLite WAL cache) \\
 Prompt/Response Guard & Google Cloud Model Armor (\texttt{us-central1}, \texttt{block\_on\_sdp: false}) \\
-Benchmark~1 Run Timestamp & \texttt{2026-12-21T20:04:16Z} \\
-Benchmark~2 Run Timestamp & \texttt{2026-12-21T22:12:32Z} \\
+Suite~2 Max Ledger Depth & $D = 10{,}000$ signed deltas \\
+B1\_EN\_v3 UTC (Gem.\ / Cla.) & \texttt{2026-12-31T21:52:19Z} / \texttt{2027-01-01T10:01:59Z} \\
+B2\_PTBR\_v1 UTC (Gem.\ / Cla.) & \texttt{2027-01-01T01:09:40Z} / \texttt{2027-01-01T02:26:58Z} \\
+B3\_OKF\_BQ\_v3 UTC (Gem.\ / Cla.) & \texttt{2027-01-01T02:49:32Z} / \texttt{2027-01-01T08:59:56Z} \\
 Bootstrap / Permutation & 1,000 resamples; two-sided paired permutation \\
-RAGAS Faithfulness Sample & 25\% stratified live LLM-as-a-Judge audit \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -176,28 +178,10 @@ RAGAS Faithfulness Sample & 25\% stratified live LLM-as-a-Judge audit \\
     \texttt{\scriptsize dbaa46c89664bf60f943fc8624d7f1142a25aa2e5e98988ec70ad2a4fde37984}
     \item \texttt{config/profiles/enterprise\_credit\_alpha\_\_v2.yaml} (v2):\\
     \texttt{\scriptsize 8e33420db65f59abb9c60e6aba5a478aa1c501a15d2985fee0a385a7c90291cc}
-    \item \texttt{config/profiles/google\_cloud\_ai\_newsletter\_ptbr\_\_v1.yaml}:\\
-    \texttt{\scriptsize 4a79c4f9ea7489eb59d5980d98bc3f295d25ad3253aea54fcda42fa3c1799bc4}
-\end{itemize}
-
-\subsection{Verification Commands}
-\begin{lstlisting}
-# 1. Offline deterministic test suite (127 non-live tests, incl. v6.1.0 opt-in audit/calibration)
-.venv/bin/pytest -q -k "not live"
-
-# 2. Regenerate figures directly from canonical JSON reports
-python3 paper/ieee_access/scripts/generate_figures.py
-
-# 3. Optional v6.1.0 held-out reranker calibration (does not alter v6.0.0 runs)
-.venv/bin/okf-gov calibrate-reranker --audit-jsonl per_query_audit.jsonl --mode okf_gov
-\end{lstlisting}
-
-\section{Expanded IEEE Access Matrix Checksums and Latency Decomposition}
-\label{sec:supp_matrix}
-Additional immutable profile SHA-256 checksums added for the unpadded cross-vendor matrix (December~26, 2026):
-\begin{itemize}
     \item \texttt{config/profiles/enterprise\_credit\_alpha\_\_v3.yaml} (B1\_EN\_v3, unpadded):\\
     \texttt{\scriptsize 4ac1d333cf8e323d32d6a3f6a71cf794a02e70e97270567e19086e1e11dc3452}
+    \item \texttt{config/profiles/google\_cloud\_ai\_newsletter\_ptbr\_\_v1.yaml} (B2\_PTBR\_v1):\\
+    \texttt{\scriptsize 4a79c4f9ea7489eb59d5980d98bc3f295d25ad3253aea54fcda42fa3c1799bc4}
     \item \texttt{config/profiles/okf\_official\_bigquery\_\_v1.yaml} (v1, \texttt{ga4}):\\
     \texttt{\scriptsize 4a335477e90699df6063ae4671caa6cbde9f0bf35c2057e2c1807587c8a045fb}
     \item \texttt{config/profiles/okf\_official\_bigquery\_\_v2.yaml} (v2, $+$\texttt{stackoverflow}):\\
@@ -205,10 +189,25 @@ Additional immutable profile SHA-256 checksums added for the unpadded cross-vend
     \item \texttt{config/profiles/okf\_official\_bigquery\_\_v3.yaml} (B3\_OKF\_BQ\_v3, $+$\texttt{crypto\_bitcoin}):\\
     \texttt{\scriptsize c23e2ff5ee4569ca034aad828c7337d526391a5cc9f7bd0a95739af9a9c984ab}
 \end{itemize}
-Upstream OKF repository pin: \url{https://github.com/open-knowledge-format/open-knowledge-format} at commit \texttt{dfef2d1572aba0f9a1b7d305f6cf02836b62cce1}. Neutral RAGAS judge fixed across all six matrix runs: \texttt{gemini-4-hydrogen}. GraphRAG community indexing overhead (ungoverned mixed corpus, cached via SQLite): 7 LLM calls / 99.9~s (B1\_EN\_v3), 15--16 LLM calls / 290.5~s (B2\_PTBR\_v1), and 8 LLM calls / 113.6~s (B3\_OKF\_BQ\_v3).
+
+\subsection{Verification Commands}
+\begin{lstlisting}
+# 1. Offline deterministic test suite (127 non-live tests, incl. v6.1.0 opt-in audit/calibration)
+.venv/bin/pytest -q -k "not live"
+
+# 2. Regenerate all 5 figures directly from canonical v6.1.0 matrix JSON
+python3 paper/ieee_access/scripts/generate_figures.py
+
+# 3. Optional v6.1.0 held-out reranker calibration
+.venv/bin/okf-gov calibrate-reranker --audit-jsonl per_query_audit.jsonl --mode okf_gov
+\end{lstlisting}
+
+\section{Upstream Pin and Cold-Start Stage Latency Decomposition}
+\label{sec:supp_matrix}
+Upstream OKF repository pin: \url{https://github.com/open-knowledge-format/open-knowledge-format} at commit \texttt{dfef2d1572aba0f9a1b7d305f6cf02836b62cce1}. Neutral RAGAS judge fixed across all six \texttt{v6.1.0} matrix runs: \texttt{gemini-4-hydrogen}. GraphRAG community indexing overhead (ungoverned mixed corpus, cached via SQLite): 7 LLM calls / 99.9~s (B1\_EN\_v3), 15--16 LLM calls / 290.5~s (B2\_PTBR\_v1), and 8 LLM calls / 113.6~s (B3\_OKF\_BQ\_v3).
 
 \begin{table}[h]
-\caption{Mean Stage-Level Latency Decomposition (ms, Cold-Start Gemini Helium Runs, \texttt{okf\_gov} vs.\ Baselines).}
+\caption{Mean Stage-Level Latency Decomposition (ms, Cold-Start Gemini Helium \texttt{v6.1.0} Runs, \texttt{okf\_gov}).}
 \label{tab:supp_lat}
 \centering
 \renewcommand{\arraystretch}{1.12}
@@ -216,9 +215,9 @@ Upstream OKF repository pin: \url{https://github.com/open-knowledge-format/open-
 \toprule
 \textbf{Run} & \textbf{S1} & \textbf{$T_{\text{PiT}}$} & \textbf{S3} & \textbf{Guard} & \textbf{Synth} & \textbf{$T_{\text{BQ}}$} \\
 \midrule
-B1 / OKF-Gov & 583.2 & 32.2 & 1,713.2 & 485.4 & 3,095.5 & --- \\
-B2 / OKF-Gov & 625.5 & 29.6 & 1,834.3 & 505.1 & 4,055.9 & --- \\
-B3 / OKF-Gov & 584.4 & 26.7 & 1,643.1 & 508.6 & 3,878.6 & 612.6 \\
+B1 / OKF-Gov & 603.5 & 32.7 & 1,764.3 & 602.4 & 2,959.6 & --- \\
+B2 / OKF-Gov & 653.8 & 30.8 & 1,912.6 & 849.6 & 9,896.4 & --- \\
+B3 / OKF-Gov & 605.1 & 28.0 & 1,611.5 & 688.0 & 3,959.5 & 637.1 \\
 \bottomrule
 \end{tabular}
 \end{table}

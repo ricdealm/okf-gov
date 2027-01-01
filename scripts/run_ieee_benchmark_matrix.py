@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from okf_gov import __version__
 from okf_gov.agents.search_orchestrator import SearchMode
 from okf_gov.core.config import PROJECT_ROOT, load_llm_config
 from okf_gov.core.profile import load_benchmark_profile, normalize_profile_slug
@@ -104,6 +105,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
     lines = [
         "# OKF-Gov IEEE Access — Multi-Benchmark / Multi-Model Empirical Matrix",
         "",
+        f"- **Version:** `v{summary.get('version', __version__)}`",
         f"- **Generated At:** `{summary['generated_at']}`",
         f"- **Neutral RAGAS Judge:** `{summary['judge_model']}`",
         f"- **Baselines:** `{', '.join(summary['baselines'])}`",
@@ -196,6 +198,16 @@ def main() -> int:
     )
     parser.add_argument("--verify-gold-sql-only", action="store_true")
     parser.add_argument("--suite2-max-depth", type=int, default=10000)
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Start from an empty summary instead of merging previously saved runs.",
+    )
+    parser.add_argument(
+        "--skip-ablations",
+        action="store_true",
+        help="Disable component ablations even on the primary model index.",
+    )
     args = parser.parse_args()
 
     if args.verify_gold_sql_only:
@@ -209,7 +221,7 @@ def main() -> int:
     art_dir = PROJECT_ROOT / "artifacts"
     summary_json_path = art_dir / "ieee_matrix_summary.json"
     runs_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-    if summary_json_path.exists():
+    if not args.fresh and summary_json_path.exists():
         try:
             prev = json.loads(summary_json_path.read_text(encoding="utf-8"))
             for pr in prev.get("runs", []):
@@ -227,7 +239,7 @@ def main() -> int:
         for m_idx, model_id in enumerate(models):
             m_slug = _model_slug(model_id)
             out_dir = PROJECT_ROOT / "artifacts" / "profiles" / prof_slug / "runs" / m_slug
-            do_abl = bool(bspec["ablations_on_primary"] and m_idx == 0)
+            do_abl = bool(bspec["ablations_on_primary"] and m_idx == 0 and not args.skip_ablations)
             print(
                 f"\n=== [{bspec['key']}] model={model_id} judge={args.judge_model} "
                 f"bq={bspec['run_bq']} ablations={do_abl} ===",
@@ -249,17 +261,29 @@ def main() -> int:
             elapsed_s = round(time.perf_counter() - t0, 1)
             s1 = next(s for s in report.suites if s.suite_id == "Suite 1")
             s2 = next(s for s in report.suites if s.suite_id == "Suite 2")
+            s3 = next(s for s in report.suites if s.suite_id == "Suite 3")
+            s4 = next(s for s in report.suites if s.suite_id == "Suite 4")
+            s3_checks = s3.metrics.get("checks", [])
             runs_by_key[(bspec["key"], m_slug)] = {
                 "benchmark_key": bspec["key"],
                 "profile_id": report.profile_id,
+                "version": report.version,
+                "generated_at": report.generated_at,
                 "model_id": model_id,
                 "model_slug": m_slug,
-                "output_dir": str(out_dir),
+                "output_dir": out_dir.relative_to(PROJECT_ROOT).as_posix(),
                 "elapsed_seconds": elapsed_s,
                 "h1_validated": report.h1_validated,
                 "h2_validated": report.h2_validated,
                 "p95_pit_ms": s2.metrics.get("p95_pit_ms", 0.0),
+                "mean_pit_ms": s2.metrics.get("mean_pit_ms", 0.0),
+                "mean_embedding_rpc_ms": s2.metrics.get("mean_embedding_rpc_ms", 0.0),
                 "scaling_depths": s2.metrics.get("scaling_depths", []),
+                "suite3_passed": sum(1 for c in s3_checks if c.get("passed")),
+                "suite3_total": len(s3_checks),
+                "suite4_tier_accuracy_pct": s4.metrics.get("tier_classification_accuracy_pct", 0.0),
+                "suite4_tier_a_leaks": s4.metrics.get("substantive_false_positives_tier_a", 0),
+                "suite4_lossless_roundtrip_pct": s4.metrics.get("lossless_roundtrip_pct", 0.0),
                 "bq_enabled": bool(bspec["run_bq"]),
                 "suite1_baselines": s1.metrics["baselines"],
                 "paired_p_values": s1.metrics.get("paired_p_values", {}),
@@ -271,6 +295,7 @@ def main() -> int:
             ordered_runs = sorted(runs_by_key.values(), key=lambda r: (r["benchmark_key"], r["model_slug"]))
             all_models = sorted({r["model_id"] for r in ordered_runs})
             summary = {
+                "version": __version__,
                 "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "judge_model": args.judge_model,
                 "baselines": [b.value for b in DEFAULT_BASELINES],

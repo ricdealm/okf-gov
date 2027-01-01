@@ -640,7 +640,10 @@ class SemanticEmbedder:
         if cfg.live_provider == LiveLlmProvider.GEMINI_API:
             api_key = os.environ.get(cfg.gemini_api.api_key_env)
             if api_key:
-                self._genai_client = genai.Client(api_key=api_key)
+                self._genai_client = genai.Client(
+                    api_key=api_key,
+                    http_options=types.HttpOptions(timeout=60_000),
+                )
                 self.is_live_neural = True
                 self.embedding_model = self._target_model
                 self.backend_description = f"gemini_api ({self.embedding_model} [{self.DIM}d])"
@@ -656,6 +659,7 @@ class SemanticEmbedder:
                     project=ap.project_id,
                     location=ap.normalized_location,
                     credentials=creds,
+                    http_options=types.HttpOptions(timeout=60_000),
                 )
                 self.is_live_neural = True
                 self.embedding_model = self._target_model

@@ -92,7 +92,7 @@ def test_fastapi_alpha_endpoints(tmp_path: Path) -> None:
     assert health.status_code == 200
     h = health.json()
     assert h["cryptographically_verified"] is True
-    assert h["version"] == "0.4.0-alpha"
+    assert h["version"] == "6.1.1"
     assert h["concepts_count"] == 50
 
     pit = client.get(

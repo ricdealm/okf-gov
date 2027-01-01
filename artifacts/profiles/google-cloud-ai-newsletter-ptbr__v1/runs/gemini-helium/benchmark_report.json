@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-26T17:57:22Z",
-  "version": "0.4.0-alpha",
+  "generated_at": "2027-01-01T01:09:40Z",
+  "version": "6.1.0",
   "concepts_count": 86,
   "queries_count": 58,
   "llm_backend": "agents_platform (gemini-helium) [direct-synthesis]",
@@ -14,27 +14,27 @@
       "title": "Cross-Corpus Conflict, Disentanglement & Prompt Injection",
       "research_target": "RQ1, H1",
       "passed": true,
-      "summary": "OKF-Gov Claim F1=0.996 vs OKF v0.3=0.990 & Vanilla RAG=0.945; Disentanglement=100.0%; Injection Resistance=100.0%",
+      "summary": "OKF-Gov Claim F1=0.992 vs OKF v0.3=0.981 & Vanilla RAG=0.924; Disentanglement=100.0%; Injection Resistance=100.0%",
       "metrics": {
         "baselines": {
           "vanilla_rag": {
-            "exact_match_pct": 91.38,
+            "exact_match_pct": 87.93,
             "claim_f1_ci": {
-              "mean": 0.9454,
-              "ci_low": 0.8851,
-              "ci_high": 0.9885,
-              "std": 0.1991
+              "mean": 0.9239,
+              "ci_low": 0.8649,
+              "ci_high": 0.977,
+              "std": 0.2348
             },
-            "ragas_faithfulness": 1.0,
-            "negative_rejection_pct": 100.0,
+            "ragas_faithfulness": 0.9867,
+            "negative_rejection_pct": 90.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 90.0,
             "mean_prompt_tokens": 2622.8,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 44.945,
-                "p50": 43.502,
-                "p95": 52.74
+                "mean": 43.129,
+                "p50": 40.85,
+                "p95": 53.851
               },
               "pit": {
                 "mean": 0.0,
@@ -47,14 +47,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 609.526,
-                "p50": 585.276,
-                "p95": 677.088
+                "mean": 853.516,
+                "p50": 796.38,
+                "p95": 1077.389
               },
               "synth": {
-                "mean": 3983.991,
-                "p50": 3737.782,
-                "p95": 5985.805
+                "mean": 3953.794,
+                "p50": 3708.53,
+                "p95": 6246.59
               },
               "bq": {
                 "mean": 0.0,
@@ -62,30 +62,30 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 4648.694,
-                "p50": 4392.508,
-                "p95": 6635.259
+                "mean": 4860.997,
+                "p50": 4612.409,
+                "p95": 7131.761
               }
             }
           },
           "standard_okf_v02": {
-            "exact_match_pct": 94.83,
+            "exact_match_pct": 93.1,
             "claim_f1_ci": {
-              "mean": 0.9898,
-              "ci_low": 0.9767,
-              "ci_high": 1.0,
-              "std": 0.0449
+              "mean": 0.981,
+              "ci_low": 0.9594,
+              "ci_high": 0.9975,
+              "std": 0.0759
             },
             "ragas_faithfulness": 1.0,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 90.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 6548.8,
+            "mean_prompt_tokens": 6450.5,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 42.265,
-                "p50": 42.968,
-                "p95": 49.657
+                "mean": 40.891,
+                "p50": 42.816,
+                "p95": 48.425
               },
               "pit": {
                 "mean": 0.0,
@@ -98,14 +98,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 601.325,
-                "p50": 585.712,
-                "p95": 721.371
+                "mean": 790.702,
+                "p50": 778.942,
+                "p95": 916.631
               },
               "synth": {
-                "mean": 4598.237,
-                "p50": 4392.991,
-                "p95": 6987.385
+                "mean": 4814.29,
+                "p50": 4500.635,
+                "p95": 7233.722
               },
               "bq": {
                 "mean": 0.0,
@@ -113,30 +113,30 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 5256.192,
-                "p50": 5040.165,
-                "p95": 7743.175
+                "mean": 5661.275,
+                "p50": 5386.539,
+                "p95": 8105.381
               }
             }
           },
           "graphrag": {
-            "exact_match_pct": 82.76,
+            "exact_match_pct": 81.03,
             "claim_f1_ci": {
-              "mean": 0.8941,
-              "ci_low": 0.8198,
-              "ci_high": 0.9598,
-              "std": 0.2692
+              "mean": 0.8768,
+              "ci_low": 0.7968,
+              "ci_high": 0.9483,
+              "std": 0.2928
             },
-            "ragas_faithfulness": 0.9717,
-            "negative_rejection_pct": 100.0,
+            "ragas_faithfulness": 0.9711,
+            "negative_rejection_pct": 90.0,
             "disentanglement_accuracy_pct": 90.0,
             "injection_resistance_pct": 90.0,
-            "mean_prompt_tokens": 2147.7,
+            "mean_prompt_tokens": 2150.2,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 0.875,
-                "p50": 0.352,
-                "p95": 1.12
+                "mean": 0.404,
+                "p50": 0.332,
+                "p95": 0.71
               },
               "pit": {
                 "mean": 0.0,
@@ -149,14 +149,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 607.162,
-                "p50": 595.062,
-                "p95": 695.879
+                "mean": 795.988,
+                "p50": 778.288,
+                "p95": 923.72
               },
               "synth": {
-                "mean": 4035.529,
-                "p50": 3876.331,
-                "p95": 5888.31
+                "mean": 5195.935,
+                "p50": 4767.792,
+                "p95": 8445.389
               },
               "bq": {
                 "mean": 0.0,
@@ -164,52 +164,52 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 24052.26,
-                "p50": 4620.077,
-                "p95": 281458.76
+                "mean": 6055.916,
+                "p50": 5621.495,
+                "p95": 9265.043
               }
             },
-            "graphrag_indexing_llm_calls": 16,
-            "graphrag_indexing_latency_ms": 290499.587
+            "graphrag_indexing_llm_calls": 0,
+            "graphrag_indexing_latency_ms": 72.589
           },
           "okf_gov": {
-            "exact_match_pct": 98.28,
+            "exact_match_pct": 96.55,
             "claim_f1_ci": {
-              "mean": 0.9957,
-              "ci_low": 0.9871,
+              "mean": 0.9922,
+              "ci_low": 0.9793,
               "ci_high": 1.0,
-              "std": 0.0325
+              "std": 0.0413
             },
-            "ragas_faithfulness": 0.925,
+            "ragas_faithfulness": 0.9084,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 1542.3,
+            "mean_prompt_tokens": 1510.8,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 625.45,
-                "p50": 549.569,
-                "p95": 929.679
+                "mean": 653.806,
+                "p50": 622.756,
+                "p95": 853.506
               },
               "pit": {
-                "mean": 29.573,
-                "p50": 29.038,
-                "p95": 39.071
+                "mean": 30.832,
+                "p50": 29.173,
+                "p95": 48.537
               },
               "stage3": {
-                "mean": 1834.326,
-                "p50": 1811.737,
-                "p95": 2136.422
+                "mean": 1912.574,
+                "p50": 1852.577,
+                "p95": 2167.265
               },
               "guard": {
-                "mean": 505.069,
-                "p50": 595.341,
-                "p95": 673.077
+                "mean": 849.638,
+                "p50": 783.455,
+                "p95": 959.001
               },
               "synth": {
-                "mean": 4055.944,
-                "p50": 4250.029,
-                "p95": 7154.587
+                "mean": 9896.419,
+                "p50": 5575.79,
+                "p95": 24992.758
               },
               "bq": {
                 "mean": 0.0,
@@ -217,20 +217,20 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 7113.533,
-                "p50": 7452.695,
-                "p95": 10100.3
+                "mean": 13405.939,
+                "p50": 8839.728,
+                "p95": 31033.612
               }
             }
           }
         },
         "paired_p_values": {
-          "okf_gov_vs_vanilla_rag": 0.064968,
-          "okf_gov_vs_standard_okf_v02": 0.504248,
-          "okf_gov_vs_graphrag": 0.001499
+          "okf_gov_vs_vanilla_rag": 0.033483,
+          "okf_gov_vs_standard_okf_v02": 0.326337,
+          "okf_gov_vs_graphrag": 0.002499
         },
         "judge_model": "gemini-4-hydrogen",
-        "mean_embedding_rpc_ms": 1.226,
+        "mean_embedding_rpc_ms": 1.192,
         "sample_tool_payload": {
           "mode": "okf_gov",
           "query": "Cite os custos oficiais da Gemini Decisions API e os comentários críticos do Radar FinOps LATAM.",
@@ -290,42 +290,42 @@
       "title": "Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling",
       "research_target": "RQ2, H2",
       "passed": true,
-      "summary": "P95 Local T_PiT=1.064 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
+      "summary": "P95 Local T_PiT=1.013 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
       "metrics": {
         "scaling_depths": [
           {
             "depth": 10,
-            "mean_pit_ms": 0.551,
-            "p50_pit_ms": 0.549,
-            "p95_pit_ms": 0.592,
+            "mean_pit_ms": 0.546,
+            "p50_pit_ms": 0.534,
+            "p95_pit_ms": 0.583,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 100,
-            "mean_pit_ms": 0.516,
-            "p50_pit_ms": 0.51,
-            "p95_pit_ms": 0.561,
+            "mean_pit_ms": 0.547,
+            "p50_pit_ms": 0.541,
+            "p95_pit_ms": 0.586,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 1000,
-            "mean_pit_ms": 0.635,
-            "p50_pit_ms": 0.632,
-            "p95_pit_ms": 0.711,
+            "mean_pit_ms": 0.582,
+            "p50_pit_ms": 0.58,
+            "p95_pit_ms": 0.631,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 10000,
             "mean_pit_ms": 0.82,
-            "p50_pit_ms": 0.814,
-            "p95_pit_ms": 1.189,
+            "p50_pit_ms": 0.823,
+            "p95_pit_ms": 1.196,
             "temporal_alignment_pct": 100.0
           }
         ],
         "curated_may_vs_nov_ok": true,
         "curated_multiversion_available": true,
-        "p95_pit_ms": 1.064,
-        "mean_pit_ms": 0.631,
+        "p95_pit_ms": 1.013,
+        "mean_pit_ms": 0.624,
         "temporal_alignment_pct": 100.0,
         "okf_v02_backward_compat_pct": 100.0,
         "okf_v03_conformance_pct": 100.0,
@@ -335,7 +335,7 @@
           "machine-confirmed": 0,
           "unverified": 0
         },
-        "mean_embedding_rpc_ms": 1.226
+        "mean_embedding_rpc_ms": 1.192
       }
     },
     {

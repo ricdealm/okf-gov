@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from okf_gov import __version__
 from okf_gov.core.config import load_llm_config
 from okf_gov.evaluation.metric_semantics import (
     METRIC_SPECS,
@@ -370,7 +371,7 @@ def render_evaluation_html(
     data = report_data or {}
 
     generated_at = str(data.get("generated_at", "N/A (benchmark not yet executed)"))
-    version = str(data.get("version", "0.4.0-alpha"))
+    version = str(data.get("version", __version__))
     concepts_count = int(data.get("concepts_count", 80))
     queries_count = int(data.get("queries_count", 80))
     deltas_count = evidence["deltas_count"] if evidence["deltas_count"] is not None else (concepts_count + 1)

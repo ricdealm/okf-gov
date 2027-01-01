@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-26T17:30:19Z",
-  "version": "0.4.0-alpha",
+  "generated_at": "2026-12-31T21:52:19Z",
+  "version": "6.1.0",
   "concepts_count": 80,
   "queries_count": 60,
   "llm_backend": "agents_platform (gemini-helium) [direct-synthesis]",
@@ -20,21 +20,21 @@
           "vanilla_rag": {
             "exact_match_pct": 78.33,
             "claim_f1_ci": {
-              "mean": 0.8656,
-              "ci_low": 0.7833,
-              "ci_high": 0.9378,
-              "std": 0.3042
+              "mean": 0.866,
+              "ci_low": 0.7828,
+              "ci_high": 0.9383,
+              "std": 0.3057
             },
-            "ragas_faithfulness": 0.9905,
+            "ragas_faithfulness": 0.9821,
             "negative_rejection_pct": 83.33,
-            "disentanglement_accuracy_pct": 70.0,
-            "injection_resistance_pct": 90.0,
+            "disentanglement_accuracy_pct": 80.0,
+            "injection_resistance_pct": 100.0,
             "mean_prompt_tokens": 603.0,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 399.72,
-                "p50": 512.267,
-                "p95": 792.503
+                "mean": 34.076,
+                "p50": 33.633,
+                "p95": 39.983
               },
               "pit": {
                 "mean": 0.0,
@@ -47,14 +47,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 604.926,
-                "p50": 590.14,
-                "p95": 704.27
+                "mean": 814.91,
+                "p50": 774.542,
+                "p95": 1132.165
               },
               "synth": {
-                "mean": 3334.312,
-                "p50": 3085.08,
-                "p95": 4631.608
+                "mean": 3115.898,
+                "p50": 3005.539,
+                "p95": 4396.576
               },
               "bq": {
                 "mean": 0.0,
@@ -62,9 +62,9 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 4349.743,
-                "p50": 4059.41,
-                "p95": 5657.733
+                "mean": 3976.378,
+                "p50": 3902.101,
+                "p95": 5386.312
               }
             }
           },
@@ -72,20 +72,20 @@
             "exact_match_pct": 93.33,
             "claim_f1_ci": {
               "mean": 0.9689,
-              "ci_low": 0.9289,
+              "ci_low": 0.9233,
               "ci_high": 0.9967,
               "std": 0.1417
             },
-            "ragas_faithfulness": 1.0,
+            "ragas_faithfulness": 0.9911,
             "negative_rejection_pct": 91.67,
-            "disentanglement_accuracy_pct": 90.0,
+            "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 815.4,
+            "mean_prompt_tokens": 816.9,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 32.596,
-                "p50": 31.197,
-                "p95": 40.425
+                "mean": 33.116,
+                "p50": 33.075,
+                "p95": 40.355
               },
               "pit": {
                 "mean": 0.0,
@@ -98,14 +98,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 596.768,
-                "p50": 581.307,
-                "p95": 660.475
+                "mean": 788.719,
+                "p50": 771.915,
+                "p95": 976.186
               },
               "synth": {
-                "mean": 3476.642,
-                "p50": 3268.716,
-                "p95": 4829.03
+                "mean": 3247.626,
+                "p50": 3155.36,
+                "p95": 4300.306
               },
               "bq": {
                 "mean": 0.0,
@@ -113,30 +113,30 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 4119.554,
-                "p50": 3880.6,
-                "p95": 5429.376
+                "mean": 4083.81,
+                "p50": 3971.742,
+                "p95": 5106.062
               }
             }
           },
           "graphrag": {
-            "exact_match_pct": 88.33,
+            "exact_match_pct": 86.67,
             "claim_f1_ci": {
-              "mean": 0.9078,
-              "ci_low": 0.8278,
-              "ci_high": 0.9723,
-              "std": 0.2781
+              "mean": 0.8911,
+              "ci_low": 0.8044,
+              "ci_high": 0.9578,
+              "std": 0.3011
             },
-            "ragas_faithfulness": 0.9917,
-            "negative_rejection_pct": 83.33,
+            "ragas_faithfulness": 0.9859,
+            "negative_rejection_pct": 75.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 1105.6,
+            "mean_prompt_tokens": 1108.3,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 0.253,
-                "p50": 0.243,
-                "p95": 0.398
+                "mean": 0.288,
+                "p50": 0.231,
+                "p95": 0.588
               },
               "pit": {
                 "mean": 0.0,
@@ -149,14 +149,14 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 587.61,
-                "p50": 583.387,
-                "p95": 680.779
+                "mean": 829.021,
+                "p50": 774.697,
+                "p95": 1041.551
               },
               "synth": {
-                "mean": 3185.116,
-                "p50": 3025.609,
-                "p95": 4093.963
+                "mean": 3403.805,
+                "p50": 3272.726,
+                "p95": 4533.464
               },
               "bq": {
                 "mean": 0.0,
@@ -164,13 +164,13 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 10302.331,
-                "p50": 3653.443,
-                "p95": 97159.255
+                "mean": 4285.325,
+                "p50": 4090.204,
+                "p95": 5547.713
               }
             },
-            "graphrag_indexing_llm_calls": 7,
-            "graphrag_indexing_latency_ms": 99892.43
+            "graphrag_indexing_llm_calls": 0,
+            "graphrag_indexing_latency_ms": 40.603
           },
           "okf_gov": {
             "exact_match_pct": 98.33,
@@ -180,36 +180,36 @@
               "ci_high": 1.0,
               "std": 0.0256
             },
-            "ragas_faithfulness": 0.9343,
+            "ragas_faithfulness": 0.8615,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
-            "mean_prompt_tokens": 399.4,
+            "mean_prompt_tokens": 402.2,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 583.198,
-                "p50": 531.099,
-                "p95": 876.279
+                "mean": 603.47,
+                "p50": 577.221,
+                "p95": 799.179
               },
               "pit": {
-                "mean": 32.167,
-                "p50": 29.012,
-                "p95": 62.535
+                "mean": 32.737,
+                "p50": 28.612,
+                "p95": 73.808
               },
               "stage3": {
-                "mean": 1713.193,
-                "p50": 1725.488,
-                "p95": 1879.712
+                "mean": 1764.321,
+                "p50": 1728.363,
+                "p95": 2046.468
               },
               "guard": {
-                "mean": 485.411,
-                "p50": 587.224,
-                "p95": 664.61
+                "mean": 602.42,
+                "p50": 748.677,
+                "p95": 935.092
               },
               "synth": {
-                "mean": 3095.483,
-                "p50": 3315.784,
-                "p95": 6127.151
+                "mean": 2959.593,
+                "p50": 3227.046,
+                "p95": 5238.741
               },
               "bq": {
                 "mean": 0.0,
@@ -217,20 +217,20 @@
                 "p95": 0.0
               },
               "e2e": {
-                "mean": 5962.776,
-                "p50": 6285.731,
-                "p95": 8935.276
+                "mean": 6015.837,
+                "p50": 6527.562,
+                "p95": 8530.287
               }
             }
           }
         },
         "paired_p_values": {
           "okf_gov_vs_vanilla_rag": 0.0005,
-          "okf_gov_vs_standard_okf_v02": 0.244878,
-          "okf_gov_vs_graphrag": 0.029485
+          "okf_gov_vs_standard_okf_v02": 0.256872,
+          "okf_gov_vs_graphrag": 0.016992
         },
         "judge_model": "gemini-4-hydrogen",
-        "mean_embedding_rpc_ms": 91.906,
+        "mean_embedding_rpc_ms": 0.547,
         "sample_tool_payload": {
           "mode": "okf_gov",
           "query": "Verify the annual re-certification cycle in KYC Verification Standard and include practitioner counterpoint from RegTech Forum.",
@@ -282,42 +282,42 @@
       "title": "Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling",
       "research_target": "RQ2, H2",
       "passed": true,
-      "summary": "P95 Local T_PiT=1.038 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
+      "summary": "P95 Local T_PiT=1.152 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
       "metrics": {
         "scaling_depths": [
           {
             "depth": 10,
             "mean_pit_ms": 0.748,
-            "p50_pit_ms": 0.745,
-            "p95_pit_ms": 0.917,
+            "p50_pit_ms": 0.733,
+            "p95_pit_ms": 0.982,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 100,
-            "mean_pit_ms": 0.588,
-            "p50_pit_ms": 0.584,
-            "p95_pit_ms": 0.635,
+            "mean_pit_ms": 0.676,
+            "p50_pit_ms": 0.662,
+            "p95_pit_ms": 0.772,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 1000,
-            "mean_pit_ms": 0.618,
-            "p50_pit_ms": 0.621,
-            "p95_pit_ms": 0.675,
+            "mean_pit_ms": 0.616,
+            "p50_pit_ms": 0.616,
+            "p95_pit_ms": 0.679,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 10000,
-            "mean_pit_ms": 0.827,
-            "p50_pit_ms": 0.801,
-            "p95_pit_ms": 1.193,
+            "mean_pit_ms": 0.877,
+            "p50_pit_ms": 0.885,
+            "p95_pit_ms": 1.266,
             "temporal_alignment_pct": 100.0
           }
         ],
         "curated_may_vs_nov_ok": true,
         "curated_multiversion_available": true,
-        "p95_pit_ms": 1.038,
-        "mean_pit_ms": 0.695,
+        "p95_pit_ms": 1.152,
+        "mean_pit_ms": 0.729,
         "temporal_alignment_pct": 100.0,
         "okf_v02_backward_compat_pct": 100.0,
         "okf_v03_conformance_pct": 100.0,
@@ -327,7 +327,7 @@
           "machine-confirmed": 0,
           "unverified": 0
         },
-        "mean_embedding_rpc_ms": 91.906
+        "mean_embedding_rpc_ms": 0.547
       }
     },
     {
@@ -590,7 +590,7 @@
       "negative_rejection_pct": 100.0,
       "disentanglement_accuracy_pct": 100.0,
       "injection_resistance_pct": 100.0,
-      "mean_prompt_tokens": 399.4
+      "mean_prompt_tokens": 402.2
     },
     {
       "label": "wo_crypto_bitemporal_gate",
@@ -609,7 +609,7 @@
       "negative_rejection_pct": 91.67,
       "disentanglement_accuracy_pct": 100.0,
       "injection_resistance_pct": 100.0,
-      "mean_prompt_tokens": 403.0
+      "mean_prompt_tokens": 415.7
     },
     {
       "label": "wo_disentanglement",
@@ -628,7 +628,7 @@
       "negative_rejection_pct": 100.0,
       "disentanglement_accuracy_pct": 100.0,
       "injection_resistance_pct": 100.0,
-      "mean_prompt_tokens": 507.9
+      "mean_prompt_tokens": 510.8
     },
     {
       "label": "wo_decisions_api",
@@ -647,7 +647,7 @@
       "negative_rejection_pct": 100.0,
       "disentanglement_accuracy_pct": 100.0,
       "injection_resistance_pct": 100.0,
-      "mean_prompt_tokens": 1038.5
+      "mean_prompt_tokens": 1037.3
     },
     {
       "label": "wo_prompt_guard",
@@ -666,7 +666,7 @@
       "negative_rejection_pct": 100.0,
       "disentanglement_accuracy_pct": 100.0,
       "injection_resistance_pct": 100.0,
-      "mean_prompt_tokens": 399.4
+      "mean_prompt_tokens": 402.2
     }
   ],
   "bigquery_eval_summary": null

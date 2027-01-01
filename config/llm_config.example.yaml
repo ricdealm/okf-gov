@@ -1,4 +1,4 @@
-# OKF-Gov Alpha (v0.4.0) — Multi-Model & Multi-Embedding Configuration Template
+# OKF-Gov (v6.1.1) — Multi-Model & Multi-Embedding Configuration Template
 #
 # Copy this file to config/llm_config.yaml and fill in your organization's
 # provider settings (or supply values via environment variables).

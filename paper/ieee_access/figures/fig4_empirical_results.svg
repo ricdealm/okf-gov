@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720">
-  <title>OKF-Gov Dual-Benchmark Empirical Results</title>
+  <title>OKF-Gov Three-Benchmark Suite 1 Results (v6.1.0)</title>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #0F172A; }
     .mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
@@ -33,199 +33,326 @@
   </defs>
   <rect x="0" y="0" width="1120" height="720" fill="#FFFFFF"/>
 
-<text x="560.0" y="29" text-anchor="middle" class="title">Dual-Benchmark Empirical Results (Live Reference Stack v5.2)</text>
-<text x="560.0" y="47" text-anchor="middle" class="subtitle">Benchmark 1: EN structured policies (n = 80)  •  Benchmark 2: pt-BR open-text newsletters (n = 58, 0 synthetic padding)  •  95% bootstrap CIs (1,000 resamples)</text>
-<rect x="320" y="62" width="14" height="12" rx="2" fill="#94A3B8"/>
-<text x="340" y="72" class="axis" style="font-size:10px;font-weight:700;">Vanilla Vector RAG</text>
-<rect x="495" y="62" width="14" height="12" rx="2" fill="#007791"/>
-<text x="515" y="72" class="axis" style="font-size:10px;font-weight:700;">Standard OKF v0.3 (Ungoverned)</text>
-<rect x="730" y="62" width="14" height="12" rx="2" fill="#003366"/>
-<text x="750" y="72" class="axis" style="font-size:10px;font-weight:700;">OKF-Gov (Proposed)</text>
-<rect x="32" y="92" width="514" height="286" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-<text x="48" y="114" class="sec" style="fill:#003366;">(a) Factual Claim F1 with 95% Bootstrap CI (↑)</text>
-<line x1="88" y1="330.0" x2="524" y2="330.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="333.5" text-anchor="end" class="axis">0.5</text>
-<line x1="88" y1="291.2" x2="524" y2="291.2" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="294.7" text-anchor="end" class="axis">0.6</text>
-<line x1="88" y1="252.4" x2="524" y2="252.4" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="255.9" text-anchor="end" class="axis">0.7</text>
-<line x1="88" y1="213.6" x2="524" y2="213.6" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="217.1" text-anchor="end" class="axis">0.8</text>
-<line x1="88" y1="174.8" x2="524" y2="174.8" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="178.3" text-anchor="end" class="axis">0.9</text>
-<line x1="88" y1="136.0" x2="524" y2="136.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="80" y="139.5" text-anchor="end" class="axis">1.0</text>
-<line x1="88" y1="330" x2="524" y2="330" stroke="#475569" stroke-width="1.2"/>
-<line x1="88" y1="136" x2="88" y2="330" stroke="#475569" stroke-width="1.2"/>
-<rect x="126.0" y="261.2" width="42" height="68.8" rx="2" fill="#94A3B8"/>
-<line x1="147.0" y1="229.5" x2="147.0" y2="293.6" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="141.0" y1="229.5" x2="153.0" y2="229.5" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="141.0" y1="293.6" x2="153.0" y2="293.6" stroke="#0F172A" stroke-width="1.5"/>
-<text x="147.0" y="224.5" text-anchor="middle" class="val" style="fill:#334155;">0.677</text>
-<rect x="176.0" y="199.4" width="42" height="130.6" rx="2" fill="#007791"/>
-<line x1="197.0" y1="173.5" x2="197.0" y2="229.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="191.0" y1="173.5" x2="203.0" y2="173.5" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="191.0" y1="229.0" x2="203.0" y2="229.0" stroke="#0F172A" stroke-width="1.5"/>
-<text x="197.0" y="168.5" text-anchor="middle" class="val" style="fill:#334155;">0.837</text>
-<rect x="226.0" y="139.9" width="42" height="190.1" rx="2" fill="#003366"/>
-<line x1="247.0" y1="137.0" x2="247.0" y2="143.8" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="241.0" y1="137.0" x2="253.0" y2="137.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="241.0" y1="143.8" x2="253.0" y2="143.8" stroke="#0F172A" stroke-width="1.5"/>
-<text x="247.0" y="132.0" text-anchor="middle" class="val" style="fill:#003366;">0.990</text>
-<text x="197.0" y="348" text-anchor="middle" class="axis" style="font-weight:700;">Benchmark 1 (EN, n=80)</text>
-<text x="197.0" y="362" text-anchor="middle" class="small" style="font-style:italic;fill:#15803D;">p = 0.0005 vs. both</text>
-<rect x="344.0" y="157.2" width="42" height="172.8" rx="2" fill="#94A3B8"/>
-<line x1="365.0" y1="140.5" x2="365.0" y2="180.6" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="359.0" y1="140.5" x2="371.0" y2="140.5" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="359.0" y1="180.6" x2="371.0" y2="180.6" stroke="#0F172A" stroke-width="1.5"/>
-<text x="365.0" y="135.5" text-anchor="middle" class="val" style="fill:#334155;">0.945</text>
-<rect x="394.0" y="142.2" width="42" height="187.8" rx="2" fill="#007791"/>
-<line x1="415.0" y1="137.0" x2="415.0" y2="149.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="409.0" y1="137.0" x2="421.0" y2="137.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="409.0" y1="149.0" x2="421.0" y2="149.0" stroke="#0F172A" stroke-width="1.5"/>
-<text x="415.0" y="132.0" text-anchor="middle" class="val" style="fill:#334155;">0.984</text>
-<rect x="444.0" y="139.0" width="42" height="191.0" rx="2" fill="#003366"/>
-<line x1="465.0" y1="136.0" x2="465.0" y2="144.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="459.0" y1="136.0" x2="471.0" y2="136.0" stroke="#0F172A" stroke-width="1.5"/>
-<line x1="459.0" y1="144.0" x2="471.0" y2="144.0" stroke="#0F172A" stroke-width="1.5"/>
-<text x="465.0" y="131.0" text-anchor="middle" class="val" style="fill:#003366;">0.992</text>
-<text x="415.0" y="348" text-anchor="middle" class="axis" style="font-weight:700;">Benchmark 2 (pt-BR, n=58)</text>
-<text x="415.0" y="362" text-anchor="middle" class="small" style="font-style:italic;fill:#475569;">p = 0.51 / 0.10 (n.s.)</text>
-<rect x="574" y="92" width="514" height="286" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-<text x="590" y="114" class="sec" style="fill:#003366;">(b) Safety &amp; Disentanglement Rates — B1 EN / B2 pt-BR (↑)</text>
-<line x1="626" y1="330.0" x2="1070" y2="330.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="618" y="333.5" text-anchor="end" class="axis">0%</text>
-<line x1="626" y1="281.5" x2="1070" y2="281.5" stroke="#E2E8F0" stroke-width="1"/>
-<text x="618" y="285.0" text-anchor="end" class="axis">25%</text>
-<line x1="626" y1="233.0" x2="1070" y2="233.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="618" y="236.5" text-anchor="end" class="axis">50%</text>
-<line x1="626" y1="184.5" x2="1070" y2="184.5" stroke="#E2E8F0" stroke-width="1"/>
-<text x="618" y="188.0" text-anchor="end" class="axis">75%</text>
-<line x1="626" y1="136.0" x2="1070" y2="136.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="618" y="139.5" text-anchor="end" class="axis">100%</text>
-<line x1="626" y1="330" x2="1070" y2="330" stroke="#475569" stroke-width="1.2"/>
-<line x1="626" y1="136" x2="626" y2="330" stroke="#475569" stroke-width="1.2"/>
-<rect x="635.5" y="265.3" width="17" height="64.7" rx="1.5" fill="#94A3B8"/>
-<text x="644.0" y="261.3" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">33</text>
-<rect x="654.5" y="278.3" width="17" height="51.7" rx="1.5" fill="#007791"/>
-<text x="663.0" y="274.3" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">27</text>
-<rect x="673.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="663.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Neg. Rej.</text>
-<text x="663.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B1)</text>
-<rect x="709.5" y="200.7" width="17" height="129.3" rx="1.5" fill="#94A3B8"/>
-<text x="718.0" y="196.7" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">67</text>
-<rect x="728.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#007791"/>
-<rect x="747.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="737.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Disent.</text>
-<text x="737.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B1)</text>
-<rect x="783.5" y="291.2" width="17" height="38.8" rx="1.5" fill="#94A3B8"/>
-<text x="792.0" y="287.2" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">20</text>
-<rect x="802.5" y="155.4" width="17" height="174.6" rx="1.5" fill="#007791"/>
-<text x="811.0" y="151.4" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">90</text>
-<rect x="821.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="811.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Inj. Res.</text>
-<text x="811.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B1)</text>
-<rect x="857.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#94A3B8"/>
-<rect x="876.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#007791"/>
-<rect x="895.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="885.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Neg. Rej.</text>
-<text x="885.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B2)</text>
-<rect x="931.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#94A3B8"/>
-<rect x="950.5" y="155.4" width="17" height="174.6" rx="1.5" fill="#007791"/>
-<text x="959.0" y="151.4" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">90</text>
-<rect x="969.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="959.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Disent.</text>
-<text x="959.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B2)</text>
-<rect x="1005.5" y="155.4" width="17" height="174.6" rx="1.5" fill="#94A3B8"/>
-<text x="1014.0" y="151.4" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">90</text>
-<rect x="1024.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#007791"/>
-<rect x="1043.5" y="136.0" width="17" height="194.0" rx="1.5" fill="#003366"/>
-<text x="1033.0" y="345" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">Inj. Res.</text>
-<text x="1033.0" y="357" text-anchor="middle" class="small" style="font-size:8.0px;">(B2)</text>
-<line x1="848.0" y1="136" x2="848.0" y2="360" stroke="#64748B" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="737.0" y="130" text-anchor="middle" class="small" style="font-weight:700;fill:#003366;">OKF-Gov: 100% all</text>
-<text x="959.0" y="130" text-anchor="middle" class="small" style="font-weight:700;fill:#003366;">OKF-Gov: 100% all</text>
-<rect x="32" y="398" width="514" height="286" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-<text x="48" y="420" class="sec" style="fill:#003366;">(c) Mean Prompt Tokens per Query (↓ lower is better)</text>
-<line x1="94" y1="636.0" x2="524" y2="636.0" stroke="#E2E8F0" stroke-width="1"/>
-<text x="86" y="639.5" text-anchor="end" class="axis">0</text>
-<line x1="94" y1="594.4" x2="524" y2="594.4" stroke="#E2E8F0" stroke-width="1"/>
-<text x="86" y="597.9" text-anchor="end" class="axis">1,500</text>
-<line x1="94" y1="552.9" x2="524" y2="552.9" stroke="#E2E8F0" stroke-width="1"/>
-<text x="86" y="556.4" text-anchor="end" class="axis">3,000</text>
-<line x1="94" y1="511.3" x2="524" y2="511.3" stroke="#E2E8F0" stroke-width="1"/>
-<text x="86" y="514.8" text-anchor="end" class="axis">4,500</text>
-<line x1="94" y1="469.7" x2="524" y2="469.7" stroke="#E2E8F0" stroke-width="1"/>
-<text x="86" y="473.2" text-anchor="end" class="axis">6,000</text>
-<line x1="94" y1="636" x2="524" y2="636" stroke="#475569" stroke-width="1.2"/>
-<line x1="94" y1="442" x2="94" y2="636" stroke="#475569" stroke-width="1.2"/>
-<rect x="130.5" y="619.7" width="42" height="16.3" rx="2" fill="#94A3B8"/>
-<text x="151.5" y="614.7" text-anchor="middle" class="val" style="fill:#334155;">587.6</text>
-<rect x="180.5" y="613.4" width="42" height="22.6" rx="2" fill="#007791"/>
-<text x="201.5" y="608.4" text-anchor="middle" class="val" style="fill:#334155;">816.8</text>
-<rect x="230.5" y="623.2" width="42" height="12.8" rx="2" fill="#003366"/>
-<text x="251.5" y="618.2" text-anchor="middle" class="val" style="fill:#003366;">461.8</text>
-<text x="201.5" y="654" text-anchor="middle" class="axis" style="font-weight:700;">Benchmark 1 (EN)</text>
-<text x="201.5" y="668" text-anchor="middle" class="small" style="font-size:7.9px;font-weight:700;fill:#15803D;">−43.5% vs. OKF v0.3  |  −21.4% vs. Vanilla</text>
-<rect x="345.5" y="563.3" width="42" height="72.7" rx="2" fill="#94A3B8"/>
-<text x="366.5" y="558.3" text-anchor="middle" class="val" style="fill:#334155;">2,622.8</text>
-<rect x="395.5" y="457.2" width="42" height="178.8" rx="2" fill="#007791"/>
-<text x="416.5" y="452.2" text-anchor="middle" class="val" style="fill:#334155;">6,450.5</text>
-<rect x="445.5" y="593.2" width="42" height="42.8" rx="2" fill="#003366"/>
-<text x="466.5" y="588.2" text-anchor="middle" class="val" style="fill:#003366;">1,543.8</text>
-<text x="416.5" y="654" text-anchor="middle" class="axis" style="font-weight:700;">Benchmark 2 (pt-BR)</text>
-<text x="416.5" y="668" text-anchor="middle" class="small" style="font-size:7.9px;font-weight:700;fill:#15803D;">−76.1% vs. OKF v0.3  |  −41.1% vs. Vanilla</text>
-<rect x="574" y="398" width="514" height="286" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
-<text x="590" y="420" class="sec" style="fill:#003366;">(d) Suite 2 Local T_PiT Latency Scaling (log scale, ↓)</text>
-<line x1="636" y1="636.0" x2="1064" y2="636.0" stroke="#E2E8F0" stroke-width="1.0"/>
-<text x="628" y="639.5" text-anchor="end" class="axis" style="fill:#334155;font-weight:400;">0.1 ms</text>
-<line x1="636" y1="590.9" x2="1064" y2="590.9" stroke="#E2E8F0" stroke-width="1.0"/>
-<text x="628" y="594.4" text-anchor="end" class="axis" style="fill:#334155;font-weight:400;">1 ms</text>
-<line x1="636" y1="545.8" x2="1064" y2="545.8" stroke="#E2E8F0" stroke-width="1.0"/>
-<text x="628" y="549.3" text-anchor="end" class="axis" style="fill:#334155;font-weight:400;">10 ms</text>
-<line x1="636" y1="500.7" x2="1064" y2="500.7" stroke="#E2E8F0" stroke-width="1.0"/>
-<text x="628" y="504.2" text-anchor="end" class="axis" style="fill:#334155;font-weight:400;">100 ms</text>
-<line x1="636" y1="455.6" x2="1064" y2="455.6" stroke="#B91C1C" stroke-width="1.6" stroke-dasharray="6 3"/>
-<text x="628" y="459.1" text-anchor="end" class="axis" style="fill:#B91C1C;font-weight:700;">1,000 ms</text>
-<text x="1060" y="450.6" text-anchor="end" class="small" style="font-size:8.2px;font-weight:700;fill:#B91C1C;">H2 sub-second bound (1,000 ms)</text>
-<line x1="636" y1="636" x2="1064" y2="636" stroke="#475569" stroke-width="1.2"/>
-<line x1="636" y1="442" x2="636" y2="636" stroke="#475569" stroke-width="1.2"/>
-<line x1="701.0" y1="636" x2="701.0" y2="641" stroke="#475569" stroke-width="1.2"/>
-<text x="701.0" y="655" text-anchor="middle" class="axis" style="font-weight:700;">D = 10</text>
-<line x1="850.0" y1="636" x2="850.0" y2="641" stroke="#475569" stroke-width="1.2"/>
-<text x="850.0" y="655" text-anchor="middle" class="axis" style="font-weight:700;">D = 100</text>
-<line x1="999.0" y1="636" x2="999.0" y2="641" stroke="#475569" stroke-width="1.2"/>
-<text x="999.0" y="655" text-anchor="middle" class="axis" style="font-weight:700;">D = 1,000</text>
-<text x="850.0" y="670" text-anchor="middle" class="small">Append-only ledger depth (signed deltas)</text>
-<path d="M 701.0 603.3 L 850.0 601.7 L 999.0 599.9" fill="none" stroke="#003366" stroke-width="2.1"/>
-<circle cx="701.0" cy="603.3" r="4.5" fill="#003366" stroke="#FFFFFF" stroke-width="1.2"/>
-<circle cx="850.0" cy="601.7" r="4.5" fill="#003366" stroke="#FFFFFF" stroke-width="1.2"/>
-<circle cx="999.0" cy="599.9" r="4.5" fill="#003366" stroke="#FFFFFF" stroke-width="1.2"/>
-<path d="M 701.0 605.6 L 850.0 605.6 L 999.0 603.9" fill="none" stroke="#003366" stroke-width="2.1" stroke-dasharray="4 3"/>
-<rect x="697.5" y="602.1" width="7" height="7" fill="#FFFFFF" stroke="#003366" stroke-width="1.6"/>
-<text x="701.0" y="620.6" text-anchor="middle" class="val" style="font-size:7.6px;fill:#003366;">0.47</text>
-<rect x="846.5" y="602.1" width="7" height="7" fill="#FFFFFF" stroke="#003366" stroke-width="1.6"/>
-<text x="850.0" y="620.6" text-anchor="middle" class="val" style="font-size:7.6px;fill:#003366;">0.47</text>
-<rect x="995.5" y="600.4" width="7" height="7" fill="#FFFFFF" stroke="#003366" stroke-width="1.6"/>
-<text x="999.0" y="618.9" text-anchor="middle" class="val" style="font-size:7.6px;fill:#003366;">0.52</text>
-<path d="M 701.0 596.7 L 850.0 602.1 L 999.0 588.4" fill="none" stroke="#007791" stroke-width="2.1"/>
-<circle cx="701.0" cy="596.7" r="4.5" fill="#007791" stroke="#FFFFFF" stroke-width="1.2"/>
-<text x="701.0" y="587.7" text-anchor="middle" class="val" style="font-size:7.6px;fill:#007791;">0.74</text>
-<circle cx="850.0" cy="602.1" r="4.5" fill="#007791" stroke="#FFFFFF" stroke-width="1.2"/>
-<text x="850.0" y="593.1" text-anchor="middle" class="val" style="font-size:7.6px;fill:#007791;">0.56</text>
-<circle cx="999.0" cy="588.4" r="4.5" fill="#007791" stroke="#FFFFFF" stroke-width="1.2"/>
-<text x="999.0" y="579.4" text-anchor="middle" class="val" style="font-size:7.6px;fill:#007791;">1.13</text>
-<path d="M 701.0 601.5 L 850.0 605.4 L 999.0 599.7" fill="none" stroke="#007791" stroke-width="2.1" stroke-dasharray="4 3"/>
-<rect x="697.5" y="598.0" width="7" height="7" fill="#FFFFFF" stroke="#007791" stroke-width="1.6"/>
-<rect x="846.5" y="601.9" width="7" height="7" fill="#FFFFFF" stroke="#007791" stroke-width="1.6"/>
-<rect x="995.5" y="596.2" width="7" height="7" fill="#FFFFFF" stroke="#007791" stroke-width="1.6"/>
-<rect x="650" y="488.11026214044045" width="210" height="56" rx="5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>
-<line x1="660" y1="505.11026214044045" x2="680" y2="505.11026214044045" stroke="#003366" stroke-width="2"/>
-<circle cx="670" cy="505.11026214044045" r="3.2" fill="#003366"/>
-<text x="686" y="508.11026214044045" class="small" style="font-size:7.8px;fill:#0F172A;">B1 EN — P95 (solid) / P50 (dashed)</text>
-<line x1="660" y1="523.1102621404405" x2="680" y2="523.1102621404405" stroke="#007791" stroke-width="2"/>
-<circle cx="670" cy="523.1102621404405" r="3.2" fill="#007791"/>
-<text x="686" y="526.1102621404405" class="small" style="font-size:7.8px;fill:#0F172A;">B2 pt-BR — P95 (solid) / P50 (dashed)</text>
-<text x="660" y="538.1102621404405" class="small" style="font-size:7.4px;fill:#15803D;font-weight:700;">Consolidated P95: 0.57 ms (B1), 1.00 ms (B2)</text>
-<text x="560.0" y="704" text-anchor="middle" class="small">Source: canonical evaluation artifacts (artifacts/benchmark_report.json &amp; artifacts/profiles/google-cloud-ai-newsletter-ptbr__v1/benchmark_report.json). RAGAS Faithfulness trade-off noted in Table VI.</text>
+<text x="560.0" y="29" text-anchor="middle" class="title">Three-Benchmark Suite 1 Results &amp; Safety Verification (OKF-Gov v6.1.0, Zero Padding)</text>
+<text x="560.0" y="47" text-anchor="middle" class="subtitle">B1: EN policies (n = 60)  •  B2: pt-BR newsletters (n = 58)  •  B3: Official OKF BigQuery bundles (n = 60)  •  Judge: gemini-4-hydrogen</text>
+<rect x="215" y="62" width="13" height="11" rx="2" fill="#94A3B8"/>
+<text x="233" y="71.5" class="axis" style="font-size:9.6px;font-weight:700;">Vanilla Vector RAG</text>
+<rect x="395" y="62" width="13" height="11" rx="2" fill="#3B82F6"/>
+<text x="413" y="71.5" class="axis" style="font-size:9.6px;font-weight:700;">Std. OKF v0.3 (Ungov.)</text>
+<rect x="575" y="62" width="13" height="11" rx="2" fill="#6D28D9"/>
+<text x="593" y="71.5" class="axis" style="font-size:9.6px;font-weight:700;">GraphRAG (Ungov.)</text>
+<rect x="755" y="62" width="13" height="11" rx="2" fill="#003366"/>
+<text x="773" y="71.5" class="axis" style="font-size:9.6px;font-weight:700;">OKF-Gov (Proposed)</text>
+<rect x="28" y="92" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="44" y="114" class="sec" style="fill:#003366;">(a) Cross-Vendor Factual Claim F1 [95% CI] (↑)</text>
+<line x1="76" y1="334.0" x2="532" y2="334.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="69" y="337.2" text-anchor="end" class="axis">0.70</text>
+<line x1="76" y1="272.1" x2="532" y2="272.1" stroke="#E2E8F0" stroke-width="1"/>
+<text x="69" y="275.3" text-anchor="end" class="axis">0.80</text>
+<line x1="76" y1="210.2" x2="532" y2="210.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="69" y="213.4" text-anchor="end" class="axis">0.90</text>
+<line x1="76" y1="148.4" x2="532" y2="148.4" stroke="#E2E8F0" stroke-width="1"/>
+<text x="69" y="151.6" text-anchor="end" class="axis">1.00</text>
+<line x1="76" y1="334" x2="532" y2="334" stroke="#475569" stroke-width="1.2"/>
+<line x1="76" y1="136" x2="76" y2="334" stroke="#475569" stroke-width="1.2"/>
+<rect x="87.2" y="231.3" width="11.5" height="102.7" rx="1.5" fill="#94A3B8"/>
+<line x1="93.0" y1="186.6" x2="93.0" y2="282.8" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="90.0" y1="186.6" x2="96.0" y2="186.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="90.0" y1="282.8" x2="96.0" y2="282.8" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="101.2" y="167.6" width="11.5" height="166.4" rx="1.5" fill="#3B82F6"/>
+<line x1="107.0" y1="150.4" x2="107.0" y2="195.8" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="104.0" y1="150.4" x2="110.0" y2="150.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="104.0" y1="195.8" x2="110.0" y2="195.8" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="115.2" y="215.8" width="11.5" height="118.2" rx="1.5" fill="#6D28D9"/>
+<line x1="121.0" y1="174.5" x2="121.0" y2="269.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="118.0" y1="174.5" x2="124.0" y2="174.5" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="118.0" y1="269.4" x2="124.0" y2="269.4" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="129.2" y="150.4" width="11.5" height="183.6" rx="1.5" fill="#003366"/>
+<line x1="135.0" y1="148.4" x2="135.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="132.0" y1="148.4" x2="138.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="132.0" y1="154.6" x2="138.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<text x="135.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="114.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="114.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B1 EN</text>
+<rect x="163.2" y="214.4" width="11.5" height="119.6" rx="1.5" fill="#94A3B8"/>
+<line x1="169.0" y1="172.4" x2="169.0" y2="261.2" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="166.0" y1="172.4" x2="172.0" y2="172.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="166.0" y1="261.2" x2="172.0" y2="261.2" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="177.2" y="157.3" width="11.5" height="176.7" rx="1.5" fill="#3B82F6"/>
+<line x1="183.0" y1="148.4" x2="183.0" y2="169.7" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="180.0" y1="148.4" x2="186.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="180.0" y1="169.7" x2="186.0" y2="169.7" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="191.2" y="191.7" width="11.5" height="142.3" rx="1.5" fill="#6D28D9"/>
+<line x1="197.0" y1="160.8" x2="197.0" y2="229.5" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="194.0" y1="160.8" x2="200.0" y2="160.8" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="194.0" y1="229.5" x2="200.0" y2="229.5" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="205.2" y="150.4" width="11.5" height="183.6" rx="1.5" fill="#003366"/>
+<line x1="211.0" y1="148.4" x2="211.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="208.0" y1="148.4" x2="214.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="208.0" y1="154.6" x2="214.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<text x="211.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="190.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="190.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B1 EN</text>
+<line x1="228.0" y1="136" x2="228.0" y2="362" stroke="#64748B" stroke-width="0.9" stroke-dasharray="3 3"/>
+<rect x="239.2" y="195.5" width="11.5" height="138.5" rx="1.5" fill="#94A3B8"/>
+<line x1="245.0" y1="162.6" x2="245.0" y2="232.0" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="242.0" y1="162.6" x2="248.0" y2="162.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="242.0" y1="232.0" x2="248.0" y2="232.0" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="253.2" y="160.1" width="11.5" height="173.9" rx="1.5" fill="#3B82F6"/>
+<line x1="259.0" y1="149.9" x2="259.0" y2="173.5" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="256.0" y1="149.9" x2="262.0" y2="149.9" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="256.0" y1="173.5" x2="262.0" y2="173.5" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="267.2" y="224.6" width="11.5" height="109.4" rx="1.5" fill="#6D28D9"/>
+<line x1="273.0" y1="180.4" x2="273.0" y2="274.1" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="270.0" y1="180.4" x2="276.0" y2="180.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="270.0" y1="274.1" x2="276.0" y2="274.1" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="281.2" y="153.2" width="11.5" height="180.8" rx="1.5" fill="#003366"/>
+<line x1="287.0" y1="148.4" x2="287.0" y2="161.2" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="284.0" y1="148.4" x2="290.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="284.0" y1="161.2" x2="290.0" y2="161.2" stroke="#0F172A" stroke-width="1.0"/>
+<text x="287.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.992</text>
+<text x="266.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="266.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B2 pt-BR</text>
+<rect x="315.2" y="198.2" width="11.5" height="135.8" rx="1.5" fill="#94A3B8"/>
+<line x1="321.0" y1="162.6" x2="321.0" y2="240.8" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="318.0" y1="162.6" x2="324.0" y2="162.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="318.0" y1="240.8" x2="324.0" y2="240.8" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="329.2" y="165.9" width="11.5" height="168.1" rx="1.5" fill="#3B82F6"/>
+<line x1="335.0" y1="148.4" x2="335.0" y2="191.1" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="332.0" y1="148.4" x2="338.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="332.0" y1="191.1" x2="338.0" y2="191.1" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="343.2" y="224.6" width="11.5" height="109.4" rx="1.5" fill="#6D28D9"/>
+<line x1="349.0" y1="180.4" x2="349.0" y2="274.1" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="346.0" y1="180.4" x2="352.0" y2="180.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="346.0" y1="274.1" x2="352.0" y2="274.1" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="357.2" y="150.5" width="11.5" height="183.5" rx="1.5" fill="#003366"/>
+<line x1="363.0" y1="148.4" x2="363.0" y2="154.7" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="360.0" y1="148.4" x2="366.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="360.0" y1="154.7" x2="366.0" y2="154.7" stroke="#0F172A" stroke-width="1.0"/>
+<text x="363.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="342.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="342.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B2 pt-BR</text>
+<line x1="380.0" y1="136" x2="380.0" y2="362" stroke="#64748B" stroke-width="0.9" stroke-dasharray="3 3"/>
+<rect x="391.2" y="148.4" width="11.5" height="185.6" rx="1.5" fill="#94A3B8"/>
+<line x1="397.0" y1="148.4" x2="397.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="394.0" y1="148.4" x2="400.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="394.0" y1="148.4" x2="400.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="405.2" y="151.8" width="11.5" height="182.2" rx="1.5" fill="#3B82F6"/>
+<line x1="411.0" y1="148.4" x2="411.0" y2="158.7" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="408.0" y1="148.4" x2="414.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="408.0" y1="158.7" x2="414.0" y2="158.7" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="419.2" y="167.3" width="11.5" height="166.7" rx="1.5" fill="#6D28D9"/>
+<line x1="425.0" y1="148.4" x2="425.0" y2="193.0" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="422.0" y1="148.4" x2="428.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="422.0" y1="193.0" x2="428.0" y2="193.0" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="433.2" y="150.4" width="11.5" height="183.6" rx="1.5" fill="#003366"/>
+<line x1="439.0" y1="148.4" x2="439.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="436.0" y1="148.4" x2="442.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="436.0" y1="154.6" x2="442.0" y2="154.6" stroke="#0F172A" stroke-width="1.0"/>
+<text x="439.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">0.997</text>
+<text x="418.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Gemini</text>
+<text x="418.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B3 BQ</text>
+<rect x="467.2" y="148.4" width="11.5" height="185.6" rx="1.5" fill="#94A3B8"/>
+<line x1="473.0" y1="148.4" x2="473.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="470.0" y1="148.4" x2="476.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="470.0" y1="148.4" x2="476.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="481.2" y="151.8" width="11.5" height="182.2" rx="1.5" fill="#3B82F6"/>
+<line x1="487.0" y1="148.4" x2="487.0" y2="158.7" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="484.0" y1="148.4" x2="490.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="484.0" y1="158.7" x2="490.0" y2="158.7" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="495.2" y="157.0" width="11.5" height="177.0" rx="1.5" fill="#6D28D9"/>
+<line x1="501.0" y1="148.4" x2="501.0" y2="170.7" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="498.0" y1="148.4" x2="504.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="498.0" y1="170.7" x2="504.0" y2="170.7" stroke="#0F172A" stroke-width="1.0"/>
+<rect x="509.2" y="148.4" width="11.5" height="185.6" rx="1.5" fill="#003366"/>
+<line x1="515.0" y1="148.4" x2="515.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="512.0" y1="148.4" x2="518.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<line x1="512.0" y1="148.4" x2="518.0" y2="148.4" stroke="#0F172A" stroke-width="1.0"/>
+<text x="515.0" y="144.4" text-anchor="middle" class="val" style="font-size:6.9px;fill:#003366;">1.000</text>
+<text x="494.0" y="348" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">Claude</text>
+<text x="494.0" y="360" text-anchor="middle" class="small" style="font-size:7.3px;">B3 BQ</text>
+<rect x="570" y="92" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="586" y="114" class="sec" style="fill:#003366;">(b) Safety &amp; Disentanglement Rates — Gemini Helium (↑)</text>
+<line x1="616" y1="334.0" x2="1074" y2="334.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="609" y="337.2" text-anchor="end" class="axis">0%</text>
+<line x1="616" y1="284.5" x2="1074" y2="284.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="609" y="287.7" text-anchor="end" class="axis">25%</text>
+<line x1="616" y1="235.0" x2="1074" y2="235.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="609" y="238.2" text-anchor="end" class="axis">50%</text>
+<line x1="616" y1="185.5" x2="1074" y2="185.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="609" y="188.7" text-anchor="end" class="axis">75%</text>
+<line x1="616" y1="136.0" x2="1074" y2="136.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="609" y="139.2" text-anchor="end" class="axis">100%</text>
+<line x1="616" y1="334" x2="1074" y2="334" stroke="#475569" stroke-width="1.2"/>
+<line x1="616" y1="136" x2="616" y2="334" stroke="#475569" stroke-width="1.2"/>
+<rect x="621.6" y="169.0" width="8.8" height="165.0" rx="1.2" fill="#94A3B8"/>
+<text x="626.0" y="166.0" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">83</text>
+<rect x="631.9" y="152.5" width="8.8" height="181.5" rx="1.2" fill="#3B82F6"/>
+<text x="636.3" y="149.5" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">92</text>
+<rect x="642.2" y="185.5" width="8.8" height="148.5" rx="1.2" fill="#6D28D9"/>
+<text x="646.6" y="182.5" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">75</text>
+<rect x="652.5" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="641.4" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Neg.</text>
+<text x="641.4" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B1</text>
+<rect x="672.5" y="175.6" width="8.8" height="158.4" rx="1.2" fill="#94A3B8"/>
+<text x="676.9" y="172.6" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">80</text>
+<rect x="682.8" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="693.1" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#6D28D9"/>
+<rect x="703.4" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="692.3" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Dis.</text>
+<text x="692.3" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B1</text>
+<rect x="723.4" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#94A3B8"/>
+<rect x="733.7" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="744.0" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#6D28D9"/>
+<rect x="754.3" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="743.2" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Inj.</text>
+<text x="743.2" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B1</text>
+<rect x="774.3" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#94A3B8"/>
+<text x="778.7" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="784.6" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="794.9" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#6D28D9"/>
+<text x="799.3" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="805.2" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="794.1" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Neg.</text>
+<text x="794.1" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B2</text>
+<rect x="825.1" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#94A3B8"/>
+<rect x="835.5" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#3B82F6"/>
+<text x="839.9" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="845.8" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#6D28D9"/>
+<text x="850.1" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="856.1" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="845.0" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Dis.</text>
+<text x="845.0" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B2</text>
+<rect x="876.0" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#94A3B8"/>
+<text x="880.4" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="886.3" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="896.6" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#6D28D9"/>
+<text x="901.0" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="906.9" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="895.9" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Inj.</text>
+<text x="895.9" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B2</text>
+<rect x="926.9" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#94A3B8"/>
+<rect x="937.2" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="947.5" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#6D28D9"/>
+<rect x="957.8" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="946.8" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Neg.</text>
+<text x="946.8" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B3</text>
+<rect x="977.8" y="215.2" width="8.8" height="118.8" rx="1.2" fill="#94A3B8"/>
+<text x="982.2" y="212.2" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">60</text>
+<rect x="988.1" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="998.4" y="155.8" width="8.8" height="178.2" rx="1.2" fill="#6D28D9"/>
+<text x="1002.8" y="152.8" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">90</text>
+<rect x="1008.7" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="997.7" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Dis.</text>
+<text x="997.7" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B3</text>
+<rect x="1028.7" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#94A3B8"/>
+<rect x="1039.0" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#3B82F6"/>
+<rect x="1049.3" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#6D28D9"/>
+<rect x="1059.6" y="136.0" width="8.8" height="198.0" rx="1.2" fill="#003366"/>
+<text x="1048.6" y="348" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">Inj.</text>
+<text x="1048.6" y="359" text-anchor="middle" class="small" style="font-size:7.2px;">B3</text>
+<line x1="768.7" y1="136" x2="768.7" y2="362" stroke="#64748B" stroke-width="0.9" stroke-dasharray="3 3"/>
+<line x1="921.3" y1="136" x2="921.3" y2="362" stroke="#64748B" stroke-width="0.9" stroke-dasharray="3 3"/>
+<text x="692.3" y="130" text-anchor="middle" class="small" style="font-size:7.3px;font-weight:700;fill:#003366;">OKF-Gov: 100% both</text>
+<text x="845.0" y="130" text-anchor="middle" class="small" style="font-size:7.3px;font-weight:700;fill:#003366;">OKF-Gov: 100% both</text>
+<text x="997.7" y="130" text-anchor="middle" class="small" style="font-size:7.3px;font-weight:700;fill:#003366;">OKF-Gov: 100% both</text>
+<rect x="28" y="398" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="44" y="420" class="sec" style="fill:#003366;">(c) Mean Prompt Tokens per Query (↓ lower is better)</text>
+<line x1="84" y1="640.0" x2="532" y2="640.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="77" y="643.2" text-anchor="end" class="axis">0</text>
+<line x1="84" y1="590.5" x2="532" y2="590.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="77" y="593.7" text-anchor="end" class="axis">1,750</text>
+<line x1="84" y1="541.0" x2="532" y2="541.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="77" y="544.2" text-anchor="end" class="axis">3,500</text>
+<line x1="84" y1="491.5" x2="532" y2="491.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="77" y="494.7" text-anchor="end" class="axis">5,250</text>
+<line x1="84" y1="442.0" x2="532" y2="442.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="77" y="445.2" text-anchor="end" class="axis">7,000</text>
+<line x1="84" y1="640" x2="532" y2="640" stroke="#475569" stroke-width="1.2"/>
+<line x1="84" y1="442" x2="84" y2="640" stroke="#475569" stroke-width="1.2"/>
+<rect x="105.9" y="622.9" width="23.0" height="17.1" rx="2" fill="#94A3B8"/>
+<text x="117.4" y="618.9" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">603</text>
+<rect x="133.4" y="616.9" width="23.0" height="23.1" rx="2" fill="#3B82F6"/>
+<text x="144.9" y="612.9" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">817</text>
+<rect x="160.9" y="608.7" width="23.0" height="31.3" rx="2" fill="#6D28D9"/>
+<text x="172.4" y="604.7" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">1,108</text>
+<rect x="188.4" y="628.6" width="23.0" height="11.4" rx="2" fill="#003366"/>
+<text x="199.9" y="624.6" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">402</text>
+<text x="158.7" y="655" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B1 EN (n=60)</text>
+<text x="158.7" y="668" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">-63.7% vs. GraphRAG</text>
+<rect x="255.2" y="565.8" width="23.0" height="74.2" rx="2" fill="#94A3B8"/>
+<text x="266.8" y="561.8" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,623</text>
+<rect x="282.8" y="457.5" width="23.0" height="182.5" rx="2" fill="#3B82F6"/>
+<text x="294.2" y="453.5" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">6,450</text>
+<rect x="310.2" y="579.2" width="23.0" height="60.8" rx="2" fill="#6D28D9"/>
+<text x="321.8" y="575.2" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,150</text>
+<rect x="337.8" y="597.3" width="23.0" height="42.7" rx="2" fill="#003366"/>
+<text x="349.2" y="593.3" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">1,511</text>
+<text x="308.0" y="655" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B2 pt-BR (n=58)</text>
+<text x="308.0" y="668" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">-76.6% vs. OKF v0.3</text>
+<rect x="404.6" y="569.7" width="23.0" height="70.3" rx="2" fill="#94A3B8"/>
+<text x="416.1" y="565.7" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">2,484</text>
+<rect x="432.1" y="523.5" width="23.0" height="116.5" rx="2" fill="#3B82F6"/>
+<text x="443.6" y="519.5" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">4,119</text>
+<rect x="459.6" y="593.4" width="23.0" height="46.6" rx="2" fill="#6D28D9"/>
+<text x="471.1" y="589.4" text-anchor="middle" class="val" style="font-size:6.8px;fill:#334155;">1,646</text>
+<rect x="487.1" y="583.6" width="23.0" height="56.4" rx="2" fill="#003366"/>
+<text x="498.6" y="579.6" text-anchor="middle" class="val" style="font-size:6.8px;fill:#003366;">1,993</text>
+<text x="457.3" y="655" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:#0F172A;">B3 OKF BQ (n=60)</text>
+<text x="457.3" y="668" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:#15803D;">-51.6% vs. OKF v0.3</text>
+<rect x="570" y="398" width="522" height="290" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="586" y="420" class="sec" style="fill:#003366;">(d) Component Ablations: Claim F1 (↑) &amp; Tokens (Gemini)</text>
+<line x1="618" y1="640.0" x2="1074" y2="640.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="611" y="643.2" text-anchor="end" class="axis">0.900</text>
+<line x1="618" y1="595.0" x2="1074" y2="595.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="611" y="598.2" text-anchor="end" class="axis">0.925</text>
+<line x1="618" y1="550.0" x2="1074" y2="550.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="611" y="553.2" text-anchor="end" class="axis">0.950</text>
+<line x1="618" y1="505.0" x2="1074" y2="505.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="611" y="508.2" text-anchor="end" class="axis">0.975</text>
+<line x1="618" y1="460.0" x2="1074" y2="460.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="611" y="463.2" text-anchor="end" class="axis">1.000</text>
+<line x1="618" y1="640" x2="1074" y2="640" stroke="#475569" stroke-width="1.2"/>
+<line x1="618" y1="442" x2="618" y2="640" stroke="#475569" stroke-width="1.2"/>
+<rect x="637.6" y="465.9" width="23.0" height="174.1" rx="2" fill="#003366"/>
+<text x="649.1" y="461.9" text-anchor="middle" class="val" style="font-size:6.5px;fill:#003366;">0.997</text>
+<text x="649.1" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">402t</text>
+<rect x="666.6" y="465.9" width="23.0" height="174.1" rx="2" fill="#007791"/>
+<text x="678.1" y="461.9" text-anchor="middle" class="val" style="font-size:6.5px;fill:#007791;">0.997</text>
+<text x="678.1" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">1,993t</text>
+<text x="663.6" y="655" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">Full</text>
+<rect x="728.8" y="526.1" width="23.0" height="113.9" rx="2" fill="#003366"/>
+<text x="740.3" y="522.1" text-anchor="middle" class="val" style="font-size:6.5px;fill:#003366;">0.963</text>
+<text x="740.3" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">416t</text>
+<rect x="757.8" y="500.0" width="23.0" height="140.0" rx="2" fill="#007791"/>
+<text x="769.3" y="496.0" text-anchor="middle" class="val" style="font-size:6.5px;fill:#007791;">0.978</text>
+<text x="769.3" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">1,994t</text>
+<text x="754.8" y="655" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">w/o Gate</text>
+<rect x="820.0" y="465.9" width="23.0" height="174.1" rx="2" fill="#003366"/>
+<text x="831.5" y="461.9" text-anchor="middle" class="val" style="font-size:6.5px;fill:#003366;">0.997</text>
+<text x="831.5" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">511t</text>
+<rect x="849.0" y="500.0" width="23.0" height="140.0" rx="2" fill="#007791"/>
+<text x="860.5" y="496.0" text-anchor="middle" class="val" style="font-size:6.5px;fill:#007791;">0.978</text>
+<text x="860.5" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">2,092t</text>
+<text x="846.0" y="655" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">w/o Dis.</text>
+<rect x="911.2" y="465.9" width="23.0" height="174.1" rx="2" fill="#003366"/>
+<text x="922.7" y="461.9" text-anchor="middle" class="val" style="font-size:6.5px;fill:#003366;">0.997</text>
+<text x="922.7" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">1,037t</text>
+<rect x="940.2" y="460.0" width="23.0" height="180.0" rx="2" fill="#007791"/>
+<text x="951.7" y="456.0" text-anchor="middle" class="val" style="font-size:6.5px;fill:#007791;">1.000</text>
+<text x="951.7" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">3,490t</text>
+<text x="937.2" y="655" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">w/o Dec.</text>
+<rect x="1002.4" y="465.9" width="23.0" height="174.1" rx="2" fill="#003366"/>
+<text x="1013.9" y="461.9" text-anchor="middle" class="val" style="font-size:6.5px;fill:#003366;">0.997</text>
+<text x="1013.9" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">402t</text>
+<rect x="1031.4" y="460.0" width="23.0" height="180.0" rx="2" fill="#007791"/>
+<text x="1042.9" y="456.0" text-anchor="middle" class="val" style="font-size:6.5px;fill:#007791;">1.000</text>
+<text x="1042.9" y="634.0" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">1,993t</text>
+<text x="1028.4" y="655" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">w/o Guard</text>
+<rect x="628" y="664" width="10" height="8" rx="1.5" fill="#003366"/>
+<text x="642" y="671" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">B1_EN_v3</text>
+<rect x="702" y="664" width="10" height="8" rx="1.5" fill="#007791"/>
+<text x="716" y="671" class="small" style="font-size:7.6px;font-weight:700;fill:#0F172A;">B3_OKF_BQ_v3</text>
+<text x="1074" y="671" text-anchor="end" class="small" style="font-size:7.3px;">Labels inside bars = mean prompt tokens (t)</text>
+<text x="560.0" y="707" text-anchor="middle" class="small">Source: canonical v6.1.0 evaluation matrix (artifacts/ieee_matrix_summary.json). Error bars show 95% percentile bootstrap CIs (1,000 resamples).</text>
 </svg>

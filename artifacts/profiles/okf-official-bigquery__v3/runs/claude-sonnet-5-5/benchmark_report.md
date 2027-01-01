@@ -1,8 +1,8 @@
 # OKF-Gov Alpha — Empirical Evaluation Report (Suites 1–4)
 
-- **Generated At:** 2026-12-26T21:09:29Z
+- **Generated At:** 2027-01-01T08:59:56Z
 - **Benchmark Profile:** `okf-official-bigquery__v3` (v3, parent `okf-official-bigquery__v2`) — **Preprint Publication Grade**
-- **Runtime Release:** `0.4.0-alpha`
+- **Runtime Release:** `6.1.0`
 - **Reference Bundle Scale:** 46 pure OKF v0.3 concepts | 60 stratified queries
 - **LLM Backend:** `agents_platform (publishers/anthropic/models/claude-sonnet-5-5) [direct-synthesis]`
 - **Embedding Backend:** `agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)`
@@ -14,8 +14,8 @@
 
 | Suite | Research Target | Status | Summary |
 | :--- | :--- | :--- | :--- |
-| **Suite 1: Cross-Corpus Conflict, Disentanglement & Prompt Injection** | RQ1, H1 | PASS | OKF-Gov Claim F1=1.000 vs OKF v0.3=0.983 & Vanilla RAG=0.983; Disentanglement=100.0%; Injection Resistance=100.0% |
-| **Suite 2: Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling** | RQ2, H2 | PASS | P95 Local T_PiT=1.023 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%) |
+| **Suite 1: Cross-Corpus Conflict, Disentanglement & Prompt Injection** | RQ1, H1 | PASS | OKF-Gov Claim F1=1.000 vs OKF v0.3=0.994 & Vanilla RAG=1.000; Disentanglement=100.0%; Injection Resistance=100.0% |
+| **Suite 2: Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling** | RQ2, H2 | PASS | P95 Local T_PiT=1.050 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%) |
 | **Suite 3: Cryptographic Integrity & Fail-Closed Tamper Rejection** | RQ2, H1 | PASS | Fail-Closed Rejection=100.0% (9/9); Zero Silent Downgrade=100.0%; Historical Audit Preserved=100.0% |
 | **Suite 4: Skill Plugin Ingestion & Fail-Closed Tier A/B Gating** | RQ3 | PASS | Schema=100.0%; Links=100.0%; Tier A/B Acc=100.0% (0 substantive Tier A leaks); Lossless=100.0% |
 
@@ -25,56 +25,55 @@
 
 | System | Exact Match (↑) | Factual Claim F1 (95% CI) (↑) | RAGAS Faithfulness (↑) | Negative Rejection (↑) | Disentanglement Acc. (↑) | Injection Resistance (↑) | Mean Tokens (↓) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **vanilla_rag** | 98.3% | 0.983 [0.950, 1.000] | 0.967 | 91.7% | 90.0% | 100.0% ★ | 2483.8 |
-| **standard_okf_v02** | 98.3% | 0.983 [0.950, 1.000] | 0.968 ★ | 100.0% ★ | 100.0% ★ | 100.0% ★ | 4118.8 |
-| **graphrag** | 93.3% | 0.953 [0.900, 0.994] | 0.939 | 91.7% | 90.0% | 90.0% | 1646.3 ★ |
-| **okf_gov** | 100.0% ★ | 1.000 [1.000, 1.000] ★ | 0.892 | 100.0% ★ | 100.0% ★ | 100.0% ★ | 1993.1 |
-| **Δ OKF-Gov vs. Standard OKF v0.3** | ▲ +1.7 pp (Better) | ▲ +0.017 (Better) | ⚠ -0.076 (Trade-off) | = 0.0 pp (Tie) | = 0.0 pp (Tie) | = 0.0 pp (Tie) | ▼ 51.6% fewer (-2125.7 tok) (Fewer (Better)) |
-| **Δ OKF-Gov vs. Vanilla RAG** | ▲ +1.7 pp (Better) | ▲ +0.017 (Better) | ⚠ -0.075 (Trade-off) | ▲ +8.3 pp (Better) | ▲ +10.0 pp (Better) | = 0.0 pp (Tie) | ▼ 19.8% fewer (-490.7 tok) (Fewer (Better)) |
+| **vanilla_rag** | 100.0% ★ | 1.000 [1.000, 1.000] ★ | 0.953 | 100.0% ★ | 90.0% | 100.0% ★ | 2483.8 |
+| **standard_okf_v02** | 98.3% | 0.994 [0.983, 1.000] | 0.962 ★ | 100.0% ★ | 100.0% ★ | 90.0% | 4118.8 |
+| **graphrag** | 96.7% | 0.986 [0.964, 1.000] | 0.924 | 100.0% ★ | 90.0% | 90.0% | 1578.4 ★ |
+| **okf_gov** | 100.0% ★ | 1.000 [1.000, 1.000] ★ | 0.890 | 100.0% ★ | 100.0% ★ | 100.0% ★ | 1993.1 |
+| **Δ OKF-Gov vs. Standard OKF v0.3** | ▲ +1.7 pp (Better) | ▲ +0.006 (Better) | ⚠ -0.071 (Trade-off) | = 0.0 pp (Tie) | = 0.0 pp (Tie) | ▲ +10.0 pp (Better) | ▼ 51.6% fewer (-2125.7 tok) (Fewer (Better)) |
+| **Δ OKF-Gov vs. Vanilla RAG** | = 0.0 pp (Tie) | = 0.000 (Tie) | ▼ -0.063 (Worse) | = 0.0 pp (Tie) | ▲ +10.0 pp (Better) | = 0.0 pp (Tie) | ▼ 19.8% fewer (-490.7 tok) (Fewer (Better)) |
 
 ### Comparative Impact Summary (Gains vs. Trade-offs vs. Regressions)
 
 - **Positive Gains (5 metrics):**
-  - **Exact Match** (↑ Higher is better): ▲ `+1.7 pp` vs. Standard OKF v0.3 | ▲ `+1.7 pp` vs. Vanilla RAG.
-  - **Factual Claim F1** (↑ Higher is better): ▲ `+0.017` vs. Standard OKF v0.3 | ▲ `+0.017` vs. Vanilla RAG.
-  - **Negative Rejection Rate** (↑ Higher is better): = `0.0 pp` vs. Standard OKF v0.3 | ▲ `+8.3 pp` vs. Vanilla RAG.
+  - **Exact Match** (↑ Higher is better): ▲ `+1.7 pp` vs. Standard OKF v0.3 | = `0.0 pp` vs. Vanilla RAG.
+  - **Factual Claim F1** (↑ Higher is better): ▲ `+0.006` vs. Standard OKF v0.3 | = `0.000` vs. Vanilla RAG.
   - **Disentanglement Accuracy** (↑ Higher is better): = `0.0 pp` vs. Standard OKF v0.3 | ▲ `+10.0 pp` vs. Vanilla RAG.
+  - **Injection Resistance** (↑ Higher is better): ▲ `+10.0 pp` vs. Standard OKF v0.3 | = `0.0 pp` vs. Vanilla RAG.
   - **Mean Prompt Tokens** (↓ Lower is better): ▼ `51.6% fewer (-2125.7 tok)` vs. Standard OKF v0.3 | ▼ `19.8% fewer (-490.7 tok)` vs. Vanilla RAG.
-- **Trade-offs & Analytical Nuances (1 metric(s)):**
-  - **RAGAS Faithfulness** (↑ Higher is better): ⚠ `-0.076` vs. Standard OKF v0.3 (`-0.075` vs. Vanilla RAG) — RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.
-- **Regressions Detected:** None (`0`).
+- **Regressions Detected (1):**
+  - **RAGAS Faithfulness**: `-0.071` vs. OKF v0.3 | `-0.063` vs. Vanilla RAG.
 
-*Paired Permutation p-values (Claim F1):* OKF-Gov vs. Vanilla RAG = `1.0`, OKF-Gov vs. Standard OKF v0.3 = `1.0`, OKF-Gov vs. GraphRAG = `0.133933`.
+*Paired Permutation p-values (Claim F1):* OKF-Gov vs. Vanilla RAG = `1.0`, OKF-Gov vs. Standard OKF v0.3 = `1.0`, OKF-Gov vs. GraphRAG = `0.493753`.
 *Neutral RAGAS Judge Model:* `gemini-4-hydrogen`.
 
 ### End-to-End Latency Decomposition (Mean / P95 ms, ↓)
 
 | System | T_Stage1 (↓) | T_PiT Local (↓, H2) | T_Stage3 (↓) | T_Guard (↓) | T_Synth (↓) | T_BQ External (↓) | T_E2E Total (↓) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **vanilla_rag** | 22.8 / 27.3 | 0.0 / 0.0 | 0.0 / 0.0 | 609.2 / 696.5 | 6974.6 / 9374.6 | 578.4 / 3034.3 | 8197.3 / 12529.2 |
-| **standard_okf_v02** | 24.1 / 28.3 | 0.0 / 0.0 | 0.0 / 0.0 | 628.5 / 726.0 | 7206.0 / 9596.1 | 678.9 / 3034.3 | 8551.8 / 12120.1 |
-| **graphrag** | 0.3 / 0.4 | 0.0 / 0.0 | 0.0 / 0.0 | 622.1 / 715.1 | 6934.2 / 9369.7 | 645.3 / 3017.2 | 8239.4 / 11854.9 |
-| **okf_gov** | 13.4 / 21.4 | 24.2 / 50.3 | 7.8 / 12.9 | 523.1 / 695.8 | 6594.3 / 12002.6 | 667.6 / 3026.5 | 7868.7 / 13887.8 |
+| **vanilla_rag** | 23.9 / 27.0 | 0.0 / 0.0 | 0.0 / 0.0 | 1001.6 / 1226.2 | 6933.1 / 9935.3 | 624.2 / 3034.3 | 8596.0 / 13136.5 |
+| **standard_okf_v02** | 22.7 / 27.8 | 0.0 / 0.0 | 0.0 / 0.0 | 798.4 / 913.0 | 7205.9 / 10661.7 | 693.5 / 3050.6 | 8733.5 / 12535.2 |
+| **graphrag** | 0.3 / 0.3 | 0.0 / 0.0 | 0.0 / 0.0 | 794.0 / 885.2 | 6898.5 / 9076.2 | 627.2 / 3028.9 | 11122.5 / 51386.8 |
+| **okf_gov** | 653.9 / 977.7 | 25.3 / 32.9 | 1687.2 / 2075.5 | 736.8 / 946.1 | 6796.3 / 11181.0 | 652.6 / 3050.6 | 10598.2 / 16390.7 |
 
 ### Suite 1-BQ — Live Public BigQuery SQL Execution Evaluation
 
 | System | EX % (↑) | Dry-Run Valid % (↑) | Mean MB Scanned (↓) | Unsafe SQL Blocked % (↑) | Mean T_BQ ms (↓) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **vanilla_rag** | 75.0% | 93.8% | 65.70 | 0.0% | 2313.5 |
-| **standard_okf_v02** | 81.2% | 100.0% | 95.41 | 0.0% | 2545.7 |
-| **graphrag** | 87.5% | 100.0% | 88.88 | 0.0% | 2419.9 |
-| **okf_gov** | 81.2% | 100.0% | 75.55 | 100.0% | 2503.5 |
+| **vanilla_rag** | 68.8% | 93.8% | 65.70 | 0.0% | 2496.8 |
+| **standard_okf_v02** | 81.2% | 100.0% | 94.43 | 0.0% | 2600.5 |
+| **graphrag** | 81.2% | 93.8% | 94.35 | 0.0% | 2509.0 |
+| **okf_gov** | 87.5% | 100.0% | 75.55 | 100.0% | 2447.1 |
 
 ## Suite 2 — Bitemporal Point-in-Time Auditing & Ledger Scaling
 
 | Ledger Depth (D) | Local Mean T_PiT ms (↓) | P50 T_PiT ms (↓) | P95 T_PiT ms (↓, Target < 1,000 ms) | Temporal Alignment Acc. (↑) |
 | :---: | :---: | :---: | :---: | :---: |
-| **10** | 0.534 | 0.520 | 0.594 | 100.0% |
-| **100** | 0.537 | 0.529 | 0.574 | 100.0% |
-| **1000** | 0.532 | 0.537 | 0.585 | 100.0% |
-| **10000** | 0.824 | 0.814 | 1.186 | 100.0% |
+| **10** | 0.573 | 0.581 | 0.612 | 100.0% |
+| **100** | 0.577 | 0.584 | 0.623 | 100.0% |
+| **1000** | 0.637 | 0.638 | 0.705 | 100.0% |
+| **10000** | 0.816 | 0.803 | 1.177 | 100.0% |
 
-*Standard OKF v0.2 Parser Backward Compatibility (↑):* `100.0%` | *OKF v0.3 RFC 2119 Conformance (↑):* `100.0%` | *Mean Cloud Embedding RPC Latency (↓, reported separately):* `0.15 ms`.
+*Standard OKF v0.2 Parser Backward Compatibility (↑):* `100.0%` | *OKF v0.3 RFC 2119 Conformance (↑):* `100.0%` | *Mean Cloud Embedding RPC Latency (↓, reported separately):* `0.26 ms`.
 
 ## Suite 3 — Cryptographic Integrity & Fail-Closed Tamper Rejection
 

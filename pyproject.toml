@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "okf-gov"
-version = "0.4.0"
+version = "6.1.1"
 description = "OKF-Gov Alpha: Backward-compatible Open Knowledge Format (OKF v0.2) governance profile with append-only cryptographic sidecar ledger, O(1) bitemporal snapshots, three-stage deterministic retrieval, and fail-closed Bounded Autonomy."
 readme = "README.md"
 requires-python = ">=3.11"

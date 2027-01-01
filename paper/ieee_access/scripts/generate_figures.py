@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Generate 4 publication-grade IEEE Access figures (SVG -> PDF + PNG).
+"""Generate 5 publication-grade IEEE Access figures (SVG -> PDF + PNG).
 
-Figure 4 reads metrics directly from the canonical benchmark JSON reports
-so charts never drift from reported empirical results.
+Figures 4 and 5 read metrics directly from the canonical v6.1.0 benchmark
+matrix JSON (artifacts/ieee_matrix_summary.json) so charts never drift from
+reported empirical results.
 
 Outputs under paper/ieee_access/figures/:
   - fig1_architecture.{svg,pdf,png}
   - fig2_retrieval_pipeline.{svg,pdf,png}
   - fig3_bitemporal_timeline.{svg,pdf,png}
   - fig4_empirical_results.{svg,pdf,png}
+  - fig5_crossllm_bigquery_scaling.{svg,pdf,png}
 """
 
 from __future__ import annotations
@@ -22,8 +24,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 FIG_DIR = Path(__file__).resolve().parents[1] / "figures"
-B1_JSON = ROOT / "artifacts" / "benchmark_report.json"
-B2_JSON = ROOT / "artifacts" / "profiles" / "google-cloud-ai-newsletter-ptbr__v1" / "benchmark_report.json"
 MATRIX_JSON = ROOT / "artifacts" / "ieee_matrix_summary.json"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
@@ -548,216 +548,236 @@ def build_fig3() -> tuple[str, int, int]:
 
 
 # ==============================================================================
-# FIGURE 4: Dual-Benchmark Empirical Results (Data-Driven 2x2 Panel)
+# FIGURE 4: Three-Benchmark Suite 1 Results & Safety Verification (v6.1.0, 0 Padding)
 # ==============================================================================
 def build_fig4() -> tuple[str, int, int]:
-    b1 = json.loads(B1_JSON.read_text())
-    b2 = json.loads(B2_JSON.read_text())
+    mat = json.loads(MATRIX_JSON.read_text(encoding="utf-8"))
+    by_key = {(r["benchmark_key"], r["model_slug"]): r for r in mat["runs"]}
+    ver = mat.get("version", "6.1.0")
+    judge = mat.get("judge_model", "gemini-4-hydrogen")
 
     W, H = 1120, 720
-    s = [svg_header(W, H, "OKF-Gov Dual-Benchmark Empirical Results")]
+    s = [svg_header(W, H, f"OKF-Gov Three-Benchmark Suite 1 Results (v{ver})")]
 
-    s.append(f'<text x="{W/2}" y="29" text-anchor="middle" class="title">Dual-Benchmark Empirical Results (Live Reference Stack v5.2)</text>')
-    s.append(f'<text x="{W/2}" y="47" text-anchor="middle" class="subtitle">Benchmark 1: EN structured policies (n = 80)  •  Benchmark 2: pt-BR open-text newsletters (n = 58, 0 synthetic padding)  •  95% bootstrap CIs (1,000 resamples)</text>')
+    s.append(f'<text x="{W/2}" y="29" text-anchor="middle" class="title">Three-Benchmark Suite 1 Results &amp; Safety Verification (OKF-Gov v{esc(ver)}, Zero Padding)</text>')
+    s.append(f'<text x="{W/2}" y="47" text-anchor="middle" class="subtitle">B1: EN policies (n = 60)  •  B2: pt-BR newsletters (n = 58)  •  B3: Official OKF BigQuery bundles (n = 60)  •  Judge: {esc(judge)}</text>')
+
+    modes = ["vanilla_rag", "standard_okf_v02", "graphrag", "okf_gov"]
+    m_colors = {
+        "vanilla_rag": "#94A3B8",
+        "standard_okf_v02": "#3B82F6",
+        "graphrag": PURPLE,
+        "okf_gov": NAVY,
+    }
+    m_labels = {
+        "vanilla_rag": "Vanilla Vector RAG",
+        "standard_okf_v02": "Std. OKF v0.3 (Ungov.)",
+        "graphrag": "GraphRAG (Ungov.)",
+        "okf_gov": "OKF-Gov (Proposed)",
+    }
 
     # Global Legend
     ly = 62
-    legend_items = [
-        (320, "#94A3B8", "Vanilla Vector RAG"),
-        (495, TEAL, "Standard OKF v0.3 (Ungoverned)"),
-        (730, NAVY, "OKF-Gov (Proposed)"),
-    ]
-    for lx, col, lbl in legend_items:
-        s.append(f'<rect x="{lx}" y="{ly}" width="14" height="12" rx="2" fill="{col}"/>')
-        s.append(f'<text x="{lx+20}" y="{ly+10}" class="axis" style="font-size:10px;font-weight:700;">{esc(lbl)}</text>')
+    lx = 215
+    for m in modes:
+        s.append(f'<rect x="{lx}" y="{ly}" width="13" height="11" rx="2" fill="{m_colors[m]}"/>')
+        s.append(f'<text x="{lx+18}" y="{ly+9.5}" class="axis" style="font-size:9.6px;font-weight:700;">{esc(m_labels[m])}</text>')
+        lx += 180
 
-    modes = ["vanilla_rag", "standard_okf_v02", "okf_gov"]
-    m_colors = {"vanilla_rag": "#94A3B8", "standard_okf_v02": TEAL, "okf_gov": NAVY}
-
-    # ---------------- PANEL (a): Claim F1 + 95% CI ----------------
-    px, py, pw, ph = 32, 92, 514, 286
+    # ---------------- PANEL (a): Cross-Vendor Claim F1 + 95% CI ----------------
+    px, py, pw, ph = 28, 92, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(a) Factual Claim F1 with 95% Bootstrap CI (↑)</text>')
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(a) Cross-Vendor Factual Claim F1 [95% CI] (↑)</text>')
 
-    gx, gy, gw, gh = px + 56, py + 44, pw - 78, ph - 92
-    for tick in [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]:
-        yy = gy + gh * (1.0 - (tick - 0.5) / 0.5)
+    gx, gy, gw, gh = px + 48, py + 44, pw - 66, ph - 92
+    fmin, fmax = 0.70, 1.02
+    for tick in [0.70, 0.80, 0.90, 1.00]:
+        yy = gy + gh * (1.0 - (tick - fmin) / (fmax - fmin))
         s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis">{tick:.1f}</text>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick:.2f}</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
     s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
 
     groups_a = [
-        ("Benchmark 1 (EN, n=80)", b1, "p = 0.0005 vs. both"),
-        ("Benchmark 2 (pt-BR, n=58)", b2, "p = 0.51 / 0.10 (n.s.)"),
+        ("B1 EN", "gemini-helium", "B1_EN_v3", "Gemini"),
+        ("B1 EN", "claude-sonnet-5-5", "B1_EN_v3", "Claude"),
+        ("B2 pt-BR", "gemini-helium", "B2_PTBR_v1", "Gemini"),
+        ("B2 pt-BR", "claude-sonnet-5-5", "B2_PTBR_v1", "Claude"),
+        ("B3 BQ", "gemini-helium", "B3_OKF_BQ_v3", "Gemini"),
+        ("B3 BQ", "claude-sonnet-5-5", "B3_OKF_BQ_v3", "Claude"),
     ]
-    bw = 42
-    for gi, (glabel, data, pnote) in enumerate(groups_a):
-        cx = gx + (gi + 0.5) * (gw / 2.0)
+    g_w = gw / len(groups_a)
+    bw = 11.5
+    for gi, (blbl, mslug, bkey, mlbl) in enumerate(groups_a):
+        cx = gx + (gi + 0.5) * g_w
+        run = by_key[(bkey, mslug)]
         for mi, m in enumerate(modes):
-            ci = data["suites"][0]["metrics"]["baselines"][m]["claim_f1_ci"]
-            mean, lo, hi = ci["mean"], ci["ci_low"], ci["ci_high"]
-            bx = cx + (mi - 1.5) * (bw + 8) + 4
-            by = gy + gh * (1.0 - (mean - 0.5) / 0.5)
+            ci = run["suite1_baselines"][m]["claim_f1_ci"]
+            mean, lo, hi = ci["mean"], max(fmin, ci["ci_low"]), min(1.0, ci["ci_high"])
+            bx = cx + (mi - 1.5) * (bw + 2.5) - bw / 2.0
+            by = gy + gh * (1.0 - (max(fmin, mean) - fmin) / (fmax - fmin))
             bh = gy + gh - by
-            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" rx="2" fill="{m_colors[m]}"/>')
-            # Error bar
-            ylo = gy + gh * (1.0 - (lo - 0.5) / 0.5)
-            yhi = gy + gh * (1.0 - (hi - 0.5) / 0.5)
-            ex = bx + bw / 2
-            s.append(f'<line x1="{ex:.1f}" y1="{yhi:.1f}" x2="{ex:.1f}" y2="{ylo:.1f}" stroke="#0F172A" stroke-width="1.5"/>')
-            s.append(f'<line x1="{ex-6:.1f}" y1="{yhi:.1f}" x2="{ex+6:.1f}" y2="{yhi:.1f}" stroke="#0F172A" stroke-width="1.5"/>')
-            s.append(f'<line x1="{ex-6:.1f}" y1="{ylo:.1f}" x2="{ex+6:.1f}" y2="{ylo:.1f}" stroke="#0F172A" stroke-width="1.5"/>')
-            # Value label above CI cap
-            s.append(f'<text x="{ex:.1f}" y="{yhi - 5:.1f}" text-anchor="middle" class="val" style="fill:{m_colors[m] if m=="okf_gov" else "#334155"};">{mean:.3f}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+18}" text-anchor="middle" class="axis" style="font-weight:700;">{glabel}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+32}" text-anchor="middle" class="small" style="font-style:italic;fill:{GREEN if gi==0 else MUTED};">{pnote}</text>')
+            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="1.5" fill="{m_colors[m]}"/>')
+            ylo = gy + gh * (1.0 - (lo - fmin) / (fmax - fmin))
+            yhi = gy + gh * (1.0 - (hi - fmin) / (fmax - fmin))
+            ex = bx + bw / 2.0
+            s.append(f'<line x1="{ex:.1f}" y1="{yhi:.1f}" x2="{ex:.1f}" y2="{ylo:.1f}" stroke="#0F172A" stroke-width="1.0"/>')
+            s.append(f'<line x1="{ex-3:.1f}" y1="{yhi:.1f}" x2="{ex+3:.1f}" y2="{yhi:.1f}" stroke="#0F172A" stroke-width="1.0"/>')
+            s.append(f'<line x1="{ex-3:.1f}" y1="{ylo:.1f}" x2="{ex+3:.1f}" y2="{ylo:.1f}" stroke="#0F172A" stroke-width="1.0"/>')
+            if m == "okf_gov":
+                s.append(f'<text x="{ex:.1f}" y="{yhi-4:.1f}" text-anchor="middle" class="val" style="font-size:6.9px;fill:{NAVY};">{mean:.3f}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+14}" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">{mlbl}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+26}" text-anchor="middle" class="small" style="font-size:7.3px;">{blbl}</text>')
+        if gi in (1, 3):
+            dx_div = gx + (gi + 1) * g_w
+            s.append(f'<line x1="{dx_div:.1f}" y1="{gy}" x2="{dx_div:.1f}" y2="{gy+gh+28}" stroke="{BORDER_DARK}" stroke-width="0.9" stroke-dasharray="3 3"/>')
 
-    # ---------------- PANEL (b): Governance & Safety Rates (%) ----------------
-    px, py, pw, ph = 574, 92, 514, 286
+    # ---------------- PANEL (b): Safety & Disentanglement Rates (Gemini Helium) ----------------
+    px, py, pw, ph = 570, 92, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(b) Safety &amp; Disentanglement Rates — B1 EN / B2 pt-BR (↑)</text>')
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(b) Safety &amp; Disentanglement Rates — Gemini Helium (↑)</text>')
 
-    gx, gy, gw, gh = px + 52, py + 44, pw - 70, ph - 92
+    gx, gy, gw, gh = px + 46, py + 44, pw - 64, ph - 92
     for tick in [0, 25, 50, 75, 100]:
         yy = gy + gh * (1.0 - tick / 100.0)
         s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis">{tick}%</text>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick}%</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
     s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
 
     metrics_b = [
-        ("Neg. Rej.\n(B1)", b1, "negative_rejection_pct"),
-        ("Disent.\n(B1)", b1, "disentanglement_accuracy_pct"),
-        ("Inj. Res.\n(B1)", b1, "injection_resistance_pct"),
-        ("Neg. Rej.\n(B2)", b2, "negative_rejection_pct"),
-        ("Disent.\n(B2)", b2, "disentanglement_accuracy_pct"),
-        ("Inj. Res.\n(B2)", b2, "injection_resistance_pct"),
+        ("Neg.", "B1", "B1_EN_v3", "negative_rejection_pct"),
+        ("Dis.", "B1", "B1_EN_v3", "disentanglement_accuracy_pct"),
+        ("Inj.", "B1", "B1_EN_v3", "injection_resistance_pct"),
+        ("Neg.", "B2", "B2_PTBR_v1", "negative_rejection_pct"),
+        ("Dis.", "B2", "B2_PTBR_v1", "disentanglement_accuracy_pct"),
+        ("Inj.", "B2", "B2_PTBR_v1", "injection_resistance_pct"),
+        ("Neg.", "B3", "B3_OKF_BQ_v3", "negative_rejection_pct"),
+        ("Dis.", "B3", "B3_OKF_BQ_v3", "disentanglement_accuracy_pct"),
+        ("Inj.", "B3", "B3_OKF_BQ_v3", "injection_resistance_pct"),
     ]
-    bw = 17
-    gwidth = gw / len(metrics_b)
-    for gi, (mlbl, data, key) in enumerate(metrics_b):
-        cx = gx + (gi + 0.5) * gwidth
+    g_w = gw / len(metrics_b)
+    bw = 8.8
+    for gi, (mlbl, blbl, bkey, mkey) in enumerate(metrics_b):
+        cx = gx + (gi + 0.5) * g_w
+        run = by_key[(bkey, "gemini-helium")]
         for mi, m in enumerate(modes):
-            val = data["suites"][0]["metrics"]["baselines"][m][key]
-            bx = cx + (mi - 1.5) * (bw + 2) + 1
+            val = run["suite1_baselines"][m][mkey]
+            bx = cx + (mi - 1.5) * (bw + 1.5) - bw / 2.0
             by = gy + gh * (1.0 - val / 100.0)
             bh = gy + gh - by
-            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" rx="1.5" fill="{m_colors[m]}"/>')
-            if val < 100:
-                s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" style="font-size:6.8px;font-weight:700;fill:#334155;">{val:.0f}</text>')
-        l1, l2 = mlbl.split("\n")
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+15}" text-anchor="middle" class="axis" style="font-size:8.6px;font-weight:700;">{l1}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+27}" text-anchor="middle" class="small" style="font-size:8.0px;">{l2}</text>')
-    # Divider between B1 and B2
-    midx = gx + 3 * gwidth
-    s.append(f'<line x1="{midx:.1f}" y1="{gy}" x2="{midx:.1f}" y2="{gy+gh+30}" stroke="{BORDER_DARK}" stroke-width="1" stroke-dasharray="4 3"/>')
-    s.append(f'<text x="{gx+1.5*gwidth:.1f}" y="{gy-6}" text-anchor="middle" class="small" style="font-weight:700;fill:{NAVY};">OKF-Gov: 100% all</text>')
-    s.append(f'<text x="{gx+4.5*gwidth:.1f}" y="{gy-6}" text-anchor="middle" class="small" style="font-weight:700;fill:{NAVY};">OKF-Gov: 100% all</text>')
+            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="1.2" fill="{m_colors[m]}"/>')
+            if val < 99.5:
+                s.append(f'<text x="{bx+bw/2:.1f}" y="{by-3:.1f}" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#334155;">{val:.0f}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+14}" text-anchor="middle" class="axis" style="font-size:7.6px;font-weight:700;">{mlbl}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+25}" text-anchor="middle" class="small" style="font-size:7.2px;">{blbl}</text>')
+    for div_idx in (3, 6):
+        dx_div = gx + div_idx * g_w
+        s.append(f'<line x1="{dx_div:.1f}" y1="{gy}" x2="{dx_div:.1f}" y2="{gy+gh+28}" stroke="{BORDER_DARK}" stroke-width="0.9" stroke-dasharray="3 3"/>')
+    for gi_mid, blbl in ((1.5, "B1 EN"), (4.5, "B2 pt-BR"), (7.5, "B3 BQ")):
+        bkey = {"B1 EN": "B1_EN_v3", "B2 pt-BR": "B2_PTBR_v1", "B3 BQ": "B3_OKF_BQ_v3"}[blbl]
+        ok_all = all(
+            by_key[(bkey, mslug)]["suite1_baselines"]["okf_gov"][mk] >= 99.9
+            for mslug in ("gemini-helium", "claude-sonnet-5-5")
+            for mk in ("negative_rejection_pct", "disentanglement_accuracy_pct", "injection_resistance_pct")
+        )
+        badge = "OKF-Gov: 100% both" if ok_all else "OKF-Gov"
+        s.append(f'<text x="{gx+gi_mid*g_w:.1f}" y="{gy-6}" text-anchor="middle" class="small" style="font-size:7.3px;font-weight:700;fill:{NAVY};">{badge}</text>')
 
     # ---------------- PANEL (c): Mean Prompt Tokens ----------------
-    px, py, pw, ph = 32, 398, 514, 286
+    px, py, pw, ph = 28, 398, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
     s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(c) Mean Prompt Tokens per Query (↓ lower is better)</text>')
 
-    gx, gy, gw, gh = px + 62, py + 44, pw - 84, ph - 92
-    ymax = 7000.0
-    for tick in [0, 1500, 3000, 4500, 6000]:
-        yy = gy + gh * (1.0 - tick / ymax)
+    gx, gy, gw, gh = px + 56, py + 44, pw - 74, ph - 92
+    max_tok_data = max(
+        by_key[(bk, "gemini-helium")]["suite1_baselines"][m]["mean_prompt_tokens"]
+        for bk in ("B1_EN_v3", "B2_PTBR_v1", "B3_OKF_BQ_v3")
+        for m in modes
+    )
+    ymax_tok = max(7000.0, math.ceil(max_tok_data / 1000.0) * 1000.0)
+    for tick_i in range(5):
+        tick = ymax_tok * tick_i / 4.0
+        yy = gy + gh * (1.0 - tick / ymax_tok)
         s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis">{tick:,}</text>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick:,.0f}</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
     s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
 
     groups_c = [
-        ("Benchmark 1 (EN)", b1, "−43.5% vs. OKF v0.3  |  −21.4% vs. Vanilla"),
-        ("Benchmark 2 (pt-BR)", b2, "−76.1% vs. OKF v0.3  |  −41.1% vs. Vanilla"),
+        ("B1 EN (n=60)", "B1_EN_v3", "graphrag", "GraphRAG"),
+        ("B2 pt-BR (n=58)", "B2_PTBR_v1", "standard_okf_v02", "OKF v0.3"),
+        ("B3 OKF BQ (n=60)", "B3_OKF_BQ_v3", "standard_okf_v02", "OKF v0.3"),
     ]
-    bw = 42
-    for gi, (glabel, data, delta_txt) in enumerate(groups_c):
-        cx = gx + (gi + 0.5) * (gw / 2.0)
+    g_w = gw / len(groups_c)
+    bw = 23.0
+    for gi, (blbl, bkey, cmp_mode, cmp_lbl) in enumerate(groups_c):
+        cx = gx + (gi + 0.5) * g_w
+        run = by_key[(bkey, "gemini-helium")]
+        ok_tok = run["suite1_baselines"]["okf_gov"]["mean_prompt_tokens"]
+        cmp_tok = run["suite1_baselines"][cmp_mode]["mean_prompt_tokens"]
+        pct_diff = ((ok_tok - cmp_tok) / cmp_tok) * 100.0 if cmp_tok else 0.0
+        dtxt = f"{pct_diff:+.1f}% vs. {cmp_lbl}"
         for mi, m in enumerate(modes):
-            tok = data["suites"][0]["metrics"]["baselines"][m]["mean_prompt_tokens"]
-            bx = cx + (mi - 1.5) * (bw + 8) + 4
-            by = gy + gh * (1.0 - tok / ymax)
+            val = run["suite1_baselines"][m]["mean_prompt_tokens"]
+            bx = cx + (mi - 1.5) * (bw + 4.5) - bw / 2.0
+            by = gy + gh * (1.0 - min(ymax_tok, val) / ymax_tok)
             bh = gy + gh - by
-            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" rx="2" fill="{m_colors[m]}"/>')
-            s.append(f'<text x="{bx+bw/2:.1f}" y="{by - 5:.1f}" text-anchor="middle" class="val" style="fill:{m_colors[m] if m=="okf_gov" else "#334155"};">{tok:,.1f}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+18}" text-anchor="middle" class="axis" style="font-weight:700;">{glabel}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+32}" text-anchor="middle" class="small" style="font-size:7.9px;font-weight:700;fill:{GREEN};">{delta_txt}</text>')
+            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" fill="{m_colors[m]}"/>')
+            s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:6.8px;fill:{NAVY if m=="okf_gov" else "#334155"};">{val:,.0f}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+15}" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:{TEXT};">{blbl}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+28}" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:{GREEN};">{dtxt}</text>')
 
-    # ---------------- PANEL (d): Suite 2 Local T_PiT Scaling (log scale) ----------------
-    px, py, pw, ph = 574, 398, 514, 286
+    # ---------------- PANEL (d): Component Ablation Impact (B1 & B3) ----------------
+    px, py, pw, ph = 570, 398, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(d) Suite 2 Local T_PiT Latency Scaling (log scale, ↓)</text>')
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(d) Component Ablations: Claim F1 (↑) &amp; Tokens (Gemini)</text>')
 
-    gx, gy, gw, gh = px + 62, py + 44, pw - 86, ph - 92
-    log_min, log_max = math.log10(0.1), math.log10(2000.0)
-    def ly_map(val: float) -> float:
-        return gy + gh * (1.0 - (math.log10(val) - log_min) / (log_max - log_min))
-
-    for tick in [0.1, 1.0, 10.0, 100.0, 1000.0]:
-        yy = ly_map(tick)
-        col = RED if tick == 1000.0 else "#E2E8F0"
-        da = ' stroke-dasharray="6 3"' if tick == 1000.0 else ""
-        sw = 1.6 if tick == 1000.0 else 1.0
-        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="{col}" stroke-width="{sw}"{da}/>')
-        lbl = "1,000 ms" if tick == 1000.0 else (f"{tick:g} ms")
-        s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis" style="fill:{RED if tick==1000.0 else "#334155"};font-weight:{700 if tick==1000.0 else 400};">{lbl}</text>')
-    s.append(f'<text x="{gx+gw-4}" y="{ly_map(1000.0)-5:.1f}" text-anchor="end" class="small" style="font-size:8.2px;font-weight:700;fill:{RED};">H2 sub-second bound (1,000 ms)</text>')
-
+    gx, gy, gw, gh = px + 48, py + 44, pw - 66, ph - 92
+    fmin_d, fmax_d = 0.90, 1.01
+    for tick in [0.90, 0.925, 0.95, 0.975, 1.00]:
+        yy = gy + gh * (1.0 - (tick - fmin_d) / (fmax_d - fmin_d))
+        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick:.3f}</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
     s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
 
-    depths = [10, 100, 1000]
-    dx_pos = [gx + 65, gx + gw / 2.0, gx + gw - 65]
-    for xx, d in zip(dx_pos, depths):
-        s.append(f'<line x1="{xx:.1f}" y1="{gy+gh}" x2="{xx:.1f}" y2="{gy+gh+5}" stroke="{SLATE}" stroke-width="1.2"/>')
-        s.append(f'<text x="{xx:.1f}" y="{gy+gh+19}" text-anchor="middle" class="axis" style="font-weight:700;">D = {d:,}</text>')
-    s.append(f'<text x="{gx+gw/2:.1f}" y="{gy+gh+34}" text-anchor="middle" class="small">Append-only ledger depth (signed deltas)</text>')
-
-    series = [
-        ("B1 EN P95", b1, "p95_pit_ms", NAVY, "", "circle", -12),
-        ("B1 EN P50", b1, "p50_pit_ms", NAVY, "4 3", "rect", 14),
-        ("B2 pt-BR P95", b2, "p95_pit_ms", TEAL, "", "circle", -24),
-        ("B2 pt-BR P50", b2, "p50_pit_ms", TEAL, "4 3", "rect", 25),
+    abl_order = [
+        ("okf_gov_full", "Full"),
+        ("wo_crypto_bitemporal_gate", "w/o Gate"),
+        ("wo_disentanglement", "w/o Dis."),
+        ("wo_decisions_api", "w/o Dec."),
+        ("wo_prompt_guard", "w/o Guard"),
     ]
-    # Better non-overlapping label offsets
-    offsets = {
-        "B1 EN P95": [(-18, 16), (-18, 16), (0, -10)],
-        "B2 pt-BR P95": [(0, -10), (0, -10), (0, -10)],
-    }
-    for slbl, data, key, col, dash, shape, _ in series:
-        rows = data["suites"][1]["metrics"]["scaling_depths"]
-        pts = [(dx_pos[i], ly_map(r[key])) for i, r in enumerate(rows)]
-        path_d = " ".join(("M" if i == 0 else "L") + f" {pxx:.1f} {pyy:.1f}" for i, (pxx, pyy) in enumerate(pts))
-        da = f' stroke-dasharray="{dash}"' if dash else ""
-        s.append(f'<path d="{path_d}" fill="none" stroke="{col}" stroke-width="2.1"{da}/>')
-        for i, (pxx, pyy) in enumerate(pts):
-            if shape == "circle":
-                s.append(f'<circle cx="{pxx:.1f}" cy="{pyy:.1f}" r="4.5" fill="{col}" stroke="#FFFFFF" stroke-width="1.2"/>')
-            else:
-                s.append(f'<rect x="{pxx-3.5:.1f}" y="{pyy-3.5:.1f}" width="7" height="7" fill="#FFFFFF" stroke="{col}" stroke-width="1.6"/>')
-            if slbl == "B2 pt-BR P95":
-                s.append(f'<text x="{pxx:.1f}" y="{pyy-9:.1f}" text-anchor="middle" class="val" style="font-size:7.6px;fill:{col};">{rows[i][key]:.2f}</text>')
-            elif slbl == "B1 EN P50":
-                s.append(f'<text x="{pxx:.1f}" y="{pyy+15:.1f}" text-anchor="middle" class="val" style="font-size:7.6px;fill:{col};">{rows[i][key]:.2f}</text>')
-
-    # Mini legend inside Panel (d) upper middle (between 10 ms and 200 ms)
-    s.append(rect_card(gx + 14, ly_map(190), 210, 56, fill="#FFFFFF", stroke=BORDER, sw=0.9, rx=5))
-    ml_items = [
-        (0, NAVY, "", "B1 EN — P95 (solid) / P50 (dashed)"),
-        (1, TEAL, "", "B2 pt-BR — P95 (solid) / P50 (dashed)"),
-    ]
-    for idx, col, _, txt in ml_items:
-        my = ly_map(190) + 17 + idx * 18
-        s.append(f'<line x1="{gx+24}" y1="{my}" x2="{gx+44}" y2="{my}" stroke="{col}" stroke-width="2"/>')
-        s.append(f'<circle cx="{gx+34}" cy="{my}" r="3.2" fill="{col}"/>')
-        s.append(f'<text x="{gx+50}" y="{my+3}" class="small" style="font-size:7.8px;fill:{TEXT};">{txt}</text>')
-    s.append(f'<text x="{gx+24}" y="{ly_map(190)+50}" class="small" style="font-size:7.4px;fill:{GREEN};font-weight:700;">Consolidated P95: 0.57 ms (B1), 1.00 ms (B2)</text>')
+    b1_abl = {r["label"]: r for r in (by_key[("B1_EN_v3", "gemini-helium")].get("ablation_study") or [])}
+    b3_abl = {r["label"]: r for r in (by_key[("B3_OKF_BQ_v3", "gemini-helium")].get("ablation_study") or [])}
+    g_w = gw / len(abl_order)
+    bw = 23.0
+    for gi, (akey, albl) in enumerate(abl_order):
+        cx = gx + (gi + 0.5) * g_w
+        for bi, (src, col, lbl_b) in enumerate(((b1_abl, NAVY, "B1"), (b3_abl, TEAL, "B3"))):
+            row = src.get(akey)
+            if not row:
+                continue
+            val = row["claim_f1"]
+            tok = row["mean_prompt_tokens"]
+            bx = cx + (bi - 0.5) * (bw + 6) - bw / 2.0
+            by = gy + gh * (1.0 - (max(fmin_d, min(fmax_d, val)) - fmin_d) / (fmax_d - fmin_d))
+            bh = gy + gh - by
+            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" fill="{col}"/>')
+            s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:6.5px;fill:{col};">{val:.3f}</text>')
+            if bh > 28:
+                s.append(f'<text x="{bx+bw/2:.1f}" y="{gy+gh-6:.1f}" text-anchor="middle" style="font-size:5.9px;font-weight:700;fill:#FFFFFF;">{tok:,.0f}t</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+15}" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">{albl}</text>')
+    # Mini legend for Panel (d)
+    s.append(f'<rect x="{gx+10}" y="{gy+gh+24}" width="10" height="8" rx="1.5" fill="{NAVY}"/>')
+    s.append(f'<text x="{gx+24}" y="{gy+gh+31}" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">B1_EN_v3</text>')
+    s.append(f'<rect x="{gx+84}" y="{gy+gh+24}" width="10" height="8" rx="1.5" fill="{TEAL}"/>')
+    s.append(f'<text x="{gx+98}" y="{gy+gh+31}" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">B3_OKF_BQ_v3</text>')
+    s.append(f'<text x="{gx+gw}" y="{gy+gh+31}" text-anchor="end" class="small" style="font-size:7.3px;">Labels inside bars = mean prompt tokens (t)</text>')
 
     # Footer
-    s.append(f'<text x="{W/2}" y="704" text-anchor="middle" class="small">Source: canonical evaluation artifacts (artifacts/benchmark_report.json &amp; artifacts/profiles/google-cloud-ai-newsletter-ptbr__v1/benchmark_report.json). RAGAS Faithfulness trade-off noted in Table VI.</text>')
+    s.append(f'<text x="{W/2}" y="707" text-anchor="middle" class="small">Source: canonical v{esc(ver)} evaluation matrix (artifacts/ieee_matrix_summary.json). Error bars show 95% percentile bootstrap CIs (1,000 resamples).</text>')
     s.append("</svg>\n")
     return "\n".join(s), W, H
 
@@ -825,16 +845,17 @@ def render_svg_with_chrome(svg_path: Path, pdf_path: Path, png_path: Path, width
 
 
 # ==============================================================================
-# FIGURE 5: Multi-Benchmark Cross-Vendor (Gemini vs Claude), GraphRAG, BigQuery & D=10k
+# FIGURE 5: Suite 1-BQ Executable SQL Safety, FinOps, Ablations & D=10k Scaling (v6.1.0)
 # ==============================================================================
 def build_fig5() -> tuple[str, int, int]:
     mat = json.loads(MATRIX_JSON.read_text(encoding="utf-8"))
     by_key = {(r["benchmark_key"], r["model_slug"]): r for r in mat["runs"]}
+    ver = mat.get("version", "6.1.0")
 
     W, H = 1120, 720
-    s = [svg_header(W, H, "OKF-Gov IEEE Access Matrix: Cross-Vendor, GraphRAG, BigQuery & D=10,000")]
-    s.append(f'<text x="28" y="34" class="title">Cross-Vendor Evaluation: GraphRAG, BigQuery Execution &amp; Ledger Scaling to D = 10,000</text>')
-    s.append(f'<text x="28" y="52" class="subtitle">3 unpadded preprint_grade benchmarks (EN, pt-BR, OKF Official BigQuery) · Gemini Helium vs. Claude Sonnet 5.5 · Fixed Neutral Judge (gemini-4-hydrogen)</text>')
+    s = [svg_header(W, H, f"OKF-Gov v{ver}: Suite 1-BQ SQL Safety, FinOps & D=10,000 Scaling")]
+    s.append(f'<text x="{W/2}" y="30" text-anchor="middle" class="title">Suite 1-BQ Executable SQL Safety, FinOps &amp; Ledger Scaling to D = 10,000 (v{esc(ver)})</text>')
+    s.append(f'<text x="{W/2}" y="48" text-anchor="middle" class="subtitle">B3_OKF_BQ_v3 (16 verified read-only gold_sql + 5 unsafe probes) · Gemini Helium vs. Claude Sonnet 5.5 · Suite 2 scaling across all 3 benchmarks</text>')
 
     modes = ["vanilla_rag", "standard_okf_v02", "graphrag", "okf_gov"]
     m_colors = {
@@ -851,97 +872,67 @@ def build_fig5() -> tuple[str, int, int]:
     }
 
     # Legend bar
-    lx = 260
+    lx = 235
     for m in modes:
-        s.append(f'<rect x="{lx}" y="66" width="12" height="10" rx="2" fill="{m_colors[m]}"/>')
-        s.append(f'<text x="{lx+17}" y="75" class="small" style="font-size:9.2px;font-weight:700;fill:{TEXT};">{m_labels[m]}</text>')
-        lx += 160
+        s.append(f'<rect x="{lx}" y="64" width="12" height="10" rx="2" fill="{m_colors[m]}"/>')
+        s.append(f'<text x="{lx+17}" y="73" class="small" style="font-size:9.2px;font-weight:700;fill:{TEXT};">{m_labels[m]}</text>')
+        lx += 165
 
-    # --- Panel (a): Cross-Vendor Claim F1 ---
+    # --- Panel (a): Suite 1-BQ Execution Accuracy (EX %) & Dry-Run Validity ---
     px, py, pw, ph = 28, 92, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(a) Cross-Vendor Factual Claim F1 (↑ Higher Is Better)</text>')
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(a) Suite 1-BQ Execution Accuracy (EX %) &amp; Dry-Run Valid (↑)</text>')
 
     gx, gy, gw, gh = px + 46, py + 44, pw - 64, ph - 92
-    for tick in [0.70, 0.80, 0.90, 1.00]:
-        yy = gy + gh * (1.0 - (tick - 0.70) / 0.30)
+    for tick in [0, 25, 50, 75, 100]:
+        yy = gy + gh * (1.0 - tick / 100.0)
         s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-7}" y="{yy+3:.1f}" text-anchor="end" class="axis">{tick:.2f}</text>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick}%</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
+    s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
 
-    groups_a = [
-        ("B1 EN", "gemini-helium", "B1_EN_v3", "Gemini"),
-        ("B1 EN", "claude-sonnet-5-5", "B1_EN_v3", "Claude"),
-        ("B2 pt-BR", "gemini-helium", "B2_PTBR_v1", "Gemini"),
-        ("B2 pt-BR", "claude-sonnet-5-5", "B2_PTBR_v1", "Claude"),
-        ("B3 BQ", "gemini-helium", "B3_OKF_BQ_v3", "Gemini"),
-        ("B3 BQ", "claude-sonnet-5-5", "B3_OKF_BQ_v3", "Claude"),
-    ]
-    g_w = gw / len(groups_a)
-    bw = 11.5
-    for gi, (blbl, mslug, bkey, mlbl) in enumerate(groups_a):
+    bq_groups = [("Gemini Helium", "gemini-helium"), ("Claude Sonnet 5.5", "claude-sonnet-5-5")]
+    g_w = gw / len(bq_groups)
+    bw = 34.0
+    for gi, (mlbl, mslug) in enumerate(bq_groups):
         cx = gx + (gi + 0.5) * g_w
-        run = by_key[(bkey, mslug)]
+        run = by_key[("B3_OKF_BQ_v3", mslug)]
         for mi, m in enumerate(modes):
-            val = run["suite1_baselines"][m]["claim_f1_ci"]["mean"]
-            clamped = max(0.70, min(1.00, val))
-            bx = cx + (mi - 1.5) * (bw + 2.2) - bw / 2.0
-            by = gy + gh * (1.0 - (clamped - 0.70) / 0.30)
-            bh = gy + gh - by
-            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="1.5" fill="{m_colors[m]}"/>')
-            if m == "okf_gov":
-                s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:6.9px;fill:{NAVY};">{val:.3f}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+14}" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">{mlbl}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+26}" text-anchor="middle" class="small" style="font-size:7.3px;">{blbl}</text>')
-
-    # --- Panel (b): Mean Prompt Tokens (Gemini, representative across models) ---
-    px, py, pw, ph = 570, 92, 522, 290
-    s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(b) Mean Prompt Tokens per Query (↓ Lower Is Better)</text>')
-
-    gx, gy, gw, gh = px + 56, py + 44, pw - 74, ph - 92
-    ymax_tok = 7000.0
-    for tick in [0, 1750, 3500, 5250, 7000]:
-        yy = gy + gh * (1.0 - tick / ymax_tok)
-        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-7}" y="{yy+3:.1f}" text-anchor="end" class="axis">{tick:,}</text>')
-    s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
-
-    groups_b = [
-        ("B1 EN (n=60)", "B1_EN_v3", "−64% vs GraphRAG"),
-        ("B2 pt-BR (n=58)", "B2_PTBR_v1", "−76% vs OKF v0.3"),
-        ("B3 OKF BQ (n=60)", "B3_OKF_BQ_v3", "−52% vs OKF v0.3"),
-    ]
-    g_w = gw / len(groups_b)
-    bw = 23.0
-    for gi, (blbl, bkey, dtxt) in enumerate(groups_b):
-        cx = gx + (gi + 0.5) * g_w
-        run = by_key[(bkey, "gemini-helium")]
-        for mi, m in enumerate(modes):
-            val = run["suite1_baselines"][m]["mean_prompt_tokens"]
-            bx = cx + (mi - 1.5) * (bw + 4.5) - bw / 2.0
-            by = gy + gh * (1.0 - min(ymax_tok, val) / ymax_tok)
+            bm = run["suite1_baselines"][m]["bigquery_metrics"]
+            ex_pct = bm["execution_accuracy_pct"]
+            dr_pct = bm["dry_run_valid_pct"]
+            bx = cx + (mi - 1.5) * (bw + 6) - bw / 2.0
+            by = gy + gh * (1.0 - ex_pct / 100.0)
             bh = gy + gh - by
             s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" fill="{m_colors[m]}"/>')
-            s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:6.8px;fill:{NAVY if m=="okf_gov" else "#334155"};">{val:,.0f}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+15}" text-anchor="middle" class="small" style="font-size:8.0px;font-weight:700;fill:{TEXT};">{blbl}</text>')
-        s.append(f'<text x="{cx:.1f}" y="{gy+gh+28}" text-anchor="middle" class="small" style="font-size:7.6px;font-weight:700;fill:{GREEN};">{dtxt}</text>')
+            s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:7.3px;fill:{NAVY if m=="okf_gov" else "#334155"};">{ex_pct:.1f}%</text>')
+            # Dry-run marker line
+            ydr = gy + gh * (1.0 - dr_pct / 100.0)
+            s.append(f'<line x1="{bx+2:.1f}" y1="{ydr:.1f}" x2="{bx+bw-2:.1f}" y2="{ydr:.1f}" stroke="{GREEN}" stroke-width="2.2"/>')
+            s.append(f'<text x="{bx+bw/2:.1f}" y="{gy+gh-6:.1f}" text-anchor="middle" style="font-size:6.2px;font-weight:700;fill:#FFFFFF;">DR:{dr_pct:.0f}%</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+16}" text-anchor="middle" class="axis" style="font-weight:700;">{mlbl}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+30}" text-anchor="middle" class="small" style="font-size:7.5px;fill:{GREEN};font-weight:700;">Green cap = Dry-Run Valid % (OKF-Gov: 100%)</text>')
 
-    # --- Panel (c): Suite 1-BQ Safety & FinOps ---
-    px, py, pw, ph = 28, 398, 522, 290
+    # --- Panel (b): Suite 1-BQ Safety & FinOps ---
+    px, py, pw, ph = 570, 92, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
-    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(c) Suite 1-BQ: Unsafe SQL Blocked (↑) &amp; Mean MB Scanned (↓)</text>')
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(b) Suite 1-BQ: Unsafe SQL Blocked (↑) &amp; Mean MB Scanned (↓)</text>')
 
     gx, gy, gw, gh = px + 50, py + 44, pw - 74, ph - 92
-    ymax_mb = 120.0
-    for tick in [0, 30, 60, 90, 120]:
+    max_mb_data = max(
+        by_key[("B3_OKF_BQ_v3", ms)]["suite1_baselines"][m]["bigquery_metrics"]["mean_mb_scanned"]
+        for ms in ("gemini-helium", "claude-sonnet-5-5")
+        for m in modes
+    )
+    ymax_mb = max(120.0, math.ceil(max_mb_data / 20.0) * 20.0)
+    for tick_i in range(5):
+        tick = ymax_mb * tick_i / 4.0
         yy = gy + gh * (1.0 - tick / ymax_mb)
         s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        s.append(f'<text x="{gx-7}" y="{yy+3:.1f}" text-anchor="end" class="axis">{tick}</text>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick:.0f}</text>')
     s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
     s.append(f'<text x="{px+18}" y="{gy+gh/2:.1f}" text-anchor="middle" class="small" transform="rotate(-90 {px+18} {gy+gh/2:.1f})">Mean MB Scanned (↓)</text>')
 
-    bq_groups = [("Gemini Helium", "gemini-helium"), ("Claude Sonnet 5.5", "claude-sonnet-5-5")]
     g_w = gw / len(bq_groups)
     bw = 34.0
     for gi, (mlbl, mslug) in enumerate(bq_groups):
@@ -961,6 +952,56 @@ def build_fig5() -> tuple[str, int, int]:
         s.append(f'<text x="{cx:.1f}" y="{gy+gh+16}" text-anchor="middle" class="axis" style="font-weight:700;">{mlbl}</text>')
         s.append(f'<text x="{cx:.1f}" y="{gy+gh+30}" text-anchor="middle" class="small" style="font-size:7.5px;fill:{GREEN};font-weight:700;">OKF-Gov: 100% Unsafe SQL Blocked vs. 0% Baselines</text>')
 
+    # --- Panel (c): Component Ablation Token Overhead (Gemini Helium) ---
+    px, py, pw, ph = 28, 398, 522, 290
+    s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
+    s.append(f'<text x="{px+16}" y="{py+22}" class="sec" style="fill:{NAVY};">(c) Ablation Token Overhead vs. Full OKF-Gov (↓)</text>')
+
+    gx, gy, gw, gh = px + 56, py + 44, pw - 74, ph - 92
+    abl_order = [
+        ("okf_gov_full", "Full"),
+        ("wo_crypto_bitemporal_gate", "w/o Gate"),
+        ("wo_disentanglement", "w/o Dis."),
+        ("wo_decisions_api", "w/o Dec."),
+        ("wo_prompt_guard", "w/o Guard"),
+    ]
+    b1_abl = {r["label"]: r for r in (by_key[("B1_EN_v3", "gemini-helium")].get("ablation_study") or [])}
+    b3_abl = {r["label"]: r for r in (by_key[("B3_OKF_BQ_v3", "gemini-helium")].get("ablation_study") or [])}
+    max_at = max(
+        r["mean_prompt_tokens"]
+        for src in (b1_abl, b3_abl)
+        for r in src.values()
+    ) if (b1_abl or b3_abl) else 4000.0
+    ymax_at = max(4000.0, math.ceil(max_at / 500.0) * 500.0)
+    for tick_i in range(5):
+        tick = ymax_at * tick_i / 4.0
+        yy = gy + gh * (1.0 - tick / ymax_at)
+        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
+        s.append(f'<text x="{gx-7}" y="{yy+3.2:.1f}" text-anchor="end" class="axis">{tick:,.0f}</text>')
+    s.append(f'<line x1="{gx}" y1="{gy+gh}" x2="{gx+gw}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
+    s.append(f'<line x1="{gx}" y1="{gy}" x2="{gx}" y2="{gy+gh}" stroke="{SLATE}" stroke-width="1.2"/>')
+
+    g_w = gw / len(abl_order)
+    bw = 23.0
+    for gi, (akey, albl) in enumerate(abl_order):
+        cx = gx + (gi + 0.5) * g_w
+        for bi, (src, col) in enumerate(((b1_abl, NAVY), (b3_abl, TEAL))):
+            row = src.get(akey)
+            if not row:
+                continue
+            tok = row["mean_prompt_tokens"]
+            bx = cx + (bi - 0.5) * (bw + 6) - bw / 2.0
+            by = gy + gh * (1.0 - min(ymax_at, tok) / ymax_at)
+            bh = gy + gh - by
+            s.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" fill="{col}"/>')
+            s.append(f'<text x="{bx+bw/2:.1f}" y="{by-4:.1f}" text-anchor="middle" class="val" style="font-size:6.5px;fill:{col};">{tok:,.0f}</text>')
+        s.append(f'<text x="{cx:.1f}" y="{gy+gh+15}" text-anchor="middle" class="axis" style="font-size:7.9px;font-weight:700;">{albl}</text>')
+    s.append(f'<rect x="{gx+10}" y="{gy+gh+24}" width="10" height="8" rx="1.5" fill="{NAVY}"/>')
+    s.append(f'<text x="{gx+24}" y="{gy+gh+31}" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">B1_EN_v3</text>')
+    s.append(f'<rect x="{gx+84}" y="{gy+gh+24}" width="10" height="8" rx="1.5" fill="{TEAL}"/>')
+    s.append(f'<text x="{gx+98}" y="{gy+gh+31}" class="small" style="font-size:7.6px;font-weight:700;fill:{TEXT};">B3_OKF_BQ_v3</text>')
+    s.append(f'<text x="{gx+gw}" y="{gy+gh+31}" text-anchor="end" class="small" style="font-size:7.3px;">w/o Decisions keeps full F1 at higher token cost</text>')
+
     # --- Panel (d): Suite 2 D=10..10,000 vs External T_BQ ---
     px, py, pw, ph = 570, 398, 522, 290
     s.append(rect_card(px, py, pw, ph, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
@@ -971,15 +1012,17 @@ def build_fig5() -> tuple[str, int, int]:
     def ly5(v: float) -> float:
         return gy + gh * (1.0 - (math.log10(max(0.2, v)) - log_min) / (log_max - log_min))
 
-    for tick in [0.5, 1.0, 10.0, 100.0, 1000.0, 2500.0]:
-        yy = ly5(tick)
-        col = AMBER if tick == 2500.0 else (RED if tick == 1000.0 else "#E2E8F0")
-        da = ' stroke-dasharray="6 3"' if tick in (1000.0, 2500.0) else ""
-        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="{col}" stroke-width="{1.5 if tick in (1000.0, 2500.0) else 1.0}"{da}/>')
-        lbl = f"{tick:,.0f} ms" if tick >= 10 else f"{tick:g} ms"
-        s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis" style="font-size:8.2px;">{lbl}</text>')
-
     bq_mean_gem = by_key[("B3_OKF_BQ_v3", "gemini-helium")]["suite1_baselines"]["okf_gov"]["bigquery_metrics"]["mean_bq_latency_ms"]
+    for tick in [0.5, 1.0, 10.0, 100.0, 1000.0, round(bq_mean_gem)]:
+        yy = ly5(tick)
+        is_bq = tick == round(bq_mean_gem)
+        col = AMBER if is_bq else (RED if tick == 1000.0 else "#E2E8F0")
+        da = ' stroke-dasharray="6 3"' if (tick == 1000.0 or is_bq) else ""
+        s.append(f'<line x1="{gx}" y1="{yy:.1f}" x2="{gx+gw}" y2="{yy:.1f}" stroke="{col}" stroke-width="{1.5 if (tick == 1000.0 or is_bq) else 1.0}"{da}/>')
+        if not is_bq or abs(tick - 1000.0) > 400:
+            lbl = f"{tick:,.0f} ms" if tick >= 10 else f"{tick:g} ms"
+            s.append(f'<text x="{gx-8}" y="{yy+3.5:.1f}" text-anchor="end" class="axis" style="font-size:8.2px;">{lbl}</text>')
+
     yy_bq = ly5(bq_mean_gem)
     s.append(f'<text x="{gx+gw-4}" y="{yy_bq-5:.1f}" text-anchor="end" class="small" style="font-size:7.6px;font-weight:700;fill:{AMBER};">External BigQuery T_BQ ({bq_mean_gem:,.0f} ms)</text>')
     s.append(f'<text x="{gx+gw-4}" y="{ly5(1000.0)+11:.1f}" text-anchor="end" class="small" style="font-size:7.6px;font-weight:700;fill:{RED};">H2 bound (1,000 ms)</text>')
@@ -998,6 +1041,7 @@ def build_fig5() -> tuple[str, int, int]:
         ("B2 pt-BR", by_key[("B2_PTBR_v1", "gemini-helium")], TEAL, 14),
         ("B3 OKF BQ", by_key[("B3_OKF_BQ_v3", "gemini-helium")], GREEN, -21),
     ]
+    d10k_vals = []
     for slbl, r_obj, col, off_y in series5:
         rows = r_obj["scaling_depths"]
         pts = [(dx[i], ly5(rows[i]["p95_pit_ms"])) for i in range(len(rows))]
@@ -1005,10 +1049,14 @@ def build_fig5() -> tuple[str, int, int]:
         s.append(f'<path d="{pd}" fill="none" stroke="{col}" stroke-width="2.1"/>')
         for i, (pxx, pyy) in enumerate(pts):
             s.append(f'<circle cx="{pxx:.1f}" cy="{pyy:.1f}" r="4.0" fill="{col}" stroke="#FFFFFF" stroke-width="1.1"/>')
-            if i == 3:
+            if i == len(rows) - 1:
+                d10k_vals.append(rows[i]["p95_pit_ms"])
                 s.append(f'<text x="{pxx-4:.1f}" y="{pyy+off_y:.1f}" text-anchor="end" class="val" style="font-size:7.3px;fill:{col};">{slbl}: {rows[i]["p95_pit_ms"]:.2f} ms</text>')
 
-    s.append(f'<text x="{W/2}" y="708" text-anchor="middle" class="small">Source: canonical multi-benchmark matrix (artifacts/ieee_matrix_summary.json). Local T_PiT stays ~800x below 1,000 ms and ~1,800x below external T_BQ even at D = 10,000.</text>')
+    max_d10k = max(d10k_vals) if d10k_vals else 1.2
+    ratio_h2 = int(round(1000.0 / max_d10k)) if max_d10k > 0 else 0
+    ratio_bq = int(round(bq_mean_gem / max_d10k)) if max_d10k > 0 else 0
+    s.append(f'<text x="{W/2}" y="708" text-anchor="middle" class="small">Source: canonical v{esc(ver)} matrix (artifacts/ieee_matrix_summary.json). At D = 10,000, local T_PiT stays ~{ratio_h2:,}x below 1,000 ms and ~{ratio_bq:,}x below external T_BQ.</text>')
     s.append("</svg>\n")
     return "\n".join(s), W, H
 

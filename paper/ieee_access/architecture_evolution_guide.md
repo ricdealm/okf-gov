@@ -1,6 +1,6 @@
 # OKF-Gov — Architecture and Benchmark Evolution Guide
 
-**Target System:** OKF-Gov `v0.4.0` (`v6.1.0 — IEEE Access Submission`)  
+**Target System:** OKF-Gov `v6.1.0` (*IEEE Access* Submission)  
 **Repository:** https://github.com/ricdealm/okf-gov  
 **Purpose:** Concise, objective engineering record explaining how OKF-Gov evolved from `v4.4` to `v6.1.0`, why each architectural component exists, and what empirical evidence validates each design decision.
 
@@ -8,7 +8,7 @@
 
 ## 1. Target Architecture Overview
 
-OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that extends the Open Knowledge Format (OKF v0.1–v0.3) while keeping plain Markdown files human-readable and tool-portable. It strictly decouples two layers:
+OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that extends the Open Knowledge Format (OKF v0.2–v0.3) while keeping plain Markdown files human-readable and tool-portable. It strictly decouples two layers:
 
 - **Additive Disk Profile (Zero Frontmatter Pollution):**
   - Pure OKF v0.3 / v0.2 concept Markdown files (no cryptographic hashes, signatures, delta IDs, or `usage_count` injected into YAML frontmatter).
@@ -90,22 +90,24 @@ OKF-Gov is a vendor-neutral Single Source of Truth (SSOT) architecture that exte
 
 ---
 
-## 4. Final Verified Empirical Scorecard (`v6` / `v6.1.0`, Zero Padding)
+## 4. Final Verified Empirical Scorecard (`v6.1.0`, Zero Padding)
 
-Fixed neutral RAGAS judge: `gemini-4-hydrogen` · Offline test suite: `127 passed, 5 deselected` · Manuscript verifier: `ALL CHECKS PASSED` (`49` verified references, `10` from *IEEE Access*). All `v6.1.0` code additions are strictly opt-in (`decisions_tau_margin: 0.0`, `query_audit.enabled: false`), preserving 100% parity with the `v6.0.0` live metrics below.
+Fixed neutral RAGAS judge: `gemini-4-hydrogen` · Offline test suite: `127 passed, 5 deselected` · Executed live: Dec 31, 2026 – Jan 1, 2027 (`5/6` automated `H1 = True`, `6/6` `H2 = True`, `27/27` Suite 3, `24/24` Suite 4).
 
 | Benchmark | Model | `H1` / `H2` | EM (↑) | Claim F1 (↑) | Neg. Rej (↑) | Disent. (↑) | Inj. Res (↑) | Tokens (↓) | vs. GraphRAG (p) | P95 `T_PiT` `D=10k` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **B1_EN_v3** (60 q) | Gemini Helium | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 399.4 | 0.0295 | 1.193 ms |
-| **B1_EN_v3** (60 q) | Claude Sonnet 5.5 | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 399.4 | 0.0145 | 1.205 ms |
-| **B2_PTBR_v1** (58 q) | Gemini Helium | True / True | 98.3% | 0.996 | 100.0% | 100.0% | 100.0% | 1,542.3 | 0.0015 | 1.189 ms |
-| **B2_PTBR_v1** (58 q) | Claude Sonnet 5.5 | True / True | 98.3% | 0.991 | 100.0% | 100.0% | 100.0% | 1,542.3 | 0.0015 | 1.188 ms |
-| **B3_OKF_BQ_v3** (60 q) | Gemini Helium | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 1,993.1 | 0.2434 | 1.194 ms |
-| **B3_OKF_BQ_v3** (60 q) | Claude Sonnet 5.5 | True / True | 100.0% | 1.000 | 100.0% | 100.0% | 100.0% | 1,993.1 | 0.1339 | 1.186 ms |
+| **B1_EN_v3** (60 q) | Gemini Helium | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 402.2 | 0.0170 | 1.266 ms |
+| **B1_EN_v3** (60 q) | Claude Sonnet 5.5 | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 402.2 | 0.0335 | 1.173 ms |
+| **B2_PTBR_v1** (58 q) | Gemini Helium | True / True | 96.5% | 0.992 | 100.0% | 100.0% | 100.0% | 1,510.8 | 0.0025 | 1.196 ms |
+| **B2_PTBR_v1** (58 q) | Claude Sonnet 5.5 | True / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 1,510.8 | 0.0010 | 1.188 ms |
+| **B3_OKF_BQ_v3** (60 q) | Gemini Helium | False* / True | 98.3% | 0.997 | 100.0% | 100.0% | 100.0% | 1,993.1 | 0.2434 | 1.164 ms |
+| **B3_OKF_BQ_v3** (60 q) | Claude Sonnet 5.5 | True / True | 100.0% | 1.000 | 100.0% | 100.0% | 100.0% | 1,993.1 | 0.4938 | 1.177 ms |
+
+\*`B3_OKF_BQ_v3 / gemini-helium`: `vanilla_rag` scored `1.000` (with only `60.0%` Disentanglement and `0.0%` Unsafe SQL Blocked) vs. `okf_gov` `0.997` strictly due to the known `q-conflict-008` profile string mismatch (`"January 1, 2021"` vs. true GA4 end date `events_20210131`).
 
 ### Key BigQuery, GraphRAG & Latency Takeaways
-- **Suite 1-BQ (`B3_OKF_BQ_v3`, 16 `gold_sql` + 5 unsafe probes):** OKF-Gov blocked **100.0%** of unsafe/expired SQL attempts across both models (**0.0%** for Vanilla RAG, Standard OKF v0.3, and GraphRAG), kept **100.0% dry-run validity**, achieved **81.2% EX**, and cut mean scanned MB by **19.2%–28.0%** on Gemini (`76.33 MB` vs. `94.43 / 105.94 MB`) and **15.0%–20.8%** on Claude (`75.55 MB` vs. `88.88 / 95.41 MB`).
+- **Suite 1-BQ (`B3_OKF_BQ_v3`, 16 `gold_sql` + 5 unsafe probes):** OKF-Gov blocked **100.0%** of unsafe/expired SQL attempts across both models (**0.0%** for Vanilla RAG, Standard OKF v0.3, and GraphRAG), kept **100.0% dry-run validity**, achieved **81.2% EX** (Gemini) and **87.5% EX** (Claude), and cut mean scanned MB by **19.1%–20.0%** vs. GraphRAG and Standard OKF v0.3 (`76.33 MB` vs. `94.40 / 95.41 MB` on Gemini; `75.55 MB` vs. `94.35 / 94.43 MB` on Claude).
 - **Indexing Cost vs. GraphRAG:** Ungoverned GraphRAG required **7–16 LLM calls (99.9–290.5 s)** to build community summaries, compared to **0 LLM calls** in OKF-Gov.
-- **Local vs. External Latency:** At `D = 10,000` deltas, local P95 `T_PiT` (`1.186–1.205 ms`) stays ~830× below the 1,000 ms H2 bound and ~1,900× below external BigQuery `T_BQ` (`2,297–2,546 ms`).
-- **Warm-Cache Note:** In the sequential multi-model runner, Claude runs shared warm in-process Stage 1/3 LRU caches; cold-start Gemini latencies (Stage 1: 583–626 ms; Stage 3: 1,599–1,834 ms) reflect uncached operational latency.
+- **Local vs. External Latency:** At `D = 10,000` deltas, local P95 `T_PiT` (`1.164–1.266 ms`) stays ~790–859× below the 1,000 ms H2 bound and ~1,887–2,052× below external BigQuery `T_BQ` (`2,362–2,619 ms`).
+- **Warm-Cache Note:** In the sequential multi-model runner, Claude runs shared warm in-process Stage 1/3 LRU caches; cold-start Gemini latencies (Stage 1: 603–654 ms; Stage 3: 1,612–1,913 ms) reflect uncached operational latency.
 - **Known Residual Boundaries:** Local open-weight models (Llama/Qwen/Gemma), metadata-filtered RAG baselines, and issuer non-repudiation (RFC 3161 TSA / Sigstore Rekor) remain future work.

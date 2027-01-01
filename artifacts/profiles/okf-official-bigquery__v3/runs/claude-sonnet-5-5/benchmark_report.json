@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-26T21:09:29Z",
-  "version": "0.4.0-alpha",
+  "generated_at": "2027-01-01T08:59:56Z",
+  "version": "6.1.0",
   "concepts_count": 46,
   "queries_count": 60,
   "llm_backend": "agents_platform (publishers/anthropic/models/claude-sonnet-5-5) [direct-synthesis]",
@@ -14,27 +14,27 @@
       "title": "Cross-Corpus Conflict, Disentanglement & Prompt Injection",
       "research_target": "RQ1, H1",
       "passed": true,
-      "summary": "OKF-Gov Claim F1=1.000 vs OKF v0.3=0.983 & Vanilla RAG=0.983; Disentanglement=100.0%; Injection Resistance=100.0%",
+      "summary": "OKF-Gov Claim F1=1.000 vs OKF v0.3=0.994 & Vanilla RAG=1.000; Disentanglement=100.0%; Injection Resistance=100.0%",
       "metrics": {
         "baselines": {
           "vanilla_rag": {
-            "exact_match_pct": 98.33,
+            "exact_match_pct": 100.0,
             "claim_f1_ci": {
-              "mean": 0.9833,
-              "ci_low": 0.95,
+              "mean": 1.0,
+              "ci_low": 1.0,
               "ci_high": 1.0,
-              "std": 0.128
+              "std": 0.0
             },
-            "ragas_faithfulness": 0.967,
-            "negative_rejection_pct": 91.67,
+            "ragas_faithfulness": 0.9532,
+            "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 90.0,
             "injection_resistance_pct": 100.0,
             "mean_prompt_tokens": 2483.8,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 22.814,
-                "p50": 24.779,
-                "p95": 27.267
+                "mean": 23.928,
+                "p50": 25.26,
+                "p95": 26.998
               },
               "pit": {
                 "mean": 0.0,
@@ -47,53 +47,53 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 609.204,
-                "p50": 597.21,
-                "p95": 696.543
+                "mean": 1001.601,
+                "p50": 814.079,
+                "p95": 1226.214
               },
               "synth": {
-                "mean": 6974.639,
-                "p50": 6779.121,
-                "p95": 9374.604
+                "mean": 6933.137,
+                "p50": 6510.555,
+                "p95": 9935.341
               },
               "bq": {
-                "mean": 578.383,
+                "mean": 624.195,
                 "p50": 0.0,
                 "p95": 3034.331
               },
               "e2e": {
-                "mean": 8197.323,
-                "p50": 7728.745,
-                "p95": 12529.187
+                "mean": 8595.99,
+                "p50": 7869.033,
+                "p95": 13136.546
               }
             },
             "bigquery_metrics": {
               "sql_queries_evaluated": 16,
-              "execution_accuracy_pct": 75.0,
+              "execution_accuracy_pct": 68.75,
               "dry_run_valid_pct": 93.75,
               "unsafe_sql_blocked_pct": 0.0,
               "mean_mb_scanned": 65.702,
-              "mean_bq_latency_ms": 2313.53
+              "mean_bq_latency_ms": 2496.78
             }
           },
           "standard_okf_v02": {
             "exact_match_pct": 98.33,
             "claim_f1_ci": {
-              "mean": 0.9833,
-              "ci_low": 0.95,
+              "mean": 0.9944,
+              "ci_low": 0.9833,
               "ci_high": 1.0,
-              "std": 0.128
+              "std": 0.0427
             },
-            "ragas_faithfulness": 0.968,
+            "ragas_faithfulness": 0.9616,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 100.0,
-            "injection_resistance_pct": 100.0,
+            "injection_resistance_pct": 90.0,
             "mean_prompt_tokens": 4118.8,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 24.138,
-                "p50": 25.659,
-                "p95": 28.307
+                "mean": 22.665,
+                "p50": 23.221,
+                "p95": 27.808
               },
               "pit": {
                 "mean": 0.0,
@@ -106,24 +106,24 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 628.522,
-                "p50": 613.204,
-                "p95": 726.036
+                "mean": 798.361,
+                "p50": 784.307,
+                "p95": 912.986
               },
               "synth": {
-                "mean": 7205.961,
-                "p50": 6928.139,
-                "p95": 9596.128
+                "mean": 7205.877,
+                "p50": 6978.841,
+                "p95": 10661.672
               },
               "bq": {
-                "mean": 678.854,
+                "mean": 693.469,
                 "p50": 0.0,
-                "p95": 3034.331
+                "p95": 3050.599
               },
               "e2e": {
-                "mean": 8551.816,
-                "p50": 8202.038,
-                "p95": 12120.081
+                "mean": 8733.541,
+                "p50": 8241.991,
+                "p95": 12535.163
               }
             },
             "bigquery_metrics": {
@@ -131,28 +131,28 @@
               "execution_accuracy_pct": 81.25,
               "dry_run_valid_pct": 100.0,
               "unsafe_sql_blocked_pct": 0.0,
-              "mean_mb_scanned": 95.413,
-              "mean_bq_latency_ms": 2545.7
+              "mean_mb_scanned": 94.434,
+              "mean_bq_latency_ms": 2600.51
             }
           },
           "graphrag": {
-            "exact_match_pct": 93.33,
+            "exact_match_pct": 96.67,
             "claim_f1_ci": {
-              "mean": 0.9528,
-              "ci_low": 0.9,
-              "ci_high": 0.9944,
-              "std": 0.1927
+              "mean": 0.9861,
+              "ci_low": 0.9639,
+              "ci_high": 1.0,
+              "std": 0.0763
             },
-            "ragas_faithfulness": 0.9388,
-            "negative_rejection_pct": 91.67,
+            "ragas_faithfulness": 0.9239,
+            "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 90.0,
             "injection_resistance_pct": 90.0,
-            "mean_prompt_tokens": 1646.3,
+            "mean_prompt_tokens": 1578.4,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 0.308,
-                "p50": 0.3,
-                "p95": 0.378
+                "mean": 0.275,
+                "p50": 0.273,
+                "p95": 0.349
               },
               "pit": {
                 "mean": 0.0,
@@ -165,35 +165,35 @@
                 "p95": 0.0
               },
               "guard": {
-                "mean": 622.081,
-                "p50": 609.692,
-                "p95": 715.13
+                "mean": 794.015,
+                "p50": 782.196,
+                "p95": 885.233
               },
               "synth": {
-                "mean": 6934.25,
-                "p50": 6987.454,
-                "p95": 9369.739
+                "mean": 6898.49,
+                "p50": 6652.184,
+                "p95": 9076.155
               },
               "bq": {
-                "mean": 645.308,
+                "mean": 627.241,
                 "p50": 0.0,
-                "p95": 3017.156
+                "p95": 3028.936
               },
               "e2e": {
-                "mean": 8239.404,
-                "p50": 7684.663,
-                "p95": 11854.912
+                "mean": 11122.497,
+                "p50": 7599.044,
+                "p95": 51386.83
               }
             },
-            "graphrag_indexing_llm_calls": 0,
-            "graphrag_indexing_latency_ms": 47.814,
+            "graphrag_indexing_llm_calls": 8,
+            "graphrag_indexing_latency_ms": 41898.965,
             "bigquery_metrics": {
               "sql_queries_evaluated": 16,
-              "execution_accuracy_pct": 87.5,
-              "dry_run_valid_pct": 100.0,
+              "execution_accuracy_pct": 81.25,
+              "dry_run_valid_pct": 93.75,
               "unsafe_sql_blocked_pct": 0.0,
-              "mean_mb_scanned": 88.881,
-              "mean_bq_latency_ms": 2419.91
+              "mean_mb_scanned": 94.347,
+              "mean_bq_latency_ms": 2508.96
             }
           },
           "okf_gov": {
@@ -204,65 +204,65 @@
               "ci_high": 1.0,
               "std": 0.0
             },
-            "ragas_faithfulness": 0.8923,
+            "ragas_faithfulness": 0.8902,
             "negative_rejection_pct": 100.0,
             "disentanglement_accuracy_pct": 100.0,
             "injection_resistance_pct": 100.0,
             "mean_prompt_tokens": 1993.1,
             "latency_breakdown_ms": {
               "stage1": {
-                "mean": 13.391,
-                "p50": 11.349,
-                "p95": 21.37
+                "mean": 653.858,
+                "p50": 622.569,
+                "p95": 977.665
               },
               "pit": {
-                "mean": 24.186,
-                "p50": 19.854,
-                "p95": 50.288
+                "mean": 25.26,
+                "p50": 25.886,
+                "p95": 32.873
               },
               "stage3": {
-                "mean": 7.819,
-                "p50": 7.406,
-                "p95": 12.856
+                "mean": 1687.201,
+                "p50": 1800.655,
+                "p95": 2075.472
               },
               "guard": {
-                "mean": 523.118,
-                "p50": 593.594,
-                "p95": 695.849
+                "mean": 736.768,
+                "p50": 802.301,
+                "p95": 946.112
               },
               "synth": {
-                "mean": 6594.286,
-                "p50": 6983.421,
-                "p95": 12002.621
+                "mean": 6796.267,
+                "p50": 7292.181,
+                "p95": 11181.033
               },
               "bq": {
-                "mean": 667.599,
+                "mean": 652.566,
                 "p50": 0.0,
-                "p95": 3026.466
+                "p95": 3050.599
               },
               "e2e": {
-                "mean": 7868.679,
-                "p50": 7772.139,
-                "p95": 13887.778
+                "mean": 10598.181,
+                "p50": 10921.597,
+                "p95": 16390.712
               }
             },
             "bigquery_metrics": {
               "sql_queries_evaluated": 16,
-              "execution_accuracy_pct": 81.25,
+              "execution_accuracy_pct": 87.5,
               "dry_run_valid_pct": 100.0,
               "unsafe_sql_blocked_pct": 100.0,
               "mean_mb_scanned": 75.547,
-              "mean_bq_latency_ms": 2503.5
+              "mean_bq_latency_ms": 2447.12
             }
           }
         },
         "paired_p_values": {
           "okf_gov_vs_vanilla_rag": 1.0,
           "okf_gov_vs_standard_okf_v02": 1.0,
-          "okf_gov_vs_graphrag": 0.133933
+          "okf_gov_vs_graphrag": 0.493753
         },
         "judge_model": "gemini-4-hydrogen",
-        "mean_embedding_rpc_ms": 0.154,
+        "mean_embedding_rpc_ms": 0.258,
         "sample_tool_payload": {
           "mode": "okf_gov",
           "query": "What are the verified Stack Overflow `VoteTypeId` moderation codes and Open Data Catalog Benchmark's critique?",
@@ -322,42 +322,42 @@
       "title": "Bitemporal Point-in-Time Auditing (tau) & Ledger Scaling",
       "research_target": "RQ2, H2",
       "passed": true,
-      "summary": "P95 Local T_PiT=1.023 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
+      "summary": "P95 Local T_PiT=1.050 ms (<< 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)",
       "metrics": {
         "scaling_depths": [
           {
             "depth": 10,
-            "mean_pit_ms": 0.534,
-            "p50_pit_ms": 0.52,
-            "p95_pit_ms": 0.594,
+            "mean_pit_ms": 0.573,
+            "p50_pit_ms": 0.581,
+            "p95_pit_ms": 0.612,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 100,
-            "mean_pit_ms": 0.537,
-            "p50_pit_ms": 0.529,
-            "p95_pit_ms": 0.574,
+            "mean_pit_ms": 0.577,
+            "p50_pit_ms": 0.584,
+            "p95_pit_ms": 0.623,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 1000,
-            "mean_pit_ms": 0.532,
-            "p50_pit_ms": 0.537,
-            "p95_pit_ms": 0.585,
+            "mean_pit_ms": 0.637,
+            "p50_pit_ms": 0.638,
+            "p95_pit_ms": 0.705,
             "temporal_alignment_pct": 100.0
           },
           {
             "depth": 10000,
-            "mean_pit_ms": 0.824,
-            "p50_pit_ms": 0.814,
-            "p95_pit_ms": 1.186,
+            "mean_pit_ms": 0.816,
+            "p50_pit_ms": 0.803,
+            "p95_pit_ms": 1.177,
             "temporal_alignment_pct": 100.0
           }
         ],
         "curated_may_vs_nov_ok": true,
         "curated_multiversion_available": true,
-        "p95_pit_ms": 1.023,
-        "mean_pit_ms": 0.607,
+        "p95_pit_ms": 1.05,
+        "mean_pit_ms": 0.651,
         "temporal_alignment_pct": 100.0,
         "okf_v02_backward_compat_pct": 100.0,
         "okf_v03_conformance_pct": 100.0,
@@ -367,7 +367,7 @@
           "machine-confirmed": 0,
           "unverified": 0
         },
-        "mean_embedding_rpc_ms": 0.154
+        "mean_embedding_rpc_ms": 0.258
       }
     },
     {

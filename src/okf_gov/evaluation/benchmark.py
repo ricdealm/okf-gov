@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from okf_gov import __version__
 from okf_gov.agents.ingestion_skill import run_ingestion_pipeline
 from okf_gov.agents.search_orchestrator import AblationConfig, SearchMode, run_search, run_search_via_adk
 from okf_gov.evaluation.bigquery_eval import (
@@ -1994,7 +1995,7 @@ def run_alpha_evaluation(
     is_powered = bool(stat_ready.get("statistically_powered", True))
     report = AlphaBenchmarkReport(
         generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        version="0.4.0-alpha",
+        version=__version__,
         concepts_count=len(bundle.nodes),
         queries_count=len(queries),
         llm_backend=s1_meta["llm_backend"],

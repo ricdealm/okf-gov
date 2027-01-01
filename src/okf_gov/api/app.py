@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel, Field
 
+from okf_gov import __version__
 from okf_gov.agents.ingestion_skill import run_ingestion_via_adk
 from okf_gov.agents.search_orchestrator import SearchMode, run_search_via_adk
 from okf_gov.api.architecture_sandbox import (
@@ -604,7 +605,7 @@ def create_app(
         _okf_logger.setLevel(_logging.INFO)
     application = FastAPI(
         title="OKF-Gov Alpha Simulation & Governance Console",
-        version="0.4.0",
+        version=__version__,
         description="Pure OKF v0.2 Profile + Append-Only .okf/ledger.jsonl Sidecar + Three-Stage Deterministic Retrieval (3 Baselines) + Fail-Closed Tier A/B Gate + 4-Suite Evaluation.",
     )
 
@@ -745,7 +746,7 @@ def create_app(
         active_decision = resolve_decision_provider(config=llm_cfg)
         return {
             "status": "ok",
-            "version": "0.4.0-alpha",
+            "version": __version__,
             "profile": "OKF v0.2 + .okf/ledger.jsonl + .okf/history/",
             "framework": "google-adk",
             "security_profile": "production" if is_production_security_profile() else "sandbox",

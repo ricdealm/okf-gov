@@ -310,6 +310,7 @@ def build_agents_platform_gemini(
         "enterprise": ap.enterprise,
         "project": ap.project_id,
         "location": ap.normalized_location,
+        "http_options": types.HttpOptions(timeout=90_000),
     }
     try:
         creds, _ = google.auth.default(quota_project_id=quota_project)
@@ -338,6 +339,7 @@ def build_agents_platform_claude(
     vertex_kwargs: dict[str, Any] = {
         "project_id": ap.project_id,
         "region": ap.normalized_anthropic_region,
+        "timeout": 120.0,
     }
     try:
         creds, _ = google.auth.default(quota_project_id=quota_project)
@@ -526,7 +528,10 @@ def generate_live_text(
     if cfg.live_provider == LiveLlmProvider.GEMINI_API:
         api_key = os.environ.get(cfg.gemini_api.api_key_env)
         if api_key:
-            gclient = genai.Client(api_key=api_key)
+            gclient = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=90_000),
+            )
         else:
             creds, _ = google.auth.default(quota_project_id=quota_project)
             gclient = genai.Client(
@@ -534,6 +539,7 @@ def generate_live_text(
                 project=ap.project_id,
                 location=ap.normalized_location,
                 credentials=creds,
+                http_options=types.HttpOptions(timeout=90_000),
             )
     else:
         creds, _ = google.auth.default(quota_project_id=quota_project)
@@ -542,6 +548,7 @@ def generate_live_text(
             project=ap.project_id,
             location=ap.normalized_location,
             credentials=creds,
+            http_options=types.HttpOptions(timeout=90_000),
         )
 
     # Reasoning/thinking models (e.g., gemini-4-hydrogen) share max_output_tokens with internal

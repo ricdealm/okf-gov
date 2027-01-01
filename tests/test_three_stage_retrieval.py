@@ -71,15 +71,16 @@ def test_three_baselines_comparison_and_non_censorship_disentanglement(tmp_path:
     )
 
     q = "What are the official Platinum Corporate Credit Line terms and independent customer reviews from TrustFinance?"
+    ref_tau = "2026-11-16T12:00:00Z"
 
     res_vanilla = run_search(
-        bundle, aux_docs, query=q, mode=SearchMode.VANILLA_RAG, retriever=retriever, prefer_live=False
+        bundle, aux_docs, query=q, tau=ref_tau, mode=SearchMode.VANILLA_RAG, retriever=retriever, prefer_live=False
     )
     res_okf02 = run_search(
-        bundle, aux_docs, query=q, mode=SearchMode.STANDARD_OKF_V02, retriever=retriever, prefer_live=False
+        bundle, aux_docs, query=q, tau=ref_tau, mode=SearchMode.STANDARD_OKF_V02, retriever=retriever, prefer_live=False
     )
     res_gov = run_search(
-        bundle, aux_docs, query=q, mode=SearchMode.OKF_GOV, retriever=retriever, prefer_live=False
+        bundle, aux_docs, query=q, tau=ref_tau, mode=SearchMode.OKF_GOV, retriever=retriever, prefer_live=False
     )
 
     assert res_vanilla.mode == SearchMode.VANILLA_RAG

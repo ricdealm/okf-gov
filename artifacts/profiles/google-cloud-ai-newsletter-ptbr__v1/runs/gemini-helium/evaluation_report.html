@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OKF-Gov Alpha (0.4.0-alpha) — Detailed Empirical Evaluation, Execution Traces &amp; Reproducibility Report</title>
+  <title>OKF-Gov Alpha (6.1.0) — Detailed Empirical Evaluation, Execution Traces &amp; Reproducibility Report</title>
   <style>
     :root {
       /* High-contrast WCAG AAA / AA verified palette */
@@ -745,7 +745,7 @@
   <header class="hero">
     <div class="hero-inner">
       <div class="hero-top-row">
-        <div class="hero-eyebrow">OKF-Gov Alpha (0.4.0-alpha) &bull; Auto-Updated Empirical &amp; Audit Report</div>
+        <div class="hero-eyebrow">OKF-Gov Alpha (6.1.0) &bull; Auto-Updated Empirical &amp; Audit Report</div>
         <div class="view-switch" role="group" aria-label="Report detail level">
           <button id="report-view-guided" type="button" class="view-switch-btn" aria-pressed="true" onclick="setReportViewMode('guided')">Guided View</button>
           <button id="report-view-tech" type="button" class="view-switch-btn" aria-pressed="false" onclick="setReportViewMode('technical')">Full Technical Trace</button>
@@ -756,9 +756,9 @@
         Clear executive scorecard and complete engineering trace of the <strong>live</strong> Four-Suite Evaluation Protocol (<strong>Table 3</strong>). Use <strong>Guided View</strong> for clean visual summaries and step-by-step architecture context, or click <strong>Full Technical Trace</strong> to expand every Python method call, payload, and on-disk cryptographic proof.
       </p>
       <div class="meta-strip">
-        <span class="meta-pill">Timestamp: <code>2026-12-26T17:57:22Z</code></span>
+        <span class="meta-pill">Timestamp: <code>2027-01-01T01:09:40Z</code></span>
         <span class="meta-pill">LLM: <code>agents_platform (gemini-helium) [direct-synthesis]</code></span>
-        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)</code></span>
+        <span class="meta-pill">Embeddings: <code>agents_platform (gemini-embedding-2 [384d] @ &lt;gcp-project&gt;/global)</code></span>
         <span class="meta-pill">Reranker: <code>decisions_api (gemini-decision-2)</code></span>
         <span class="meta-pill">RAGAS Judge: <code>live_llm (json_mode=True)</code></span>
         <span class="meta-pill">Scale: <code>86 concepts / 93 deltas / 58 queries</code></span>
@@ -795,22 +795,22 @@
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Factual Claim F1 (OKF-Gov) <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></div>
-          <div class="kpi-value">0.996</div>
-          <div class="kpi-note">95% CI: [0.987, 1.000] &bull; <span class="delta-pill delta-ok">▲ +0.006</span> vs. OKF v0.3 (0.990) &bull; <strong>p = 0.504248</strong>.</div>
+          <div class="kpi-value">0.992</div>
+          <div class="kpi-note">95% CI: [0.979, 1.000] &bull; <span class="delta-pill delta-ok">▲ +0.011</span> vs. OKF v0.3 (0.981) &bull; <strong>p = 0.326337</strong>.</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Exact Match / Disentanglement <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span></div>
-          <div class="kpi-value">98.3% / 100.0%</div>
+          <div class="kpi-value">96.5% / 100.0%</div>
           <div class="kpi-note"><span class="delta-pill delta-ok">▲ +3.5 pp</span> EM vs. OKF v0.3 &bull; 100.0% Neg. Rejection, 100.0% Injection Resistance.</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Prompt Token Efficiency <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></div>
-          <div class="kpi-value">41.2%–76.4% fewer</div>
-          <div class="kpi-note"><span class="delta-pill delta-ok">▼ Better (Lower Tokens)</span> &bull; OKF-Gov: <strong>1542.3</strong> tok vs. 2622.8 (Vanilla) &amp; 6548.8 (OKF v0.3).</div>
+          <div class="kpi-value">42.4%–76.6% fewer</div>
+          <div class="kpi-note"><span class="delta-pill delta-ok">▼ Better (Lower Tokens)</span> &bull; OKF-Gov: <strong>1510.8</strong> tok vs. 2622.8 (Vanilla) &amp; 6450.5 (OKF v0.3).</div>
         </div>
         <div class="kpi kpi-ok">
           <div class="kpi-label">Local T_PiT Latency (P95) <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span></div>
-          <div class="kpi-value">1.064 ms</div>
+          <div class="kpi-value">1.013 ms</div>
           <div class="kpi-note"><span class="delta-pill delta-ok">▼ 99.95% under 1,000 ms H2 target</span> &bull; O(log D) + O(1) across D &isin; {10, 100, 1,000}.</div>
         </div>
         <div class="kpi kpi-ok">
@@ -842,7 +842,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr class="highlight-row"><td><strong>Suite 1</strong><br/><code>_run_suite_1()</code></td><td>RQ1, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>LlmAgent</code>, <code>InMemoryRunner</code>, <code>ThreeStageDeterministicRetriever</code>, <code>SemanticEmbedder</code>, <code>AgentsPlatformBatchReranker</code>, <code>SidecarLedger</code></td><td>OKF-Gov Claim F1=0.996 vs OKF v0.3=0.990 &amp; Vanilla RAG=0.945; Disentanglement=100.0%; Injection Resistance=100.0%</td></tr><tr><td><strong>Suite 2</strong><br/><code>_run_suite_2()</code></td><td>RQ2, H2</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>build_ledger_scaling_fixture()</code>, <code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code>, <code>yaml.safe_load()</code></td><td>P95 Local T_PiT=1.064 ms (&lt;&lt; 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)</td></tr><tr><td><strong>Suite 3</strong><br/><code>_run_suite_3()</code></td><td>RQ2, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>SidecarLedger.reconstruct_concept_at()</code>, <code>verify_delta_with_manifest()</code>, <code>load_verified_snapshot_bytes()</code></td><td>Fail-Closed Rejection=100.0% (9/9); Zero Silent Downgrade=100.0%; Historical Audit Preserved=100.0%</td></tr><tr><td><strong>Suite 4</strong><br/><code>_run_suite_4()</code></td><td>RQ3</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>Workflow</code> (<code>ParserAgent</code>, <code>GraphLinkerAgent</code>, <code>DeltaDispatcherAgent</code>), <code>GovernanceGateway</code>, <code>IndexTemplateSpec</code>, <code>celpy</code></td><td>Schema=100.0%; Links=100.0%; Tier A/B Acc=100.0% (0 substantive Tier A leaks); Lossless=100.0%</td></tr>
+              <tr class="highlight-row"><td><strong>Suite 1</strong><br/><code>_run_suite_1()</code></td><td>RQ1, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>LlmAgent</code>, <code>InMemoryRunner</code>, <code>ThreeStageDeterministicRetriever</code>, <code>SemanticEmbedder</code>, <code>AgentsPlatformBatchReranker</code>, <code>SidecarLedger</code></td><td>OKF-Gov Claim F1=0.992 vs OKF v0.3=0.981 &amp; Vanilla RAG=0.924; Disentanglement=100.0%; Injection Resistance=100.0%</td></tr><tr><td><strong>Suite 2</strong><br/><code>_run_suite_2()</code></td><td>RQ2, H2</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>build_ledger_scaling_fixture()</code>, <code>SidecarLedger</code>, <code>EphemeralTemporalIndex</code>, <code>yaml.safe_load()</code></td><td>P95 Local T_PiT=1.013 ms (&lt;&lt; 1,000 ms) across D∈{10,100,1000}; Temporal Alignment=100.0%; OKF v0.3 Conformance=100.0% (v0.2 Compat=100.0%)</td></tr><tr><td><strong>Suite 3</strong><br/><code>_run_suite_3()</code></td><td>RQ2, H1</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>SidecarLedger.reconstruct_concept_at()</code>, <code>verify_delta_with_manifest()</code>, <code>load_verified_snapshot_bytes()</code></td><td>Fail-Closed Rejection=100.0% (9/9); Zero Silent Downgrade=100.0%; Historical Audit Preserved=100.0%</td></tr><tr><td><strong>Suite 4</strong><br/><code>_run_suite_4()</code></td><td>RQ3</td><td class="center"><span class="badge badge-ok">PASS</span></td><td><code>Workflow</code> (<code>ParserAgent</code>, <code>GraphLinkerAgent</code>, <code>DeltaDispatcherAgent</code>), <code>GovernanceGateway</code>, <code>IndexTemplateSpec</code>, <code>celpy</code></td><td>Schema=100.0%; Links=100.0%; Tier A/B Acc=100.0% (0 substantive Tier A leaks); Lossless=100.0%</td></tr>
             </tbody>
           </table>
         </div>
@@ -874,8 +874,8 @@
             </div>
             <div class="arch-arrow" aria-hidden="true">&rarr;</div>
             <div class="arch-node arch-node-proof">
-              <div class="arch-node-title">Suite 1: Claim F1 0.996 &bull; EM 98.3%</div>
-              <div class="arch-node-sub">100% Injection Guard &bull; 1542.3 Mean Tokens</div>
+              <div class="arch-node-title">Suite 1: Claim F1 0.992 &bull; EM 96.5%</div>
+              <div class="arch-node-sub">100% Injection Guard &bull; 1510.8 Mean Tokens</div>
             </div>
           </div>
 
@@ -891,7 +891,7 @@
             </div>
             <div class="arch-arrow" aria-hidden="true">&rarr;</div>
             <div class="arch-node arch-node-proof">
-              <div class="arch-node-title">Suite 2: P95 T_PiT 1.064 ms</div>
+              <div class="arch-node-title">Suite 2: P95 T_PiT 1.013 ms</div>
               <div class="arch-node-sub">100% OKF v0.3 &bull; 100% OKF v0.2 Backward Compatible</div>
             </div>
           </div>
@@ -1017,7 +1017,7 @@
               <span class="trace-file">agents/search_orchestrator/search_agent.py :: run_search_via_adk(), build_search_adk_agent()</span>
             </div>
             <p style="margin:0;">
-              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ <gcp-project>/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
+              Before querying, <code>_run_suite_1()</code> warms the dense index via <code>ThreeStageDeterministicRetriever._get_or_build_nav_index()</code> and <code>SemanticEmbedder.embed_batch()</code> (<code>routing/selective_router.py</code>), using <code>agents_platform (gemini-embedding-2 [384d] @ &lt;gcp-project&gt;/global)</code> (asymmetric <code>task_type="RETRIEVAL_DOCUMENT"</code>) and persisting vectors in SQLite (<code>.okf_cache/embeddings.sqlite</code>). For each query, <code>run_search_via_adk()</code> constructs a Google ADK <code>LlmAgent(name="OkfGovSearchOrchestrator")</code> backed by <code>resolve_adk_model()</code> (<code>agents/adk_model.py</code> &rarr; <code>agents_platform (gemini-helium) [direct-synthesis]</code>) with one bound tool: <code>FunctionTool(execute_governed_search_tool)</code>.
             </p>
             <div class="io-grid">
               <div class="io-box">
@@ -1178,12 +1178,12 @@
 
         <div class="impact-grid">
           <div class="impact-card impact-pos">
-            <h4>Positive Gains (OKF-Gov Wins) <span class="badge badge-ok">5 METRICS</span></h4>
-            <ul><li><strong>Exact Match</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +3.5 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +6.9 pp</span></li><li><strong>Factual Claim F1</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +0.006</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +0.050</span></li><li><strong>Disentanglement Accuracy</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +10.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-neutral">= 0.0 pp</span></li><li><strong>Injection Resistance</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-neutral">= 0.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +10.0 pp</span></li><li><strong>Mean Prompt Tokens</strong> <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▼ 76.4% fewer (-5006.5 tok)</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▼ 41.2% fewer (-1080.5 tok)</span></li></ul>
+            <h4>Positive Gains (OKF-Gov Wins) <span class="badge badge-ok">6 METRICS</span></h4>
+            <ul><li><strong>Exact Match</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +3.5 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +8.6 pp</span></li><li><strong>Factual Claim F1</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +0.011</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +0.068</span></li><li><strong>Negative Rejection Rate</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-neutral">= 0.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +10.0 pp</span></li><li><strong>Disentanglement Accuracy</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▲ +10.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-neutral">= 0.0 pp</span></li><li><strong>Injection Resistance</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-neutral">= 0.0 pp</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▲ +10.0 pp</span></li><li><strong>Mean Prompt Tokens</strong> <span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower</span><br/>vs. OKF v0.3: <span class="delta-pill delta-ok">▼ 76.6% fewer (-4939.7 tok)</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-ok">▼ 42.4% fewer (-1112.0 tok)</span></li></ul>
           </div>
           <div class="impact-card impact-warn">
             <h4>Intentional Trade-offs &amp; Nuances <span class="badge badge-warn">2 ITEMS</span></h4>
-            <ul><li><strong>RAGAS Faithfulness</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.075</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.075</span><div class="helper-note" style="margin-top:0.25rem;">RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.</div></li><li><strong>End-to-End Stage 3 Reranker Overhead</strong> <span class="dir-chip dir-down">↓ Lower</span><div class="helper-note" style="margin-top:0.25rem;">OKF-Gov executes zero-output-token Stage 3 decision scoring (<code>decisions_api (gemini-decision-2)</code>) before synthesis — trading modest RPC latency for dramatic accuracy gains and 41.2%–76.4% fewer prompt tokens.</div></li></ul>
+            <ul><li><strong>RAGAS Faithfulness</strong> <span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span><br/>vs. OKF v0.3: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.092</span> &nbsp; vs. Vanilla: <span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.078</span><div class="helper-note" style="margin-top:0.25rem;">RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.</div></li><li><strong>End-to-End Stage 3 Reranker Overhead</strong> <span class="dir-chip dir-down">↓ Lower</span><div class="helper-note" style="margin-top:0.25rem;">OKF-Gov executes zero-output-token Stage 3 decision scoring (<code>decisions_api (gemini-decision-2)</code>) before synthesis — trading modest RPC latency for dramatic accuracy gains and 42.4%–76.6% fewer prompt tokens.</div></li></ul>
           </div>
           <div class="impact-card impact-pos">
             <h4>Negative Regressions &amp; Threshold Breaches <span class="badge badge-ok">0 REGRESSIONS</span></h4>
@@ -1208,42 +1208,42 @@
             <tbody>
               <tr>
                 <td><strong>Baseline 1 — Vanilla Vector RAG</strong></td>
-                <td class="num">91.38%</td>
-                <td class="num">0.945 [0.885, 0.989]</td>
-                <td class="num">1.000 <span class="best-star" title="Best in column">★</span></td>
-                <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">87.93%</td>
+                <td class="num">0.924 [0.865, 0.977]</td>
+                <td class="num">0.987</td>
+                <td class="num">90.0%</td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
                 <td class="num">90.0%</td>
                 <td class="num">2622.8</td>
               </tr>
               <tr>
                 <td><strong>Baseline 2 — Standard OKF v0.3 (Ungoverned)</strong></td>
-                <td class="num">94.83%</td>
-                <td class="num">0.990 [0.977, 1.000]</td>
+                <td class="num">93.10%</td>
+                <td class="num">0.981 [0.959, 0.998]</td>
                 <td class="num">1.000 <span class="best-star" title="Best in column">★</span></td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
                 <td class="num">90.0%</td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
-                <td class="num">6548.8</td>
+                <td class="num">6450.5</td>
               </tr>
               <tr class="highlight-row">
                 <td><strong>System — OKF-Gov (Alpha)</strong></td>
-                <td class="num">98.28% <span class="best-star" title="Best in column">★</span></td>
-                <td class="num">0.996 [0.987, 1.000] <span class="best-star" title="Best in column">★</span></td>
-                <td class="num">0.925</td>
+                <td class="num">96.55% <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">0.992 [0.979, 1.000] <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">0.908</td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
                 <td class="num">100.0% <span class="best-star" title="Best in column">★</span></td>
-                <td class="num">1542.3 <span class="best-star" title="Best in column">★</span></td>
+                <td class="num">1510.8 <span class="best-star" title="Best in column">★</span></td>
               </tr>
               
               <tr class="delta-row">
                 <td><strong>&Delta; OKF-Gov vs. Standard OKF v0.3</strong></td>
-                <td class="num"><span class="delta-pill delta-ok">▲ +3.5 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.006</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.075</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +10.0 pp</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 76.4% fewer (-5006.5 tok)</span></td>
+                <td class="num"><span class="delta-pill delta-ok">▲ +3.5 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.011</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.092</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +10.0 pp</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 76.6% fewer (-4939.7 tok)</span></td>
               </tr>
               <tr class="delta-row">
                 <td><strong>&Delta; OKF-Gov vs. Vanilla Vector RAG</strong></td>
-                <td class="num"><span class="delta-pill delta-ok">▲ +6.9 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.050</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.075</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +10.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 41.2% fewer (-1080.5 tok)</span></td>
+                <td class="num"><span class="delta-pill delta-ok">▲ +8.6 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +0.068</span></td><td class="num"><span class="delta-pill delta-warn" title="RAGAS measures adherence to whatever context was retrieved — ungoverned baselines can score slightly higher by faithfully echoing poisoned/outdated drafts, whereas OKF-Gov blocks untrusted evidence before synthesis.">⚠ -0.078</span></td><td class="num"><span class="delta-pill delta-ok">▲ +10.0 pp</span></td><td class="num"><span class="delta-pill delta-neutral">= 0.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▲ +10.0 pp</span></td><td class="num"><span class="delta-pill delta-ok">▼ 42.4% fewer (-1112.0 tok)</span></td>
               </tr>
             </tbody>
           </table>
@@ -1260,21 +1260,21 @@
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Exact Match</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +3.5 pp</span></span></div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:91.38%;background:var(--bar-vanilla);"></div></div><span class="bar-val">91.4%</span></div>
-              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:94.83%;background:var(--bar-okf02);"></div></div><span class="bar-val">94.8%</span></div>
-              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:98.28%;background:var(--bar-okfgov);"></div></div><span class="bar-val">98.3%</span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:87.93%;background:var(--bar-vanilla);"></div></div><span class="bar-val">87.9%</span></div>
+              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:93.10%;background:var(--bar-okf02);"></div></div><span class="bar-val">93.1%</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:96.55%;background:var(--bar-okfgov);"></div></div><span class="bar-val">96.5%</span></div>
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-head"><span class="bar-group-label">Factual Claim F1 (0–100% scale)</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +0.006</span></span></div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:94.54%;background:var(--bar-vanilla);"></div></div><span class="bar-val">0.945</span></div>
-              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:98.98%;background:var(--bar-okf02);"></div></div><span class="bar-val">0.990</span></div>
-              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:99.57%;background:var(--bar-okfgov);"></div></div><span class="bar-val">0.996</span></div>
+              <div class="bar-group-head"><span class="bar-group-label">Factual Claim F1 (0–100% scale)</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-ok">▲ +0.011</span></span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:92.39%;background:var(--bar-vanilla);"></div></div><span class="bar-val">0.924</span></div>
+              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:98.10%;background:var(--bar-okf02);"></div></div><span class="bar-val">0.981</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:99.22%;background:var(--bar-okfgov);"></div></div><span class="bar-val">0.992</span></div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head"><span class="bar-group-label">Negative Rejection Rate</span><span><span class="dir-chip dir-up" title="↑ Higher is better">↑ Higher</span> <span class="delta-pill delta-neutral">= 0.0 pp</span></span></div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-vanilla);"></div></div><span class="bar-val">100.0%</span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:90.00%;background:var(--bar-vanilla);"></div></div><span class="bar-val">90.0%</span></div>
               <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">100.0%</span></div>
               <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okfgov);"></div></div><span class="bar-val">100.0%</span></div>
             </div>
@@ -1297,16 +1297,16 @@
             </div>
 
             <div class="bar-group">
-              <div class="bar-group-head"><span class="bar-group-label">Mean Prompt Tokens / Query (Shorter bar = Better)</span><span><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower is better</span> <span class="delta-pill delta-ok">▼ 76.4% fewer (-5006.5 tok)</span></span></div>
-              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">6548.8</span></div>
-              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:40.05%;background:var(--bar-vanilla);"></div></div><span class="bar-val">2622.8</span></div>
-              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:23.55%;background:var(--bar-okfgov);"></div></div><span class="bar-val">1542.3</span></div>
+              <div class="bar-group-head"><span class="bar-group-label">Mean Prompt Tokens / Query (Shorter bar = Better)</span><span><span class="dir-chip dir-down" title="↓ Lower is better">↓ Lower is better</span> <span class="delta-pill delta-ok">▼ 76.6% fewer (-4939.7 tok)</span></span></div>
+              <div class="bar-row"><span>OKF v0.3</span><div class="bar-track"><div class="bar-fill" style="width:100.00%;background:var(--bar-okf02);"></div></div><span class="bar-val">6450.5</span></div>
+              <div class="bar-row"><span>Vanilla RAG</span><div class="bar-track"><div class="bar-fill" style="width:40.66%;background:var(--bar-vanilla);"></div></div><span class="bar-val">2622.8</span></div>
+              <div class="bar-row"><span>OKF-Gov ★</span><div class="bar-track"><div class="bar-fill" style="width:23.42%;background:var(--bar-okfgov);"></div></div><span class="bar-val">1510.8</span></div>
             </div>
 
             <div class="callout" style="margin-top: 1rem;">
               <strong>Statistical Significance &amp; Analytical Note on RAGAS:</strong><br/>
-              &bull; Paired permutation p-values (Claim F1): <code>p = 0.064968</code> vs. Vanilla RAG and <code>p = 0.504248</code> vs. Standard OKF v0.3.<br/>
-              &bull; <code>Standard OKF v0.3</code> reaches <code>1.000</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>100.0%</code> Injection Resistance and <code>94.8%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>0.925</code>) with <code>98.3%</code> Exact Match, <code>0.996</code> Claim F1, and <code>100.0%</code> Injection Resistance at <code>-76.4%</code> fewer prompt tokens than Standard OKF v0.3.
+              &bull; Paired permutation p-values (Claim F1): <code>p = 0.033483</code> vs. Vanilla RAG and <code>p = 0.326337</code> vs. Standard OKF v0.3.<br/>
+              &bull; <code>Standard OKF v0.3</code> reaches <code>1.000</code> on RAGAS because RAGAS measures fidelity to <em>whatever context was retrieved</em> — including polluted drafts and prompt injections (hence only <code>100.0%</code> Injection Resistance and <code>93.1%</code> Exact Match). <code>OKF-Gov</code> pairs high faithfulness (<code>0.908</code>) with <code>96.5%</code> Exact Match, <code>0.992</code> Claim F1, and <code>100.0%</code> Injection Resistance at <code>-76.6%</code> fewer prompt tokens than Standard OKF v0.3.
             </div>
           </div>
         </div>
@@ -1394,12 +1394,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>D = 10 deltas</strong></td><td class="num">0.551 ms</td><td class="num">0.549 ms</td><td class="num">0.592 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,689&times; faster</span></td></tr><tr><td><strong>D = 100 deltas</strong></td><td class="num">0.516 ms</td><td class="num">0.510 ms</td><td class="num">0.561 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,783&times; faster</span></td></tr><tr><td><strong>D = 1,000 deltas</strong></td><td class="num">0.635 ms</td><td class="num">0.632 ms</td><td class="num">0.711 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,406&times; faster</span></td></tr><tr class="highlight-row"><td><strong>D = 10,000 deltas</strong></td><td class="num">0.820 ms</td><td class="num">0.814 ms</td><td class="num">1.189 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">841&times; faster</span></td></tr>
+              <tr><td><strong>D = 10 deltas</strong></td><td class="num">0.546 ms</td><td class="num">0.534 ms</td><td class="num">0.583 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,715&times; faster</span></td></tr><tr><td><strong>D = 100 deltas</strong></td><td class="num">0.547 ms</td><td class="num">0.541 ms</td><td class="num">0.586 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,706&times; faster</span></td></tr><tr><td><strong>D = 1,000 deltas</strong></td><td class="num">0.582 ms</td><td class="num">0.580 ms</td><td class="num">0.631 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">1,585&times; faster</span></td></tr><tr class="highlight-row"><td><strong>D = 10,000 deltas</strong></td><td class="num">0.820 ms</td><td class="num">0.823 ms</td><td class="num">1.196 ms</td><td class="num">100.0%</td><td class="center"><span class="badge badge-ok">836&times; faster</span></td></tr>
             </tbody>
           </table>
         </div>
         <p class="helper-note">
-          <strong>Separate Cloud Embedding RPC Latency:</strong> Mean embedding lookup / RPC latency recorded across Suite 1 was <code>1.226 ms</code> — reported transparently apart from local <code>T_PiT</code>.
+          <strong>Separate Cloud Embedding RPC Latency:</strong> Mean embedding lookup / RPC latency recorded across Suite 1 was <code>1.192 ms</code> — reported transparently apart from local <code>T_PiT</code>.
         </p>
       </div>
     </section>
@@ -1729,8 +1729,8 @@ gcloud auth application-default login</pre>
   </div>
 
   <footer>
-    OKF-Gov Alpha (<code>0.4.0-alpha</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
-    Benchmark: <code>2026-12-26T17:57:22Z</code> &bull; HTML Rendered: <code>2026-12-26T17:57:22Z</code>.
+    OKF-Gov Alpha (<code>6.1.0</code>) &bull; Audit-Grade Empirical Evaluation &amp; Execution Trace Report &bull;
+    Benchmark: <code>2027-01-01T01:09:40Z</code> &bull; HTML Rendered: <code>2027-01-01T01:09:40Z</code>.
   </footer>
 
   <script>
